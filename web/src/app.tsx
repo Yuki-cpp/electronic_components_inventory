@@ -14,6 +14,7 @@ import { CatalogPage } from '@/pages/catalog'
 import { ChoicesPage } from '@/pages/choices'
 import { ImportPage } from '@/pages/import'
 import { LibraryPage } from '@/pages/library'
+import { LocationsPage } from '@/pages/locations'
 import { MatrixPage } from '@/pages/matrix'
 import { EditPartPage, NewPartPage } from '@/pages/part-form'
 import { PartsPage } from '@/pages/parts'
@@ -85,6 +86,7 @@ function SignedIn() {
             </Suspense>
           }
         />
+        <Route path="/locations" element={<LocationsPage />} />
         <Route path="/matrix" element={<MatrixPage />} />
         <Route path="/refill" element={<RefillPage />} />
         <Route path="/library" element={<LibraryPage />} />

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError, apiUrl, errorMessages, onSignedOut, request } from './api'
 import { readDrop } from './dropped-files'
+import { groupByLocation } from './locations'
 import { copyForm, describeValues, readForm, writeForm } from './part-form'
 import { sortParts } from './sort'
 import { backToPart, count, joinNames, partUrl, safeUrl } from './text'
@@ -152,6 +153,13 @@ describe('descriptions from specifications', () => {
     expect(copy.values.description).toBe('')
     expect(copy.customFields.map(({ name }) => name)).toEqual(['Series'])
   })
+})
+
+it('groups parts by location in natural order', () => {
+  const places = groupByLocation([
+    part('a', { location: 'Drawer 10' }), part('b'), part('c', { location: 'drawer 2' }), part('d', { location: 'Drawer 2' }),
+  ])
+  expect(places.map(({ name, parts }) => [name, parts.length])).toEqual([['drawer 2', 2], ['Drawer 10', 1], ['', 1]])
 })
 
 it('returns to a list as it was', () => {

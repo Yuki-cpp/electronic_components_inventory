@@ -215,7 +215,7 @@ test('missing datasheets download in the background', async ({ browser }) => {
 })
 
 const PATHS = [
-  '/parts', '/parts?selected=STM32F103C8T6', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/matrix', '/refill',
+  '/parts', '/parts?selected=STM32F103C8T6', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill',
   '/library', '/import', '/settings', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
 ]
 for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 768], ['large screen', 1920, 1080], ['wide screen', 2560, 1300]] as const) {
@@ -256,6 +256,14 @@ test('clearing the refill list and buying from it can be taken back', async ({ b
   await expect(details).not.toContainText('on order')
   await page.close()
   await stop()
+})
+
+test('storage locations list their parts', async ({ page, open }) => {
+  await open('/locations')
+  await page.getByLabel('Find a location').fill('a12')
+  await expect(page.getByRole('main').getByRole('region')).toHaveCount(1)
+  await page.getByRole('region', { name: 'Drawer A12' }).getByRole('link', { name: /SS14/ }).click()
+  await expect(page.getByRole('heading', { name: 'SS14' })).toBeVisible()
 })
 
 test('the menu opens on a phone', async ({ page, open }) => {

@@ -23,6 +23,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the pieces are for, and undo a change.
 - **On order:** parts you put on a DigiKey list or in a Mouser cart are marked as on order until you import the order.
   "Add what runs low" leaves them out, so that you do not buy them twice. You can remove the mark in a part's details.
+- **Storage locations:** a new page lists every drawer or box with what is in it.
 - **Move through parts:** the list stays usable beside a part's details. Go to the previous or next part with the buttons
   or the left and right arrow keys, and press "/" on any page to search.
 - **Add similar parts faster:** copy a part, or choose "Save and add another" to keep the type, category, location and size.

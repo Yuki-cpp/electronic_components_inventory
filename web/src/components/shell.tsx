@@ -1,4 +1,5 @@
 import {
+  ArchiveIcon,
   BoxesIcon,
   CircuitBoardIcon,
   FileDownIcon,
@@ -108,6 +109,7 @@ function Navigation() {
       items: [
         { to: '/parts', label: 'All parts', icon: BoxesIcon, badge: counts.parts },
         { to: '/parts?stock=low', label: 'Running low', icon: TriangleAlertIcon, badge: counts.low },
+        { to: '/locations', label: 'Storage locations', icon: ArchiveIcon },
         { to: '/matrix', label: 'Stock matrix', icon: Grid3x3Icon },
       ],
     },
