@@ -133,6 +133,8 @@ class LauncherTests(unittest.TestCase):
 
         with (
             patch.object(program, 'WebServer', RememberedServer),
+            # The usual port may be taken by the user's own program.
+            patch.object(program, 'LOCAL_PORT', 0),
             patch.object(program.webbrowser, 'open', open_browser),
             contextlib.redirect_stdout(io.StringIO()) as output,
         ):
@@ -249,6 +251,20 @@ class LauncherTests(unittest.TestCase):
         headers = {'Content-Type': 'application/json', HEADER: '1'}
         with urlopen(Request(url, data=json.dumps(data).encode(), headers=headers), timeout=10) as response:
             return json.load(response)
+
+    def test_program_uses_the_same_port_each_time_unless_it_is_taken(self):
+        app = program.create_app({'DATABASE': str(self.folder / paths.DATABASE_NAME)})
+        with socket.create_server(('127.0.0.1', 0)) as taken:
+            usual = taken.getsockname()[1]
+            with patch.object(program, 'LOCAL_PORT', usual):
+                other = program.listen_locally(0, app)
+                other.stop()
+        self.assertNotIn(other.port, (0, usual))
+        with patch.object(program, 'LOCAL_PORT', usual):
+            for _ in range(2):
+                server = program.listen_locally(0, app)
+                server.stop()
+                self.assertEqual(server.port, usual)
 
     def test_port_in_use_is_explained(self):
         with socket.create_server(('127.0.0.1', 0)) as taken:

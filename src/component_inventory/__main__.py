@@ -15,6 +15,9 @@ from .network import ALL_ADDRESSES, NETWORK_PORT, is_wanted, saved_choice, write
 from .paths import DATABASE_NAME, carry_over, data_folder, find_old_database
 from .server import WebServer
 
+# The same one each time, because browsers keep the appearance, sorting and folded sections separately for each port.
+LOCAL_PORT = 8764
+
 
 def main(arguments=None):
     options = parse_arguments(arguments)
@@ -31,11 +34,7 @@ def main(arguments=None):
             'The password was removed. Your inventory was not changed. Choose a new password in the browser.',
             flush=True,
         )
-    server = WebServer('127.0.0.1', options.port, app)
-    try:
-        server.listen()
-    except OSError:
-        sys.exit(f'Port {options.port} is not available. Choose another one with --port.')
+    server = listen_locally(options.port, app)
     try:
         url = f'http://127.0.0.1:{server.port}/'
         print(f'Component Inventory is running at {url}', flush=True)
@@ -48,6 +47,16 @@ def main(arguments=None):
     finally:
         server.close()
         app.extensions['network'].close()
+
+
+def listen_locally(port, app):
+    """Return a server for this computer on the wanted port, or else on the usual one or any free one."""
+    for number in [port] if port else [LOCAL_PORT, 0]:
+        server = WebServer('127.0.0.1', number, app)
+        with suppress(OSError):
+            server.listen()
+            return server
+    sys.exit(f'Port {port} is not available. Choose another one with --port.')
 
 
 def run_server(folder, options):
@@ -119,7 +128,7 @@ def parse_arguments(arguments=None):
         prog='component-inventory', description='An inventory for electronic components, in your browser.'
     )
     parser.add_argument('--data-dir', type=Path, metavar='FOLDER', help='keep the inventory in this folder')
-    parser.add_argument('--port', type=int, default=0, help='use this port instead of a free one')
+    parser.add_argument('--port', type=int, default=0, help='use this port instead of the usual one')
     parser.add_argument('--no-browser', action='store_true', help='do not open the browser')
     parser.add_argument('--reset-password', action='store_true', help='forget the password and keep the inventory')
     parser.add_argument('--server', action='store_true', help='run for other devices, on a machine of its own')

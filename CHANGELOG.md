@@ -20,6 +20,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Foldable sections:** in a part's details, click a section's title to fold it away or open it again. What you fold stays
   folded for every part, on that device.
 
+### Fixed
+
+- On the computer that runs the app, the appearance, the sorting of the parts list and the folded menu are no longer
+  forgotten each time you start it.
+
 ## [1.0.0]
 
 The initial release.

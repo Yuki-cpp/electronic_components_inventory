@@ -107,7 +107,7 @@ not use it for 30 days.
 | Option | What it does |
 |---|---|
 | `--data-dir FOLDER` | Keeps the inventory in another folder |
-| `--port NUMBER` | Uses a fixed port instead of a free one |
+| `--port NUMBER` | Uses this port. Otherwise it is 8764, or a free one if that is taken |
 | `--no-browser` | Does not open the browser |
 | `--reset-password` | Forgets the password, so that you can choose a new one. Your parts stay |
 | `--server` | Runs for other devices on a machine of its own, like the Docker image, on port 8765 |
