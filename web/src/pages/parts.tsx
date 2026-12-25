@@ -16,7 +16,7 @@ import { BulkBar } from '@/components/bulk-bar'
 import { CategoryTree } from '@/components/category-tree'
 import { Empty, LoadingRows, Page, Problem, Segmented, Spinner, StockNumber } from '@/components/common'
 import { PartDetails } from '@/components/part-details'
-import { DatasheetLink, KicadFlags, ListTick } from '@/components/part-marks'
+import { DatasheetLink, KicadFlags, ListTick, ValueAndSpecs } from '@/components/part-marks'
 import { SpecFilters } from '@/components/spec-filters'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -294,6 +294,9 @@ interface ListProps {
 }
 
 function PartTable({ parts, columns, picked, pick, selected, open, sort, onSort }: ListProps & { sort: Sort | null; onSort: (sort: Sort | null) => void }) {
+  // Parts of one type have a column for each specification.
+  const isMixed = columns[0] === 'Type'
+  const specs = isMixed ? [] : columns
   const count = parts.filter((part) => picked.has(part.id)).length
   const heading = (label: string, className?: string) => {
     const isSorted = sort?.column === label
@@ -329,12 +332,13 @@ function PartTable({ parts, columns, picked, pick, selected, open, sort, onSort 
               />
             </th>
             {heading('Part number')}
-            {heading('Description')}
+            {!specs.length && heading('Value and specs')}
+            {specs.map((column) => heading(column))}
             {heading('Stock', 'text-right')}
-            {columns.map((column) => heading(column))}
+            {heading('Location')}
+            {isMixed && heading('Type')}
             {heading('Refill')}
             {heading('Library')}
-            {heading('Location')}
             {heading('KiCad')}
             {heading('Datasheet')}
           </tr>
@@ -344,7 +348,7 @@ function PartTable({ parts, columns, picked, pick, selected, open, sort, onSort 
             <tr
               key={part.id}
               data-state={part.id === selected ? 'selected' : undefined}
-              className="cursor-pointer border-b last:border-0 hover:bg-muted/50 data-[state=selected]:bg-muted"
+              className="cursor-pointer border-b last:border-0 hover:bg-muted/50 data-[state=selected]:bg-sidebar-accent [&_button[data-state=unchecked]]:bg-background"
               onClick={(event) => {
                 if (!(event.target as Element).closest('a, button, label')) open(part.id)
               }}
@@ -365,25 +369,28 @@ function PartTable({ parts, columns, picked, pick, selected, open, sort, onSort 
                   {part.id}
                 </button>
               </td>
-              <td className="max-w-80 min-w-44 truncate px-2 text-muted-foreground" title={part.description}>
-                {part.description}
-              </td>
-              <td className="px-2 text-right">
-                <StockNumber quantity={part.quantity} isLow={part.is_low} minimum={part.minimum_quantity} />
-              </td>
-              {columns.map((column, index) => (
-                <td key={column} className="px-2 whitespace-nowrap">
+              {!specs.length && (
+                <td className="max-w-80 min-w-44 truncate px-2" title={part.description}>
+                  <ValueAndSpecs part={part} />
+                </td>
+              )}
+              {specs.map((column, index) => (
+                <td key={column} className={cn('px-2 whitespace-nowrap', !index && 'font-semibold')}>
                   {part.cells[index]?.[0]}
                 </td>
               ))}
+              <td className="px-2 text-right whitespace-nowrap">
+                <StockNumber quantity={part.quantity} isLow={part.is_low} minimum={part.minimum_quantity} />
+              </td>
+              <td className="max-w-40 truncate px-2" title={part.location ?? undefined}>
+                {part.location}
+              </td>
+              {isMixed && <td className="px-2 whitespace-nowrap">{part.cells[0]?.[0]}</td>}
               <td className="px-2">
                 <ListTick part={part} list="refill" />
               </td>
               <td className="px-2">
                 <ListTick part={part} list="library" />
-              </td>
-              <td className="max-w-40 truncate px-2" title={part.location ?? undefined}>
-                {part.location}
               </td>
               <td className="px-2">
                 <KicadFlags part={part} />

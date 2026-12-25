@@ -8,8 +8,22 @@ import { OutLink } from './common'
 
 const SHORT = { symbol: 'S', footprint: 'F', model: '3D' }
 
+/** The value first, then the other specifications. Parts without any show their description. */
+export function ValueAndSpecs({ part }: { part: Part }) {
+  const [value, ...others] = part.specs
+  if (!value) return part.description
+  return (
+    <>
+      <b className="font-semibold">{value[1]}</b>
+      {others.length > 0 && <span className="text-muted-foreground"> {others.map(([, text]) => text).join(' · ')}</span>}
+    </>
+  )
+}
+
 export function KicadFlags({ part }: { part: Part }) {
   const { file_kinds } = useApp()
+  // A row of empty marks on every part would only be noise.
+  if (!Object.keys(part.cad).length) return null
   return (
     <span className="inline-flex gap-1">
       {file_kinds.map(({ key, label }) => {

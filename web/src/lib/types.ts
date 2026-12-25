@@ -96,6 +96,8 @@ export interface Part {
   is_low: boolean
   in_refill: boolean
   in_library: boolean
+  /** Sorts parts by type and value. */
+  value_key: string
   datasheet_url: string | null
   has_datasheet: boolean
   cad: Partial<Record<FileKind, string>>

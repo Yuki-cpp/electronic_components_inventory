@@ -9,7 +9,7 @@ import { ApiError } from '@/lib/api'
 import { createQueryClient } from '@/lib/queries'
 
 import { Combobox } from './combobox'
-import { OutLink, Problem } from './common'
+import { OutLink, Problem, StockNumber } from './common'
 import { DatasheetJobStatus } from './datasheet-job'
 
 describe('the field with values in use', () => {
@@ -107,5 +107,16 @@ it('loads the parts again when datasheets have arrived', () => {
   return vi.waitFor(() => {
     expect(screen.getByRole('status')).toHaveTextContent('2 datasheets saved.')
     expect(client.getQueryState(['parts', {}])?.isInvalidated).toBe(true)
+  })
+})
+
+describe('StockNumber', () => {
+  it('says how many there should be only when the stock is low', () => {
+    const { container, rerender } = render(<StockNumber quantity={36} isLow minimum={50} />)
+    expect(container).toHaveTextContent('36 of 50 (running low)')
+    rerender(<StockNumber quantity={60} isLow={false} minimum={50} />)
+    expect(container).toHaveTextContent(/^60$/)
+    rerender(<StockNumber quantity={0} isLow={false} minimum={null} />)
+    expect(container).toHaveTextContent(/^0$/)
   })
 })

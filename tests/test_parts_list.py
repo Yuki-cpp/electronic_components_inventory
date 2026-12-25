@@ -78,6 +78,16 @@ class PartsListTests(AppTestCase):
             with self.subTest(query=query):
                 self.assertCountEqual(self.listed(q=query), expected)
 
+    def test_values_sort_by_type_and_size(self):
+        self.add_resistor('R1', '1M')
+        self.add_resistor('R2', '0.1')
+        self.add_resistor('R3', '47')
+        self.add_capacitor('C1', '1', 'uF')
+        self.add_capacitor('C2', '4.7', 'nF')
+        self.add('X', description='A board')
+        parts = sorted(self.get('parts')['parts'], key=lambda part: part['value_key'])
+        self.assertEqual([part['id'] for part in parts], ['X', 'C2', 'C1', 'R2', 'R3', 'R1'])
+
     def test_parts_below_their_minimum_are_marked_and_listed(self):
         self.add('LOW', 4, minimum_quantity='5')
         self.add('ENOUGH', 5, minimum_quantity=5)

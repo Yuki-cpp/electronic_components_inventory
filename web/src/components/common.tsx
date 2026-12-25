@@ -204,17 +204,27 @@ export function ConfirmDialog({
   )
 }
 
+/** The stock. Below the minimum it also says how many there should be. */
 export function StockNumber({ quantity, isLow, minimum }: { quantity: number; isLow: boolean; minimum: number | null }) {
+  const text = quantity.toLocaleString('en-US')
+  const isEmpty = quantity === 0
+  if (!isEmpty && !isLow) {
+    return (
+      <span className="tabular-nums" title={minimum ? `Minimum ${minimum}` : undefined}>
+        {text}
+      </span>
+    )
+  }
   return (
     <span
-      title={minimum ? `Minimum ${minimum}` : undefined}
       className={cn(
-        'tabular-nums',
-        quantity === 0 ? 'font-medium text-destructive' : isLow && 'font-medium text-warning',
+        'inline-block rounded-full px-2.5 text-[0.9em] leading-6 font-semibold whitespace-nowrap tabular-nums',
+        isEmpty ? 'bg-destructive/13 text-destructive' : 'bg-warning/16 text-warning',
       )}
     >
-      {quantity.toLocaleString('en-US')}
-      {quantity > 0 && isLow && <span className="sr-only"> (running low)</span>}
+      {text}
+      {isLow && minimum && ` of ${minimum.toLocaleString('en-US')}`}
+      {isLow && <span className="sr-only"> (running low)</span>}
     </span>
   )
 }

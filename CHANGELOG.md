@@ -20,6 +20,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Foldable sections:** in a part's details, click a section's title to fold it away or open it again. What you fold stays
   folded for every part, on that device.
 
+### Changed
+
+- **Values first:** the parts list shows the value and specifications in place of the supplier's description. Low stock
+  reads like "36 of 50", and buttons and the current page are green. Parts without KiCad files no longer show empty marks.
+
 ### Fixed
 
 - Saving a part returns to the same list, with its search and filters. Leaving a part you changed asks first, and clearing

@@ -10,7 +10,7 @@ from . import digikey, kicad, mouser
 from .categories import normalize_category
 from .database import get_db
 from .forms import capacitance_field, decimal_input, inductance_field
-from .specs import COMPONENT_TYPES, describe_specs
+from .specs import COMPONENT_TYPES, describe_specs, value_key
 from .units import CURRENT_SUFFIXES, RESISTANCE_SUFFIXES, decimal_text
 from .values import read_value, split_search
 
@@ -174,6 +174,7 @@ def add_related_data(components):
                 'componentsearch': COMPONENT_SEARCH_URL + quote(component_id, safe=''),
             },
             specs=describe_specs(component),
+            value_key=value_key(component),
         )
     return components
 

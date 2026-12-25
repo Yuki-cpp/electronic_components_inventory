@@ -1,5 +1,7 @@
 """The component types and the specifications each of them has."""
 
+from decimal import Decimal
+
 from .units import INDUCTANCE_UNITS, format_value
 
 COMPONENT_TYPES = ('Resistors', 'Capacitors', 'Inductors', 'LEDs', 'Diodes', 'Others')
@@ -89,6 +91,19 @@ def list_specs(component):
         ('Size', 'size_code'),
     )
     return [(label, field, format_value(field, component[field])) for label, field in fields if component[field]]
+
+
+def value_key(component):
+    """Return a text that sorts parts by type and then by their value, or by description if they have none."""
+    specs = list_specs(component)
+    if not specs:
+        return component['description']
+    _label, field, _text = specs[0]
+    value = component[field]
+    if field not in (*TEXT_FIELDS, 'diode_type', 'capacitor_type'):
+        # With a fixed number of digits, texts are in the order of their numbers.
+        value = f'{int(Decimal(value) * 1_000_000):024}'
+    return f'{component["component_type"]} {value}'
 
 
 def describe_specs(component):

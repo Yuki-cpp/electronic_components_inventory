@@ -12,8 +12,8 @@ export function sortValue(part: ListedPart, column: string, columns: string[]): 
   switch (column) {
     case 'Part number':
       return part.id
-    case 'Description':
-      return part.description ?? ''
+    case 'Value and specs':
+      return part.value_key
     case 'Stock':
       return part.quantity
     case 'Refill':
@@ -50,7 +50,7 @@ export function sortParts(parts: ListedPart[], columns: string[], sort: Sort | n
 
 export const FIXED_COLUMNS = new Set([
   'Part number',
-  'Description',
+  'Value and specs',
   'Stock',
   'Refill',
   'Library',
