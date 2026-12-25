@@ -172,6 +172,7 @@ export function ConfirmDialog({
   title,
   text,
   action,
+  cancel = 'Cancel',
   busy = false,
   onConfirm,
   onClose,
@@ -180,6 +181,7 @@ export function ConfirmDialog({
   title: string
   text: ReactNode
   action: string
+  cancel?: string
   busy?: boolean
   onConfirm: () => void
   onClose: () => void
@@ -192,7 +194,7 @@ export function ConfirmDialog({
           <AlertDialogDescription>{text}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{cancel}</AlertDialogCancel>
           <BusyButton variant="destructive" busy={busy} onClick={onConfirm}>
             {action}
           </BusyButton>

@@ -1,11 +1,12 @@
 """The refill list: choose quantities, see the suppliers' prices, and create a DigiKey list or a Mouser cart."""
 
+import json
 from datetime import datetime
 
 from flask import Blueprint, request
 
 from ..connection import connect_digikey_account, digikey_site
-from ..database import get_db, get_setting
+from ..database import get_db, get_setting, save_settings
 from ..digikey import SITES, add_to_list, create_list, list_url
 from ..forms import whole_number
 from ..mouser import cart_url, create_cart
@@ -92,6 +93,9 @@ def remove_refill_items():
     """Remove one part, by its place on the list or by its ID, or everything with ?all=1."""
     db = get_db()
     if request.args.get('all') == '1':
+        items = [dict(row) for row in db.execute('SELECT * FROM refill_items ORDER BY id')]
+        if items:
+            save_settings(cleared_refill=json.dumps(items))
         db.execute('DELETE FROM refill_items')
     else:
         db.execute(
@@ -100,6 +104,25 @@ def remove_refill_items():
         )
     db.commit()
     return count_items()
+
+
+@bp.post('/restore')
+def restore_refill_items():
+    """Bring back what was on the list before it was cleared. What was added since stays."""
+    items = json.loads(get_setting('cleared_refill') or '[]')
+    if not items:
+        raise ApiError('The refill list can no longer be restored.', status=409)
+    db = get_db()
+    for item in items:
+        if item['component_id'] and get_component(item['component_id']) is None:
+            continue
+        db.execute(
+            f'INSERT OR IGNORE INTO refill_items ({", ".join(item)}) VALUES ({", ".join("?" for _ in item)})',
+            list(item.values()),
+        )
+    db.execute("DELETE FROM settings WHERE name = 'cleared_refill'")
+    db.commit()
+    return {'message': 'The refill list is back.', **count_items()}
 
 
 def count_items():

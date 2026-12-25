@@ -7,5 +7,14 @@ export function joinNames(names: string[], word = 'and') {
 
 export const partUrl = (id: string) => `/parts?${new URLSearchParams({ selected: id })}`
 
+/** Returns to a list as it was, with this part open. The list is the only page that shows a part's details. */
+export function backToPart(back: string, id: string) {
+  const [path, query] = back.split('?')
+  if (path !== '/parts') return back
+  const parameters = new URLSearchParams(query)
+  parameters.set('selected', id)
+  return `/parts?${parameters}`
+}
+
 /** Only web pages may be opened: a link could come from a KiCad file or a supplier. */
 export const safeUrl = (url: string | null | undefined) => (url && /^https?:\/\//i.test(url) ? url : undefined)

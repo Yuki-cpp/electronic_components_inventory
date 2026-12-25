@@ -231,6 +231,23 @@ for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180],
   })
 }
 
+test('clearing the refill list can be undone', async ({ browser }) => {
+  // Has its own app, because it empties the list that other tests use.
+  const [app, stop] = await startApp()
+  const page = await browser.newPage()
+  await signIn(page, app)
+  await page.goto(app.url + '/refill')
+  const items = page.getByRole('list', { name: 'Parts to refill' }).getByRole('listitem')
+  await expect(items.first()).toBeVisible()
+  const total = await items.count()
+  await page.getByRole('button', { name: /^Clear/ }).click()
+  await expect(items).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(items).toHaveCount(total)
+  await page.close()
+  await stop()
+})
+
 test('the menu opens on a phone', async ({ page, open }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open('/parts')

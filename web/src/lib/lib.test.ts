@@ -4,7 +4,7 @@ import { ApiError, apiUrl, errorMessages, onSignedOut, request } from './api'
 import { readDrop } from './dropped-files'
 import { readForm, writeForm } from './part-form'
 import { sortParts } from './sort'
-import { count, joinNames, partUrl, safeUrl } from './text'
+import { backToPart, count, joinNames, partUrl, safeUrl } from './text'
 import type { ListedPart } from './types'
 
 const part = (id: string, more: Partial<ListedPart> = {}) =>
@@ -118,4 +118,9 @@ it('reads dropped folders with everything inside them', async () => {
   ]
   const files = await readDrop({ items } as unknown as DataTransfer)
   expect(files.map(({ name }) => name)).toEqual(['a.kicad_sym', 'b.step', 'c.zip'])
+})
+
+it('returns to a list as it was', () => {
+  expect(backToPart('/parts?q=10k&selected=old', 'R 1')).toBe('/parts?q=10k&selected=R+1')
+  expect(backToPart('/matrix?type=LEDs', 'R1')).toBe('/matrix?type=LEDs')
 })

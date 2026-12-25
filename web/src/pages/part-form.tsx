@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { Combobox } from '@/components/combobox'
 import { BusyButton, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
+import { LeaveGuard } from '@/components/leave-guard'
 import { CategoryInput, CustomFields, LabeledField, SpecFields, TypeSelect } from '@/components/part-fields'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -14,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { request } from '@/lib/api'
 import { readForm, writeForm, type PartValues } from '@/lib/part-form'
 import { useApp, useChange, usePart } from '@/lib/queries'
-import { count, joinNames, partUrl } from '@/lib/text'
+import { backToPart, count, joinNames, partUrl } from '@/lib/text'
 import type { Lookup, Part } from '@/lib/types'
 
 /** Where to go when the form is done or cancelled: the page that opened it, if it said so. */
@@ -160,6 +161,8 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
   const { suggestions } = useApp()
   const navigate = useNavigate()
   const back = useBack('/parts')
+  const [first] = useState(() => JSON.stringify(writeForm(initial)))
+  const isDone = useRef(false)
   const [form, setForm] = useState(initial)
   const [wantsDatasheet, setWantsDatasheet] = useState(true)
   const { values } = form
@@ -177,8 +180,9 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
       quiet: true,
       onSuccess: ({ message, id }) => {
         toast.success(message)
-        // After a change of the ID, the old address of the details leads nowhere.
-        navigate(back.startsWith('/parts') ? partUrl(id) : back)
+        isDone.current = true
+        // Back to the same list with its filters. After a change of the ID, the old address of the details leads nowhere.
+        void navigate(backToPart(back, id))
       },
       gone: ({ id }) => (id === oldId ? undefined : oldId),
     },
@@ -196,6 +200,7 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
         save.mutate()
       }}
     >
+      <LeaveGuard isChanged={JSON.stringify(writeForm(form)) !== first} isDone={isDone} />
       <Card>
         <CardHeader>
           <CardTitle>Part</CardTitle>

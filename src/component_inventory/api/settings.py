@@ -229,6 +229,7 @@ def reset_database():
     db.execute('DELETE FROM components')
     db.execute('DELETE FROM deleted_parts')
     db.execute('DELETE FROM refill_items')
+    db.execute("DELETE FROM settings WHERE name = 'cleared_refill'")
     db.commit()
     forget_import_reviews()
     return {'message': 'Database has been reset. All components were removed.'}

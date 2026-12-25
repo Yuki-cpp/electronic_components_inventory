@@ -38,6 +38,17 @@ export function RefillPage() {
   const remove = useChange((item: number | 'all') =>
     request('refill/items', { method: 'DELETE', query: item === 'all' ? { all: 1 } : { item } }),
   )
+  const restore = useChange(() => request<{ message: string }>('refill/restore', { method: 'POST', body: {} }), {
+    onSuccess: ({ message }) => void toast.success(message),
+  })
+  const clear = () =>
+    remove.mutate('all', {
+      onSuccess: () =>
+        void toast.success('The refill list was cleared.', {
+          duration: 15_000,
+          action: { label: 'Undo', onClick: () => restore.mutate() },
+        }),
+    })
   // A list or a cart is made from what is saved, so it has to wait while something changes.
   const isSettled =
     prices.isSuccess && !prices.isFetching && !prices.isPlaceholderData && !change.isPending && !remove.isPending && !list.isFetching
@@ -148,7 +159,7 @@ export function RefillPage() {
               />
             ))}
           </div>
-          <Button variant="outline" className="w-fit" disabled={remove.isPending} onClick={() => remove.mutate('all')}>
+          <Button variant="outline" className="w-fit" disabled={remove.isPending} onClick={clear}>
             Clear the refill list
           </Button>
         </>

@@ -22,6 +22,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Saving a part returns to the same list, with its search and filters. Leaving a part you changed asks first, and clearing
+  the refill list can be undone.
 - On the computer that runs the app, the appearance, the sorting of the parts list and the folded menu are no longer
   forgotten each time you start it.
 
