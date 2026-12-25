@@ -15,7 +15,7 @@ from ..database import get_db, get_setting, save_settings
 from ..digikey import SITES, exchange_code, request_token, sign_in_url
 from ..import_review import forget_import_reviews
 from ..mouser import SEARCH_KEY_REFUSED, check_order_key, search_group
-from ..network import change_access, is_server, network_access
+from ..network import change_access, describe_access, is_own_address, is_server, read_clients, why_closed, write_clients
 from ..suppliers import SUPPLIERS, is_enabled
 from ..web import SupplierError
 from .common import ApiError, body, is_yes, refuse_other_devices, text_field
@@ -31,7 +31,6 @@ DEFAULT_CALLBACK = 'https://localhost'
 
 @bp.get('')
 def show_settings():
-    network = network_access()
     return {
         'digikey': {
             'is_on': is_enabled('digikey'),
@@ -48,7 +47,7 @@ def show_settings():
             'has_search_key': bool(get_setting('mouser_search_key')),
             'has_order_key': bool(get_setting('mouser_order_key')),
         },
-        'network': {'is_open': network.server is not None, 'urls': network.urls()},
+        'network': describe_access(),
         'data_folder': str(Path(current_app.config['DATABASE']).parent),
         'copied_from': get_setting('copied_from'),
         'reset_word': RESET_WORD,
@@ -101,14 +100,25 @@ def turn_supplier_on_or_off():
 def change_network_access():
     if is_server():
         raise ApiError('This app runs as a server, so other devices can always open it.')
-    is_open = is_yes(body().get('is_open'))
+    form = body()
+    if not is_yes(form.get('is_open')):
+        change_access(False)
+        return {'message': 'Only this computer can now open the app.'}
+    if 'address' not in form or 'clients' not in form:
+        raise ApiError('Choose an address and which devices may connect.')
+    address = text_field(form, 'address')
+    if address and not is_own_address(address):
+        raise ApiError(why_closed(address))
     try:
-        change_access(is_open)
+        clients = read_clients(text_field(form, 'clients'))
+    except ValueError as error:
+        raise ApiError(str(error)) from None
+    try:
+        change_access(True, address, clients)
     except OSError as error:
         raise ApiError(str(error), status=500) from None
-    if is_open:
-        return {'message': 'Other devices on your local network can now open the app.'}
-    return {'message': 'Only this computer can now open the app.'}
+    who = f'Devices in {write_clients(clients)}' if clients else 'Other devices on your local network'
+    return {'message': f'{who} can now open the app{f" at {address}" if address else ""}.'}
 
 
 @bp.put('/mouser')

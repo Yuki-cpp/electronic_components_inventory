@@ -37,7 +37,10 @@ test('a server asks for its setup code, and shows the settings on every device',
   await page.goto(app.url + '/settings')
   await expect(page.getByRole('region', { name: 'DigiKey' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Password', exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Open on other devices' })).toHaveCount(0)
+  // What a server listens on is not chosen in the app.
+  const network = page.getByRole('region', { name: 'Open on other devices' })
+  await expect(network).toContainText('compose.yaml')
+  await expect(network.getByRole('switch')).toHaveCount(0)
   await page.close()
   await stop()
 })

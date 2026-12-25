@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import __version__, auth
 from .app import create_app
-from .network import ALL_ADDRESSES, NETWORK_PORT, is_wanted
+from .network import ALL_ADDRESSES, NETWORK_PORT, is_wanted, saved_choice, write_clients
 from .paths import DATABASE_NAME, carry_over, data_folder, find_old_database
 from .server import WebServer
 
@@ -103,13 +103,15 @@ def open_to_network(app):
     with app.app_context():
         if not is_wanted():
             return
+        choice = saved_choice()
     network = app.extensions['network']
     try:
-        network.open()
+        network.open(*choice)
     except OSError as error:
         print(error, flush=True)
     else:
-        print(f'Other devices on your network can open it at {" or ".join(network.urls())}', flush=True)
+        who = f'Devices in {write_clients(network.clients)}' if network.clients else 'Other devices on your network'
+        print(f'{who} can open it at {" or ".join(network.urls())}', flush=True)
 
 
 def parse_arguments(arguments=None):

@@ -269,7 +269,17 @@ export interface Settings {
     sites: { key: string; name: string; currency: string }[]
   }
   mouser: { is_on: boolean; has_search_key: boolean; has_order_key: boolean }
-  network: { is_open: boolean; urls: string[] }
+  network: {
+    is_on: boolean
+    urls: string[]
+    /** The address it listens on, or nothing for all of them. */
+    address: string
+    /** The ranges of devices that may connect, or nothing for any. */
+    clients: string
+    /** Why other devices cannot connect although it is on. */
+    problem: string
+    own: { address: string; range: string; name: string }[]
+  }
   data_folder: string
   copied_from: string
   reset_word: string

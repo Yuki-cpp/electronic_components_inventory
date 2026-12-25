@@ -136,6 +136,51 @@ test('the settings save, connect and disconnect', async ({ page, open, expected 
   await expect(network).toContainText('Only this computer')
 })
 
+test('the address and the devices for network access can be chosen', async ({ page, open, expected }) => {
+  expected.errors.push(/400/)
+  await open('/settings')
+  const network = page.getByRole('region', { name: 'Open on other devices' })
+  const address = network.getByLabel('Address of this computer')
+  const devices = network.getByLabel('Devices that may connect')
+  // Before it is turned on, so that it never opens to more devices than wanted.
+  await address.selectOption('127.0.0.2')
+  await expect(devices).toHaveValue('192.168.1.0/24')
+  await network.getByRole('switch').click()
+  await expect(network).toContainText('Devices in 192.168.1.0/24 can open the app')
+  await expect(network).toContainText('http://127.0.0.2:')
+  await expect(network).not.toContainText('http://127.0.0.3:')
+  await devices.selectOption('Another range')
+  await network.getByLabel('Range of devices').fill('my phone')
+  await network.getByRole('button', { name: 'Save' }).click()
+  await expect(network.getByRole('alert')).toContainText('not a range')
+  await network.getByLabel('Range of devices').fill('10.1.2.3/255.255.0.0')
+  await network.getByRole('button', { name: 'Save' }).click()
+  await expect(network).toContainText('Devices in 10.1.0.0/16 can open the app')
+  await page.reload()
+  await expect(network.getByLabel('Range of devices')).toHaveValue('10.1.0.0/16')
+  await expect(address).toHaveValue('127.0.0.2')
+  await network.getByRole('switch').click()
+  await expect(network).toContainText('Only this computer')
+})
+
+test('a chosen address that is gone is explained', async ({ page, open }) => {
+  await page.route('**/api/settings', async (route) => {
+    const reply = await route.fetch()
+    const settings = await reply.json()
+    const problem = 'This computer does not have the address 192.168.1.9 now.'
+    const network = { ...settings.network, is_on: true, address: '192.168.1.9', clients: '192.168.1.0/24', problem }
+    await route.fulfill({ response: reply, json: { ...settings, network } })
+  })
+  await open('/settings')
+  const network = page.getByRole('region', { name: 'Open on other devices' })
+  await expect(network).toContainText('Other devices cannot open the app at the moment')
+  await expect(network.getByRole('alert')).toContainText('192.168.1.9')
+  await expect(network.getByLabel('Address of this computer')).toHaveValue('192.168.1.9')
+  await expect(network.getByRole('button', { name: 'Try again' })).toBeEnabled()
+  await network.getByLabel('Address of this computer').selectOption('127.0.0.2')
+  await expect(network.getByRole('button', { name: 'Save' })).toBeEnabled()
+})
+
 test('another device sees no keys, password or reset', async ({ page, open }) => {
   const asked: string[] = []
   page.on('request', (request) => asked.push(new URL(request.url()).pathname))

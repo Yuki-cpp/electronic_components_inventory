@@ -54,7 +54,12 @@ export function SettingsPage() {
       {data && (
         <>
           <Password />
-          {!is_server && <Network network={data.network} />}
+          {is_server ? (
+            <ServerNetwork />
+          ) : (
+            // A new key shows a saved choice the way the app understood it.
+            <Network key={`${data.network.address} ${data.network.clients}`} network={data.network} />
+          )}
           <Digikey digikey={data.digikey} />
           <Mouser mouser={data.mouser} />
         </>
@@ -180,27 +185,50 @@ function Password() {
   )
 }
 
+const ANY = ''
+const OTHER = 'other'
+
 function Network({ network }: { network: Settings['network'] }) {
-  const change = useChange((is_open: boolean) => send('network', 'PUT', { is_open }), { onSuccess: report })
+  const { own, is_on: isOn } = network
+  const [address, setAddress] = useState(network.address)
+  // One of the computer's own ranges, any device, or a range typed by the user.
+  const [range, setRange] = useState(
+    !network.clients || own.some((one) => one.range === network.clients) ? network.clients : OTHER,
+  )
+  const [typed, setTyped] = useState(network.clients)
+  const clients = range === OTHER ? typed : range
+  const change = useChange(
+    (is_open: boolean) => send('network', 'PUT', is_open ? { is_open, address, clients } : { is_open }),
+    { quiet: true, onSuccess: report },
+  )
+  const ranges = own.filter(
+    (one, index) =>
+      (!address || one.address === address || one.range === range) &&
+      own.findIndex(({ range: other }) => other === one.range) === index,
+  )
+  const isChanged = address !== network.address || clients !== network.clients
   return (
     <Setting
       id="network"
       title="Open on other devices"
       text={
-        network.is_open
-          ? 'Devices on your local network can open the app and sign in. Enter this address there:'
-          : 'Only this computer can open the app. Turn this on to use it on your phone, too.'
+        !isOn
+          ? 'Only this computer can open the app. Turn this on to use it on your phone, too.'
+          : network.urls.length > 0
+            ? `${network.clients ? `Devices in ${network.clients}` : 'Devices on your local network'} can open the app and sign in. Enter this address there:`
+            : 'Other devices cannot open the app at the moment.'
       }
       action={
         <Switch
           aria-label="Open on other devices"
-          checked={change.isPending ? change.variables : network.is_open}
+          checked={change.isPending ? change.variables : isOn}
           disabled={change.isPending}
           onCheckedChange={(isOpen) => change.mutate(isOpen)}
         />
       }
     >
-      {network.is_open && (
+      {isOn && network.problem && <Problem error={[network.problem]} />}
+      {isOn && !network.problem && (
         <>
           <ul className="space-y-1">
             {network.urls.map((url) => (
@@ -220,9 +248,102 @@ function Network({ network }: { network: Settings['network'] }) {
           </p>
         </>
       )}
+      <form
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          change.mutate(true)
+        }}
+      >
+        <Problem error={change.error} />
+        <div className="grid gap-5 sm:grid-cols-2">
+          <LabeledField label="Address of this computer">
+            {(id) => (
+              <NativeSelect
+                id={id}
+                value={address}
+                onChange={(event) => {
+                  const chosen = event.target.value
+                  setAddress(chosen)
+                  // Most likely, only the devices next to that address should get in.
+                  if (range !== OTHER) setRange(own.find((one) => one.address === chosen)?.range ?? ANY)
+                }}
+              >
+                <NativeSelectOption value="">All addresses</NativeSelectOption>
+                {own.map((one) => (
+                  <NativeSelectOption key={one.address} value={one.address}>
+                    {one.address} ({one.name})
+                  </NativeSelectOption>
+                ))}
+                {network.address && !own.some((one) => one.address === network.address) && (
+                  <NativeSelectOption value={network.address}>{network.address} (not available now)</NativeSelectOption>
+                )}
+              </NativeSelect>
+            )}
+          </LabeledField>
+          <LabeledField label="Devices that may connect">
+            {(id) => (
+              <NativeSelect id={id} value={range} onChange={(event) => setRange(event.target.value)}>
+                <NativeSelectOption value={ANY}>Any on a local network</NativeSelectOption>
+                {ranges.map((one) => (
+                  <NativeSelectOption key={one.range} value={one.range}>
+                    Only {one.range} ({one.name})
+                  </NativeSelectOption>
+                ))}
+                <NativeSelectOption value={OTHER}>Another range</NativeSelectOption>
+              </NativeSelect>
+            )}
+          </LabeledField>
+          {range === OTHER && (
+            <div className="space-y-2 sm:col-span-2">
+              <LabeledField label="Range of devices">
+                {(id) => (
+                  <Input
+                    id={id}
+                    required
+                    autoComplete="off"
+                    placeholder="192.168.1.0/24"
+                    value={typed}
+                    onChange={(event) => setTyped(event.target.value)}
+                  />
+                )}
+              </LabeledField>
+              <Note>
+                Enter a range as 192.168.1.0/24 or 192.168.1.0/255.255.255.0, which both mean 192.168.1.0 to 192.168.1.255, or
+                the address of a single device. Separate several with commas.
+              </Note>
+            </div>
+          )}
+        </div>
+        {isOn && (
+          <BusyButton type="submit" busy={change.isPending} disabled={!isChanged && !network.problem}>
+            {network.problem && !isChanged ? 'Try again' : 'Save'}
+          </BusyButton>
+        )}
+      </form>
       <Note>
-        Other devices need your password. The connection is not encrypted, so someone who can record the traffic of your network
-        could read the password and your data. Use this only on a network you trust, such as your own at home.
+        This computer can always open the app, whatever you choose here. Other devices need your password. The connection is not
+        encrypted, so someone who can record the traffic of your network could read the password and your data. Use this only on a
+        network you trust, such as your own at home.
+      </Note>
+    </Setting>
+  )
+}
+
+function ServerNetwork() {
+  return (
+    <Setting
+      id="network"
+      title="Open on other devices"
+      text="The app runs as a server, so every device that can reach it on your network can open it and sign in."
+    >
+      <p className="text-muted-foreground">
+        With Docker, choose the address it listens on in <b>compose.yaml</b>. Put the address of the machine in front of the port,
+        such as <code className="font-mono">"192.168.1.20:8765:8765"</code>, and start the container again.
+      </p>
+      <Note>
+        A range of devices cannot be chosen here. In a container, all devices can seem to have the same address, so the app could
+        not tell them apart. Use the firewall of your network for that.
       </Note>
     </Setting>
   )

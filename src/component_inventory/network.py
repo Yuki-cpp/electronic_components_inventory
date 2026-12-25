@@ -2,10 +2,12 @@
 
 import socket
 from contextlib import suppress
-from ipaddress import ip_address
+from ipaddress import IPv4Network, ip_address
 from threading import Lock
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
+import ifaddr
 from flask import current_app, request
 
 from .database import get_setting, save_settings
@@ -16,6 +18,16 @@ ALL_ADDRESSES = '0.0.0.0'
 # Always the same one, so that a bookmark on another device keeps working.
 NETWORK_PORT = 8765
 SETTING = 'network_access'
+ADDRESS_SETTING = 'network_address'
+CLIENTS_SETTING = 'network_clients'
+
+
+class OwnNetwork(NamedTuple):
+    """One of this computer's addresses, with the network it is on and what the system calls that connection."""
+
+    address: str
+    network: IPv4Network
+    name: str
 
 
 class NetworkAccess:
@@ -24,35 +36,62 @@ class NetworkAccess:
     def __init__(self, app):
         self.app = app
         self.server = None
+        # Where it listens, or nothing for all addresses, and which devices it answers, or nothing for any.
+        self.address = ''
+        self.clients = ()
         self.lock = Lock()
 
-    def open(self):
+    def open(self, address='', clients=()):
         with self.lock:
-            if self.server:
+            if self.server and address == self.address:
+                self.clients = clients
                 return
-            host, port = self.app.config['NETWORK_HOST'], self.app.config['NETWORK_PORT']
-            server = WebServer(host, port, self.app)
+            # Two servers cannot share the port, so the old one has to stop first.
+            before = (self.address, self.clients) if self.server else None
+            self.stop()
             try:
-                server.listen()
+                self.start(address, clients)
             except OSError:
-                # The usual port is taken, so use any free one.
-                server = WebServer(host, 0, self.app)
-                try:
-                    server.listen()
-                except OSError:
-                    raise OSError('The app could not be opened to the network.') from None
-            server.start_in_background()
-            self.server = server
+                if before:
+                    with suppress(OSError):
+                        self.start(*before)
+                raise
 
     def close(self):
         with self.lock:
-            if self.server:
-                self.server.close()
-                self.server = None
+            self.stop()
+
+    def start(self, address, clients):
+        host = address or self.app.config['NETWORK_HOST']
+        server = WebServer(host, self.app.config['NETWORK_PORT'], self.app)
+        try:
+            server.listen()
+        except OSError:
+            # The usual port is taken, so use any free one. Never another address, which could let others in.
+            server = WebServer(host, 0, self.app)
+            try:
+                server.listen()
+            except OSError:
+                raise OSError(why_closed(address)) from None
+        self.address, self.clients = address, clients
+        server.start_in_background()
+        self.server = server
+
+    def stop(self):
+        if self.server:
+            self.server.close()
+            self.server = None
+
+    def answers(self, address):
+        """Tell whether the user lets the device with this address in. This computer always gets in."""
+        return address.is_loopback or not self.clients or any(address in network for network in self.clients)
 
     def urls(self):
         """Return the addresses to open on another device, the most likely one first."""
-        return [f'http://{address}:{self.server.port}/' for address in own_addresses()] if self.server else []
+        if not self.server:
+            return []
+        addresses = [own.address for own in own_networks() if self.address in ('', own.address)]
+        return [f'http://{address}:{self.server.port}/' for address in addresses]
 
 
 def network_access():
@@ -63,25 +102,86 @@ def is_wanted():
     return get_setting(SETTING) == 'yes'
 
 
-def change_access(is_open):
-    """Open or close the app to the network, now and when it starts again."""
+def saved_choice():
+    """Return the address to listen on and the devices to let in, as they were last chosen."""
+    return get_setting(ADDRESS_SETTING), read_clients(get_setting(CLIENTS_SETTING))
+
+
+def change_access(is_open, address='', clients=()):
+    """Open or close the app to the network, now and when it starts again. Closing it keeps the choice."""
     if is_open:
-        network_access().open()
+        network_access().open(address, clients)
+        save_settings(**{SETTING: 'yes', ADDRESS_SETTING: address, CLIENTS_SETTING: write_clients(clients)})
     else:
         network_access().close()
-    save_settings(**{SETTING: 'yes' if is_open else 'no'})
+        save_settings(**{SETTING: 'no'})
 
 
-def own_addresses():
-    """Return this computer's addresses on its local networks."""
-    found = []
+def describe_access():
+    """Return what Settings shows about the network."""
+    access, wanted = network_access(), is_wanted()
+    address, clients = saved_choice()
+    is_gone = wanted and address and not is_own_address(address)
+    return {
+        'is_on': wanted,
+        'urls': access.urls(),
+        'address': address,
+        'clients': write_clients(clients),
+        'problem': why_closed(address) if is_gone or (wanted and not access.server) else '',
+        'own': [{'address': own.address, 'range': str(own.network), 'name': own.name} for own in own_networks()],
+    }
+
+
+def why_closed(address):
+    if address and not is_own_address(address):
+        return (
+            f'This computer does not have the address {address} now, so other devices cannot open the app. '
+            'Choose another address, or try again when it is back.'
+        )
+    return 'The app could not be opened to the network.'
+
+
+def read_clients(text):
+    """Return the ranges of devices in a text such as "192.168.1.0/24, 10.0.0.5". A ValueError explains a mistake."""
+    clients = []
+    for part in filter(None, (part.strip() for part in text.split(','))):
+        try:
+            # Also takes a netmask, as in 192.168.1.0/255.255.255.0.
+            network = IPv4Network(part, strict=False)
+        except ValueError:
+            raise ValueError(f'“{part}” is not a range of devices. Enter one such as 192.168.1.0/24.') from None
+        if '/' not in part and part.endswith('.0'):
+            raise ValueError(f'Add a netmask to {part}, such as {part}/24.')
+        if network.is_global:
+            raise ValueError(f'{part} includes addresses on the internet. The app only answers local networks.')
+        clients.append(network)
+    return tuple(dict.fromkeys(clients))
+
+
+def write_clients(clients):
+    return ', '.join(str(network.network_address if network.num_addresses == 1 else network) for network in clients)
+
+
+def own_networks():
+    """Return this computer's addresses on its local networks, the most likely one first."""
+    usual = ''
     # Connecting this way sends nothing. It only makes the system choose the network it would use.
     with suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         probe.connect(('192.0.2.1', 9))
-        found.append(probe.getsockname()[0])
+        usual = probe.getsockname()[0]
+    found = []
     with suppress(OSError):
-        found += sorted(socket.gethostbyname_ex(socket.gethostname())[2])
-    return [address for address in dict.fromkeys(found) if not ip_address(address).is_loopback]
+        for adapter in ifaddr.get_adapters():
+            for ip in adapter.ips:
+                # A connection without a network gives itself a link-local address.
+                if ip.is_IPv4 and not (ip_address(ip.ip).is_loopback or ip_address(ip.ip).is_link_local):
+                    network = IPv4Network(f'{ip.ip}/{ip.network_prefix}', strict=False)
+                    found.append(OwnNetwork(ip.ip, network, ip.nice_name))
+    return sorted(found, key=lambda own: (own.address != usual, own.address))
+
+
+def is_own_address(address):
+    return any(own.address == address for own in own_networks())
 
 
 def is_server():
@@ -108,7 +208,7 @@ def shares_downloads():
 
 
 def is_allowed_request():
-    """Refuse the internet, and host names that are not the app's own.
+    """Refuse the internet, devices the user did not let in, and host names that are not the app's own.
 
     A website could give its own name this computer's address, to reach the app through the browser. That needs a name,
     so plain addresses are safe.
@@ -120,7 +220,10 @@ def is_allowed_request():
     if host in LOCAL_HOSTS:
         # In a container, a request from the machine itself seems to come from its network.
         return is_server() or not is_other_device()
-    if not (is_server() or network_access().server) or ip_address(request.remote_addr or '127.0.0.1').is_global:
+    address = ip_address(request.remote_addr or '127.0.0.1')
+    if address.is_global:
+        return False
+    if not is_server() and not (network_access().server and network_access().answers(address)):
         return False
     name = socket.gethostname().casefold()
     return is_address(host) or host in (name, f'{name}.local', *current_app.config['HOST_NAMES'])

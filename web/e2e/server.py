@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import zipfile
+from ipaddress import IPv4Network
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -22,12 +23,17 @@ from fake_mouser import ORDER_KEY, SEARCH_KEY, FakeMouser, part  # noqa: E402
 from test_digikey_import import SAMPLE_ORDER_TEXT, make_pdf  # noqa: E402
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from component_inventory import auth, web  # noqa: E402
+from component_inventory import auth, network, web  # noqa: E402
 from component_inventory.app import HEADER, create_app  # noqa: E402
 from component_inventory.database import save_settings  # noqa: E402
 from component_inventory.server import WebServer  # noqa: E402
 
 PASSWORD = 'made-up password'
+# A computer with two connections. Both addresses lead back to this computer.
+OWN_NETWORKS = [
+    network.OwnNetwork('127.0.0.2', IPv4Network('192.168.1.0/24'), 'Wi-Fi'),
+    network.OwnNetwork('127.0.0.3', IPv4Network('172.30.128.0/20'), 'vEthernet (WSL)'),
+]
 R = {'component_type': 'Resistors', 'tolerance_percent': '1', 'power_w': '0.1', 'size_code': '0603'}
 C = {'component_type': 'Capacitors', 'capacitance_unit': 'nF', 'capacitor_type': 'X7R', 'tolerance_percent': '10'}
 L = {'component_type': 'Inductors', 'inductance_unit': 'uH', 'tolerance_percent': '20'}
@@ -213,6 +219,7 @@ def main():
     with (
         tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder,
         patch.object(web, 'urlopen', FakeInternet()),
+        patch.object(network, 'own_networks', return_value=OWN_NETWORKS),
     ):
         downloads = Path(folder) / 'downloads'
         downloads.mkdir()
@@ -249,6 +256,8 @@ def main():
         if '--until-closed' in sys.argv:
             threading.Thread(target=stop_with_input, args=(server,), daemon=True).start()
         server.serve()
+        # A test may end while other devices are still let in.
+        app.extensions['network'].close()
 
 
 if __name__ == '__main__':

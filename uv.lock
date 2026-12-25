@@ -48,6 +48,7 @@ source = { editable = "." }
 dependencies = [
     { name = "cheroot" },
     { name = "flask" },
+    { name = "ifaddr" },
     { name = "platformdirs" },
     { name = "pypdf" },
     { name = "zstandard" },
@@ -66,6 +67,7 @@ dev = [
 requires-dist = [
     { name = "cheroot", specifier = ">=11.1" },
     { name = "flask", specifier = ">=3.1.3" },
+    { name = "ifaddr", specifier = ">=0.2" },
     { name = "platformdirs", specifier = ">=4.3" },
     { name = "pypdf", specifier = ">=5.1" },
     { name = "zstandard", specifier = ">=0.23" },
@@ -204,6 +206,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/26/00/35d85dcce6c57fdc871f3867d465d780f302a175ea360f62533f12b27e2b/flask-3.1.3.tar.gz", hash = "sha256:0ef0e52b8a9cd932855379197dd8f94047b359ca0a78695144304cb45f87c9eb", size = 759004 }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7f/9c/34f6962f9b9e9c71f6e5ed806e0d0ff03c9d1b0b2340088a0cf4bce09b18/flask-3.1.3-py3-none-any.whl", hash = "sha256:f4bcbefc124291925f1a26446da31a5178f9483862233b23c0c96a20701f670c", size = 103424 },
+]
+
+[[package]]
+name = "ifaddr"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/ac/fb4c578f4a3256561548cd825646680edcadb9440f3f68add95ade1eb791/ifaddr-0.2.0.tar.gz", hash = "sha256:cc0cbfcaabf765d44595825fb96a99bb12c79716b73b44330ea38ee2b0c4aed4", size = 10485 }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9c/1f/19ebc343cc71a7ffa78f17018535adc5cbdd87afb31d7c34874680148b32/ifaddr-0.2.0-py3-none-any.whl", hash = "sha256:085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748", size = 12314 },
 ]
 
 [[package]]

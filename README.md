@@ -78,6 +78,10 @@ supplier keys come along.
 **To open it under a name** instead of a number, such as `http://nas:8765`, add the name to `compose.yaml` as shown there.
 Other names are refused, because websites could use them to reach the app through your browser.
 
+**To listen on one address only,** if the machine has several, put that address in front of the port in `compose.yaml`, as
+shown there. A range of devices cannot be chosen on a server, because in a container all devices can seem to have the same
+address. Use the firewall of your network for that.
+
 Do not make the port reachable from the internet. The connection is not encrypted. If you have a proxy that adds HTTPS,
 the app works behind it, after you add its name to `compose.yaml`.
 
@@ -135,6 +139,17 @@ which the password does not replace: the data folder is not encrypted, so anyone
 At first, only the computer that runs the app can open it. **Settings > Open on other devices** opens it to your local
 network, for example for your phone, and shows the address to enter there. The address ends in `:8765` unless another
 program uses that port. If Windows asks, allow access on private networks.
+
+You can limit this in the same place, also before you turn it on:
+
+- **Address of this computer:** if your computer is on several networks, choose the address the app listens on. It cannot
+  be reached at the others.
+- **Devices that may connect:** choose a network your computer is on, or enter a range such as `192.168.1.0/24` or
+  `192.168.1.0/255.255.255.0`, or the address of one device. Separate several with commas. Others get no page and cannot
+  sign in.
+
+If your computer no longer has the chosen address, for example because your router gave it a new one, other devices cannot
+connect until you choose again. The app never falls back to all addresses. The computer that runs it can always open it.
 
 On another device you need your password. The connection is not encrypted, though, so someone who can record the traffic of your
 network could read the password and your data. Only use it on a network you trust. Your supplier keys, the password and
