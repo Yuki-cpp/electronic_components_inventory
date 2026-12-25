@@ -335,6 +335,11 @@ class DigiKeyImportRouteTests(AppTestCase):
             {name: part['quantity'] for name, part in parts.items()},
             {restock['target_id']: 52, new['form']['id']: 1500},
         )
+        histories = [self.get('part', id=part_id)['changes'][0] for part_id in parts]
+        self.assertCountEqual(
+            [(change['reason'], change['delta'], change['quantity']) for change in histories],
+            [('order', 50, 52), ('added', 1500, 1500)],
+        )
         self.assertIn(
             {'name': 'DigiKey Part Number', 'value': '490-13342-1-ND'}, parts[new['form']['id']]['custom_fields']
         )

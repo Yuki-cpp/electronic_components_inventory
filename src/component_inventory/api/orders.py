@@ -18,6 +18,7 @@ from ..import_review import (
 )
 from ..orders import enrich_order_items, merge_orders, parse_sales_order_pdf
 from ..parts import find_components, insert_component, part_exists
+from ..stock_history import record_change
 from ..suppliers import SUPPLIERS, choose_supplier, connect
 from ..web import SupplierError
 from .common import ApiError, body, is_yes, read_form, text_field
@@ -236,8 +237,11 @@ def save_import(restocks, additions):
             cursor = db.execute('UPDATE components SET quantity = quantity + ? WHERE id = ?', (quantity, component_id))
             if not cursor.rowcount:
                 raise sqlite3.IntegrityError('The part to restock no longer exists.')
+            stock = db.execute('SELECT quantity FROM components WHERE id = ?', (component_id,)).fetchone()['quantity']
+            record_change(db, component_id, quantity, stock, 'order')
         for component, custom_fields in additions:
             insert_component(db, component, custom_fields)
+            record_change(db, component['id'], component['quantity'], component['quantity'], 'added')
         db.commit()
     except sqlite3.Error:
         db.rollback()

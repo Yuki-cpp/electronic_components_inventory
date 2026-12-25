@@ -130,8 +130,21 @@ export interface PartList {
 
 export type RawForm = Record<string, string | CustomField[] | null | undefined>
 
+export interface StockChange {
+  id: number
+  changed_at: string
+  delta: number
+  quantity: number
+  reason: 'added' | 'step' | 'change' | 'edit' | 'order' | 'undo'
+  note: string
+  is_undone: boolean
+  can_undo: boolean
+}
+
 export interface PartDetails {
   part: Part
+  /** The latest ones, newest first. */
+  changes: StockChange[]
   form: RawForm
 }
 

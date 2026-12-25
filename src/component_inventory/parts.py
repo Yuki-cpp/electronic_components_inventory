@@ -22,6 +22,7 @@ PART_TABLES = (
     ('component_placement', 'component_id'),
     ('component_datasheet', 'component_id'),
     ('library_items', 'component_id'),
+    ('stock_changes', 'component_id'),
 )
 # Many of Mouser's KiCad files come from here. The terms of its owner, Supplyframe, forbid automated searches and
 # letting others use an account, so the app only opens this page for the user.

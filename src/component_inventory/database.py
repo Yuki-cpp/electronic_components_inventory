@@ -94,6 +94,16 @@ def init_db():
             description TEXT,
             quantity INTEGER NOT NULL CHECK (quantity > 0)
         );
+        CREATE TABLE IF NOT EXISTS stock_changes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            changed_at TEXT NOT NULL,
+            delta INTEGER NOT NULL,
+            quantity INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            is_undone INTEGER NOT NULL DEFAULT 0
+        );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             renewed_at REAL NOT NULL,
@@ -101,6 +111,7 @@ def init_db():
         );
         CREATE INDEX IF NOT EXISTS idx_components_type ON components(component_type);
         CREATE INDEX IF NOT EXISTS idx_component_fields_component ON component_fields(component_id);
+        CREATE INDEX IF NOT EXISTS idx_stock_changes_component ON stock_changes(component_id);
         """
     )
     if not has_choices:

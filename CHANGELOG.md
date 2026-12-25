@@ -19,6 +19,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on. If the chosen address is gone, the app stays closed to other devices and Settings says so.
 - **Foldable sections:** in a part's details, click a section's title to fold it away or open it again. What you fold stays
   folded for every part, on that device.
+- **Stock history:** a part's details list when its stock changed and by how much. You can add a note, such as the project
+  the pieces are for, and undo a change.
 - **Move through parts:** the list stays usable beside a part's details. Go to the previous or next part with the buttons
   or the left and right arrow keys, and press "/" on any page to search.
 

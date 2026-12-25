@@ -23,6 +23,7 @@ from ..parts import (
     update_component,
 )
 from ..refill import add_component
+from ..stock_history import MAX_NOTE, change_stock, list_changes, record_change, undo_change
 from ..suppliers import connect
 from .common import ApiError, body, count_parts, is_yes, text_field, text_list
 
@@ -64,7 +65,11 @@ def show_part():
     component = require_part()
     form = component_form_data(component)
     form['category'] = show_category(component['category'])
-    return {'part': describe_part(add_related_data([component])[0]), 'form': form}
+    return {
+        'part': describe_part(add_related_data([component])[0]),
+        'form': form,
+        'changes': list_changes(component['id']),
+    }
 
 
 @bp.get('/lookup')
@@ -121,6 +126,7 @@ def create_component():
         raise ApiError(*errors)
     db = get_db()
     insert_component(db, component, custom_fields)
+    record_change(db, component['id'], component['quantity'], component['quantity'], 'added')
     db.commit()
     if is_yes(form.get('download_datasheet')):
         start_datasheet_downloads([component['id']], text_field(form, 'supplier'))
@@ -134,13 +140,14 @@ def check_id(component_id, errors, other_than=None):
 
 @bp.put('/part')
 def edit_component():
-    old_id = require_part()['id']
+    old = require_part()
     component, custom_fields, errors = validate_component_form(body())
-    check_id(component['id'], errors, other_than=old_id)
+    check_id(component['id'], errors, other_than=old['id'])
     if errors:
         raise ApiError(*errors)
     db = get_db()
-    update_component(db, old_id, component, custom_fields)
+    update_component(db, old['id'], component, custom_fields)
+    record_change(db, component['id'], component['quantity'] - old['quantity'], component['quantity'], 'edit')
     db.commit()
     return {'message': f'{component["id"]} was updated.', 'id': component['id']}
 
@@ -150,19 +157,40 @@ def adjust_stock():
     """Change the stock by a number of pieces."""
     component_id = request.args.get('id', '')
     db = get_db()
-    delta = whole_number(body().get('delta'))
+    form = body()
+    delta = whole_number(form.get('delta'))
     if not delta or abs(delta) > MAX_STOCK:
         raise ApiError('Stock adjustment must be a non-zero whole number.')
-    changed = db.execute(
-        'UPDATE components SET quantity = quantity + ? WHERE id = ? AND quantity + ? BETWEEN 0 AND ?',
-        (delta, component_id, delta, MAX_STOCK),
-    ).rowcount
+    note = text_field(form, 'note')
+    if len(note) > MAX_NOTE:
+        raise ApiError(f'The note can have at most {MAX_NOTE} characters.')
+    require_part()
+    db.execute('BEGIN IMMEDIATE')
+    quantity = change_stock(db, component_id, delta)
+    if quantity is not None:
+        is_step = abs(delta) == 1 and is_yes(form.get('is_step'))
+        record_change(db, component_id, delta, quantity, 'step' if is_step else 'change', note)
     db.commit()
-    quantity = require_part()['quantity']
-    if not changed:
+    if quantity is None:
         limit = f'raised above {MAX_STOCK:,}' if delta > 0 else 'reduced below zero'
         raise ApiError(f'Quantity cannot be {limit}.')
     return {'message': 'Inventory quantity updated.', 'quantity': quantity}
+
+
+@bp.post('/part/stock/undo')
+def undo_stock_change():
+    component_id = require_part()['id']
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        quantity = undo_change(db, component_id, text_field(body(), 'change'))
+    except LookupError:
+        raise ApiError('That change can no longer be undone.', status=409) from None
+    finally:
+        db.commit()
+    if quantity is None:
+        raise ApiError('That change cannot be undone, because the stock would be less than zero or too large.')
+    return {'message': 'The change was undone.', 'quantity': quantity}
 
 
 @bp.delete('/part')

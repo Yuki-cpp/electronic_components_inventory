@@ -64,7 +64,7 @@ test('stock changes in the details', async ({ page, open }) => {
 
 test('sections of the details fold to their title, and stay folded for other parts', async ({ page, open }) => {
   await open('/parts?selected=SS14')
-  for (const title of ['Specifications', 'Datasheet', 'KiCad files', 'Custom fields']) {
+  for (const title of ['Specifications', 'Datasheet', 'KiCad files', 'Custom fields', 'Stock history']) {
     const section = details(page).getByRole('region', { name: title })
     const heading = section.getByRole('button', { name: title, exact: true })
     await expect(heading).toHaveAttribute('aria-expanded', 'true')
@@ -283,6 +283,22 @@ test('the keyboard goes through the parts and to the search', async ({ page, ope
   await expect(page.getByRole('heading', { name: 'Stock matrix' })).toBeVisible()
   await page.keyboard.press('/')
   await expect(page.getByLabel('Search parts')).toBeFocused()
+})
+
+test('stock changes are listed with a note, and undone', async ({ page, open }) => {
+  await addPart(page, open, 'HISTORY-1')
+  const stock = details(page).getByRole('region', { name: 'Stock', exact: true })
+  const history = details(page).getByRole('region', { name: 'Stock history' })
+  await expect(history).toContainText('Part added')
+  await stock.getByLabel('Note').fill('Desk lamp')
+  await stock.getByLabel('Number of pieces').fill('3')
+  await stock.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(stock.getByText('2', { exact: true })).toBeVisible()
+  await expect(history.getByRole('listitem').first()).toContainText('Desk lamp')
+  await expect(history.getByRole('listitem').first()).toContainText('−3')
+  await stock.getByRole('button', { name: 'Undo the last change' }).click()
+  await expect(stock.getByText('5', { exact: true })).toBeVisible()
+  await expect(history).toContainText('undone later')
 })
 
 test('the list shows the row of a part that a link opens', async ({ page, open }) => {

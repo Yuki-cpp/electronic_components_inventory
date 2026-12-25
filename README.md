@@ -11,6 +11,7 @@ computer.
 ![The parts list, with a category tree and the stock, location and KiCad files of each part](docs/screenshots/parts.png)
 
 - **Parts list** with a search that understands values such as 100nF or 4k7, a category tree, storage locations, datasheets and custom fields
+- **Stock history** with notes and undo
 - **Stock matrices** that show what you have by value and size, voltage, current or power
 - **DigiKey and Mouser import** from an order number, or from one or more DigiKey order PDFs, with part details
   and datasheets
@@ -192,6 +193,9 @@ Click the title of a section in the details to fold it away. It stays folded for
 
 The details open beside the list, or on top of it on a small screen. The left and right arrow keys go to the previous and
 next part, and Escape closes them.
+
+**Stock history** in the details lists the last 50 changes, with your notes. **Undo** takes a change back by the same number
+of pieces, so later changes stay. Changes from before the app had this list are not in it.
 
 A part's **Minimum stock** is optional. Below it, the part is marked and shown under **Running low**.
 

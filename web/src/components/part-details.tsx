@@ -10,6 +10,7 @@ import {
   PencilIcon,
   PlusIcon,
   Trash2Icon,
+  Undo2Icon,
   XIcon,
 } from 'lucide-react'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
@@ -19,6 +20,7 @@ import { toast } from 'sonner'
 import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Problem } from '@/components/common'
 import { DatasheetSection, KicadSection, useFiles } from '@/components/part-files'
 import { ListTick } from '@/components/part-marks'
+import { showDelta, showTime, StockHistory, useUndo } from '@/components/stock-history'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -33,7 +35,7 @@ import { apiUrl, request } from '@/lib/api'
 import { useStored } from '@/lib/hooks'
 import { useChange, usePart, useRestore } from '@/lib/queries'
 import { safeUrl } from '@/lib/text'
-import type { Part } from '@/lib/types'
+import type { Part, PartDetails as Loaded, StockChange } from '@/lib/types'
 
 interface Steps {
   /** The parts before and after this one in the list. */
@@ -76,12 +78,12 @@ export function PartDetails({ id, onClose, previous, next, onStep }: { id: strin
           </Button>
         </div>
       </div>
-      {data ? <Details key={id} part={data.part} onClose={onClose} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
+      {data ? <Details key={id} part={data.part} changes={data.changes} onClose={onClose} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
     </div>
   )
 }
 
-function Details({ part, onClose }: { part: Part; onClose: () => void }) {
+function Details({ part, changes, onClose }: { part: Part; changes: StockChange[]; onClose: () => void }) {
   const { pathname, search } = useLocation()
   const files = useFiles(part)
   const ids = { refill: useId(), library: useId() }
@@ -91,7 +93,7 @@ function Details({ part, onClose }: { part: Part; onClose: () => void }) {
         <h2 className="text-lg font-semibold wrap-anywhere">{part.id}</h2>
         <p className="text-sm text-muted-foreground wrap-anywhere">{part.description}</p>
       </div>
-      <Stock part={part} />
+      <Stock part={part} last={changes[0]} />
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
           <Link to={`/parts/edit?${new URLSearchParams({ id: part.id })}`} state={{ back: pathname + search }}>
@@ -126,6 +128,9 @@ function Details({ part, onClose }: { part: Part; onClose: () => void }) {
           ) : (
             <p className="text-sm text-muted-foreground">None.</p>
           )}
+        </Section>
+        <Section title="Stock history">
+          <StockHistory id={part.id} changes={changes} />
         </Section>
       </div>
     </>
@@ -180,23 +185,53 @@ function OpenDatasheet({ part }: { part: Part }) {
   )
 }
 
-function Stock({ part }: { part: Part }) {
+function LastChange({ id, change }: { id: string; change?: StockChange }) {
+  const undo = useUndo(id)
+  if (!change?.can_undo) return null
+  return (
+    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <p className="min-w-0 truncate">
+        Last change: <b className="font-semibold text-foreground">{showDelta(change.delta)}</b>
+        {change.note && `, ${change.note}`}
+        <span className="block">{showTime(change.changed_at)}</span>
+      </p>
+      <BusyButton
+        variant="ghost"
+        size="sm"
+        className="pointer-coarse:h-10"
+        aria-label="Undo the last change"
+        busy={undo.isPending}
+        onClick={() => undo.mutate(change.id)}
+      >
+        <Undo2Icon /> Undo
+      </BusyButton>
+    </div>
+  )
+}
+
+function Stock({ part, last }: { part: Part; last?: StockChange }) {
   const client = useQueryClient()
   const amountId = useId()
+  const noteId = useId()
   const [amount, setAmount] = useState('1')
+  const [note, setNote] = useState('')
   const change = useChange(
-    (delta: number) =>
-      request<{ quantity: number }>('part/stock', { method: 'POST', query: { id: part.id }, body: { delta } }),
+    ({ delta, isStep }: { delta: number; isStep?: boolean }) =>
+      request<{ quantity: number }>('part/stock', {
+        method: 'POST',
+        query: { id: part.id },
+        body: { delta, note, ...(isStep && { is_step: 'True' }) },
+      }),
     {
       // The new number is shown at once, before everything else is loaded again.
       onSuccess: ({ quantity }) =>
-        client.setQueryData<{ part: Part }>(['part', part.id], (old) => old && { ...old, part: { ...old.part, quantity } }),
+        client.setQueryData<Loaded>(['part', part.id], (old) => old && { ...old, part: { ...old.part, quantity } }),
     },
   )
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const isRemoval = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'remove'
-    change.mutate(Number(amount) * (isRemoval ? -1 : 1))
+    change.mutate({ delta: Number(amount) * (isRemoval ? -1 : 1) })
   }
   const isEmpty = part.quantity === 0
   return (
@@ -215,7 +250,7 @@ function Stock({ part }: { part: Part }) {
           className="size-12 bg-background"
           aria-label="Remove one piece"
           disabled={isEmpty || change.isPending}
-          onClick={() => change.mutate(-1)}
+          onClick={() => change.mutate({ delta: -1, isStep: true })}
         >
           <MinusIcon />
         </Button>
@@ -237,7 +272,7 @@ function Stock({ part }: { part: Part }) {
           className="size-12 bg-background"
           aria-label="Add one piece"
           disabled={change.isPending}
-          onClick={() => change.mutate(1)}
+          onClick={() => change.mutate({ delta: 1, isStep: true })}
         >
           <PlusIcon />
         </Button>
@@ -272,6 +307,21 @@ function Stock({ part }: { part: Part }) {
           Add
         </BusyButton>
       </form>
+      <div className="space-y-1.5">
+        <label htmlFor={noteId} className="text-xs font-medium">
+          Note <span className="font-normal text-muted-foreground">optional</span>
+        </label>
+        <Input
+          id={noteId}
+          autoComplete="off"
+          maxLength={200}
+          placeholder="Such as the project it is for"
+          className="bg-background pointer-coarse:h-11"
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </div>
+      <LastChange id={part.id} change={last} />
     </section>
   )
 }
