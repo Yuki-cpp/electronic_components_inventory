@@ -176,6 +176,7 @@ export interface DeletedPart {
 export interface MatrixCell {
   parts: Part[]
   total: number
+  is_low: boolean
   new_part: Record<string, string>
 }
 

@@ -33,6 +33,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Location beside the stock:** a part's storage location is at the top of its details, with a button for the datasheet.
   Delete is in a menu, away from Edit.
 - **Parts list on a phone:** each part takes two lines, so more of them fit, and Running low is always in view.
+- **Stock matrix:** only sizes and ratings you have get a column. Low stock is marked, and more stock has a darker color.
 
 ### Fixed
 

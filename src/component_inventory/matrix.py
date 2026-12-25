@@ -58,7 +58,7 @@ MATRIX_VIEWS = {
 def build_matrix(components, filters, value_field, column_field, sizes=()):
     """Group components into rows of equal value and columns of equal size or rating.
 
-    Each of the sizes gets a column in the given order, even when no component has it.
+    Only what a component has gets a column. Sizes are in the order of the given ones.
     """
 
     def text_of(component, field):
@@ -74,7 +74,7 @@ def build_matrix(components, filters, value_field, column_field, sizes=()):
 
     cells = {}
     row_values = {}
-    column_values = {size.casefold(): size for size in sizes}
+    column_values = {}
     for component in components:
         row = group_key(component, value_field)
         column = group_key(component, column_field)
@@ -83,8 +83,11 @@ def build_matrix(components, filters, value_field, column_field, sizes=()):
         column_values.setdefault(column, text_of(component, column_field))
         cells.setdefault((row, column), []).append(component)
 
-    # The sizes are in order already. Parts without one go last.
-    columns = sorted(column_values, key=lambda key: not key) if sizes else ordered(column_values, column_field)
+    places = {size.casefold(): place for place, size in enumerate(sizes)}
+    if places:
+        columns = sorted(column_values, key=lambda key: (not key, places.get(key, len(places)), key))
+    else:
+        columns = ordered(column_values, column_field)
     return {
         'columns': [format_value(column_field, column_values[column]) for column in columns],
         'rows': [
@@ -94,6 +97,7 @@ def build_matrix(components, filters, value_field, column_field, sizes=()):
                     {
                         'parts': cells.get((row, column), []),
                         'total': sum(part['quantity'] for part in cells.get((row, column), [])),
+                        'is_low': any(part['is_low'] for part in cells.get((row, column), [])),
                         'new_part': new_part_values(
                             filters, value_field, row_values[row], column_field, column_values[column]
                         ),

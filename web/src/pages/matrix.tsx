@@ -4,7 +4,7 @@ import { Grid3x3Icon, PlusIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 
-import { Empty, LoadingRows, Page, PageHeader, Problem, Segmented } from '@/components/common'
+import { Empty, LoadingRows, Page, PageHeader, Problem, Segmented, StockNumber } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { request } from '@/lib/api'
@@ -30,6 +30,7 @@ export function MatrixPage() {
     queryFn: () => request<Matrix>('matrix', { query: { type, columns } }),
     placeholderData: keepPreviousData,
   })
+  const most = Math.max(1, ...(data?.rows ?? []).flatMap((row) => row.cells.map((cell) => cell.total)))
   const suppliers = ready.length ? ready : enabled
   const names = suppliers.map(({ name }) => name)
   const back = { back: pathname + search }
@@ -99,16 +100,24 @@ export function MatrixPage() {
                             onClick={() => open(`${row.label} · ${column}`, cell)}
                             aria-label={
                               hasParts
-                                ? `${row.label}, ${column}: ${cell.total} in stock`
+                                ? `${row.label}, ${column}: ${cell.total} in stock${cell.is_low ? ', running low' : ''}`
                                 : `Find or add a part: ${row.label}, ${column}`
                             }
                             className={cn(
                               'grid h-10 w-full place-items-center px-3 tabular-nums outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset pointer-coarse:h-12',
                               !hasParts && 'bg-muted/40 text-muted-foreground/40 hover:text-foreground',
-                              hasParts && (cell.total ? 'font-medium' : 'bg-destructive/10 font-medium text-destructive'),
+                              hasParts && 'font-medium',
                             )}
+                            style={hasParts && cell.total && !cell.is_low ? { background: shade(cell.total, most) } : undefined}
                           >
-                            {hasParts ? cell.total.toLocaleString('en-US') : <PlusIcon className="size-3.5" />}
+                            {hasParts ? (
+                              <StockNumber
+                                quantity={cell.total}
+                                isLow={cell.is_low}
+                                // Several parts share the cell, and each has its own minimum.
+                                minimum={cell.parts.length === 1 ? cell.parts[0].minimum_quantity : null}
+                              />
+                            ) : <PlusIcon className="size-3.5" />}
                           </button>
                         </td>
                       )
@@ -123,8 +132,19 @@ export function MatrixPage() {
               <PlusIcon className="size-5 rounded border bg-muted/40 p-1" /> No such part
             </span>
             <span className="flex items-center gap-2">
-              <span className="grid size-5 place-items-center rounded bg-destructive/10 font-medium text-destructive">0</span>
-              You have the part, but none in stock
+              <StockNumber quantity={0} isLow={false} minimum={null} /> You have the part, but none in stock
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="rounded-full bg-warning/16 px-2.5 leading-6 font-semibold text-warning">3 of 5</span> Below the
+              minimum stock
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="flex overflow-hidden rounded border" aria-hidden>
+                {[1, 10, 100].map((amount) => (
+                  <span key={amount} className="size-5" style={{ background: shade(amount, 100) }} />
+                ))}
+              </span>
+              The more in stock, the darker
             </span>
           </p>
         </>
@@ -161,8 +181,8 @@ export function MatrixPage() {
                   >
                     <span className="flex justify-between gap-3">
                       <span className="font-medium wrap-anywhere">{part.id}</span>
-                      <span className={cn('shrink-0 tabular-nums', !part.quantity && 'text-destructive')}>
-                        {part.quantity.toLocaleString('en-US')} in stock
+                      <span className="shrink-0">
+                        <StockNumber quantity={part.quantity} isLow={part.is_low} minimum={part.minimum_quantity} /> in stock
                       </span>
                     </span>
                     <span className="block text-muted-foreground">{part.description}</span>
@@ -193,6 +213,12 @@ export function MatrixPage() {
       </Sheet>
     </Page>
   )
+}
+
+/** A stronger green for more pieces. Ten times as many is one step, because stocks differ that much. */
+function shade(total: number, most: number) {
+  const part = most > 1 ? Math.log(total) / Math.log(most) : 1
+  return `color-mix(in oklab, var(--success) ${Math.round(8 + 26 * part)}%, transparent)`
 }
 
 /** The three kinds of diodes are one type of part. */

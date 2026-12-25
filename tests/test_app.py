@@ -421,17 +421,21 @@ class MatrixTests(AppTestCase):
         self.assertEqual(rows['0.1 μF'], [None, 4, 4])
         self.assertEqual(cells(self.matrix('Capacitors'))[1]['0.1 μF'], [8])
 
-    def test_every_known_size_has_a_column(self):
-        self.add_resistor('R-A', quantity='5')
+    def test_only_sizes_in_use_have_a_column_in_their_usual_order(self):
         self.add_part('C1', **{**CAPACITOR, 'size_code': '0805'})
-        for size in ('SOT-23', '10 x 10 mm', '01005', '6 x 6 mm'):
-            self.post('choices/sizes', {'value': size})
-        sizes = ['01005', '0603', '0805', '6 x 6 mm', '10 x 10 mm', 'SOT-23']
+        self.post('choices/sizes', {'value': '01005'})
+        sizes = ['0603', '6 x 6 mm', '10 x 10 mm', 'SOT-23']
+        for size in reversed(sizes):
+            self.add_resistor(f'R-{size}', size_code=size, quantity='5')
         matrix = self.matrix()
-        self.assertEqual(cells(matrix), (sizes, {'10 kΩ': [None, 5, None, None, None, None]}))
-        self.assertEqual(matrix['rows'][0]['cells'][2]['new_part']['size_code'], '0805')
-        self.assertEqual(self.matrix('Capacitors')['columns'], sizes)
-        self.assertEqual(self.matrix(columns='power')['columns'], ['0.1 W'])
+        self.assertEqual(cells(matrix), (sizes, {'10 kΩ': [5, 5, 5, 5]}))
+        self.assertEqual(self.matrix('Capacitors')['columns'], ['0805'])
+
+    def test_cells_with_a_part_below_its_minimum_are_marked(self):
+        self.add_resistor('R-A', quantity='5', minimum_quantity='6')
+        self.add_resistor('R-B', quantity='50')
+        self.add_resistor('R-C', quantity='5', size_code='0805')
+        self.assertEqual([cell['is_low'] for cell in self.matrix()['rows'][0]['cells']], [True, False])
 
     def test_empty_matrix_and_unknown_options_fall_back(self):
         matrix = self.matrix('Bogus', 'voltage')
