@@ -3,6 +3,7 @@
 import io
 import re
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from helpers import AppTestCase
@@ -197,6 +198,37 @@ class DamagedFileTests(unittest.TestCase):
             kicad_preview.draw('footprint', chip_footprint('X'))
 
 
+class PlacementTests(AppTestCase):
+    PLACED = chip_footprint('A').rstrip()[:-1] + b' (model "a.step" (at (xyz 0.1 0 0)) (rotate (xyz 0 0 90))))'
+
+    def setUp(self):
+        super().setUp()
+        self.add_part('CHIP/1')
+        self.upload(('a.kicad_mod', self.PLACED), ('a.step', chip_model()))
+
+    def upload(self, *uploads):
+        data = {'files': [(io.BytesIO(content), name) for name, content in uploads]}
+        self.call('POST', 'part/files', files=data, id='CHIP/1')
+
+    def shown(self):
+        return self.get('part/placement', id='CHIP/1')
+
+    def exported(self):
+        self.call('POST', 'library/items', data={'id': 'CHIP/1'})
+        reply = self.client.post('/api/library/export', json={'name': 'Lib'}, headers={HEADER: '1'})
+        with zipfile.ZipFile(io.BytesIO(reply.data)) as archive:
+            name = next(name for name in archive.namelist() if name.endswith('.kicad_mod'))
+            return kicad.read_placement(kicad.parse(archive.read(name)), 'a.step', b'')
+
+    def test_the_footprint_says_where_the_model_is(self):
+        placement = self.shown()['placement']
+        # Old footprints count in inches.
+        self.assertAlmostEqual(2.54, placement['offset'][0])
+        self.assertEqual([0, 0, 90], placement['rotate'])
+        self.assertEqual([1, 1, 1], placement['scale'])
+        self.assertEqual(placement, self.exported())
+
+
 class PreviewApiTests(AppTestCase):
     def setUp(self):
         super().setUp()
@@ -218,7 +250,6 @@ class PreviewApiTests(AppTestCase):
         reply = self.model()
         self.assertEqual(chip_model(), reply.data)
         self.assertEqual('application/octet-stream', reply.mimetype)
-        self.assertEqual('no', reply.headers['X-Stands-On-Y'])
 
     def test_nothing_is_sent_without_signing_in(self):
         self.upload(('a.kicad_mod', chip_footprint('A')), ('a.step', chip_model()))

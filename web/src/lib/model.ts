@@ -56,12 +56,9 @@ export async function loadModel(id: string, filename: string, signal: AbortSigna
   const [program, reply] = await Promise.all([loadProgram(signal), requestFile('part/model', { query: { id }, signal })])
   const step = await reply.arrayBuffer()
   try {
-    const model = await convert({ program, step }, signal)
-    return { ...model, standsOnY: reply.headers.get('X-Stands-On-Y') === 'yes' }
+    return await convert({ program, step }, signal)
   } catch (error) {
     if (signal.aborted) throw error
     throw new Error(`${filename}: ${(error as Error).message}`, { cause: error })
   }
 }
-
-export type LoadedModel = Awaited<ReturnType<typeof loadModel>>

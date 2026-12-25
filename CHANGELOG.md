@@ -10,6 +10,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **KiCad previews:** a part's details show its symbol, footprint and 3D model. Enlarge a preview to zoom in, or turn the
   model around. Previews work without KiCad and without internet access, and load only when you get to them, so parts open
   as fast as before.
+- **3D models on a circuit board:** the 3D preview shows the model on its footprint, as KiCad does. Enlarge it to hide the
+  board, or to look from the top, front or side.
 - **Choose who can connect:** when you open the app to other devices, you can choose which address of your computer it
   listens on, and which range of devices may connect, such as 192.168.1.0/24. Settings offers the networks your computer is
   on. If the chosen address is gone, the app stays closed to other devices and Settings says so.

@@ -217,6 +217,9 @@ The details then show the symbol, footprint and 3D model. Enlarge a preview to z
 turn it. This needs neither KiCad nor internet access. Previews are simplified, so check the files in KiCad before you
 order a board. 3D models over 30 MB are kept, but have no preview.
 
+The 3D model stands on a piece of board with the footprint's pads. It is where the
+footprint says, as in KiCad.
+
 Tick **Library** next to the parts you want, then open **KiCad library** and give the library a name. The
 result needs KiCad 9 or newer.
 

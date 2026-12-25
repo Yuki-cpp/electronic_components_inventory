@@ -130,9 +130,20 @@ def send_model():
     filename, content = require_cad_file('model')
     if len(content) > MAX_MODEL_PREVIEW:
         raise ApiError(f'{filename}: it is too large for a preview.')
-    response = send_file(io.BytesIO(content), mimetype='application/octet-stream', download_name='model.step')
-    response.headers['X-Stands-On-Y'] = 'yes' if kicad.stands_on_y(content) else 'no'
-    return response
+    return send_file(io.BytesIO(content), mimetype='application/octet-stream', download_name='model.step')
+
+
+@bp.get('/part/placement')
+def show_placement():
+    """Return where the 3D model is on the footprint."""
+    filename, model = require_cad_file('model')
+    try:
+        footprint = kicad.parse(require_cad_file('footprint')[1])
+    except ApiError:
+        footprint = None
+    except kicad.KicadError as error:
+        raise ApiError(f'The footprint: {error}') from None
+    return {'placement': kicad.read_placement(footprint, filename, model)}
 
 
 def require_cad_file(kind):

@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import io
+import math
 import re
 import zipfile
 import zlib
@@ -416,8 +417,60 @@ def stands_on_y(step):
     )
 
 
+def find_model(footprint, filename):
+    """Return the index of the model that belongs to a file, or None if the footprint has no model."""
+    models = [index for index, item in enumerate(footprint) if isinstance(item, list) and item[:1] == ['model']]
+
+    def points_to_file(index):
+        return re.split(r'[\\/]', name_of(footprint[index]))[-1].casefold() == filename.casefold()
+
+    return next((index for index in models if points_to_file(index)), models[0] if models else None)
+
+
+def read_placement(footprint, filename, data):
+    """Return where a model belongs on a footprint: {'offset', 'scale', 'rotate'}, each for X, Y and Z.
+
+    Offsets are in millimeters. Without a footprint, or if it does not say, the model stands upright in the middle.
+    """
+    index = find_model(footprint, filename) if footprint else None
+    if index is None:
+        rotate = [-90.0 if stands_on_y(data) else 0.0, 0.0, 0.0]
+        return {'offset': [0.0, 0.0, 0.0], 'scale': [1.0, 1.0, 1.0], 'rotate': rotate}
+
+    def read(tag, default):
+        for item in children(footprint[index], tag):
+            for xyz in children(item, 'xyz'):
+                try:
+                    values = [float(value) for value in xyz[1:4]]
+                except (TypeError, ValueError):
+                    continue
+                if len(values) == 3 and all(map(math.isfinite, values)):
+                    return values
+        return default
+
+    # Before KiCad 5, offsets were in inches and had another name.
+    old = [value * 25.4 for value in read('at', [0.0, 0.0, 0.0])]
+    return {'offset': read('offset', old), 'scale': read('scale', [1.0] * 3), 'rotate': read('rotate', [0.0] * 3)}
+
+
+def write_placement(placement):
+    return [
+        [tag, ['xyz', *(f'{round(value, 6) + 0:.10g}' for value in placement[tag])]]
+        for tag in ('offset', 'scale', 'rotate')
+    ]
+
+
 def embed_model(footprint, filename, data):
-    """Store the STEP file inside the footprint (KiCad 9 and newer), so no file path can break."""
+    """Store the STEP file inside the footprint (KiCad 9 and newer), so no file path can break.
+
+    The model goes where the footprint has it.
+    """
+    index = find_model(footprint, filename)
+    model = ['model', quote(f'kicad-embed://{safe_name(filename)}')]
+    if index is None:
+        model += write_placement(read_placement(footprint, filename, data))
+    else:
+        model += footprint[index][2:]
     filename = safe_name(filename)
     packed = base64.b64encode(zstandard.ZstdCompressor(level=10).compress(data)).decode()
     entry = [
@@ -428,33 +481,17 @@ def embed_model(footprint, filename, data):
         # KiCad checks SHA-256 when the checksum is 64 lowercase hex digits.
         ['checksum', quote(hashlib.sha256(data).hexdigest())],
     ]
-    model_link = quote(f'kicad-embed://{filename}')
     others = [
         file
         for group in children(footprint, 'embedded_files')
         for file in children(group, 'file')
         if [name_of(name) for name in children(file, 'name')] != [filename]
     ]
-    result = [item for item in footprint if not (isinstance(item, list) and item[:1] == ['embedded_files'])]
-    result.append(['embedded_files', *others, entry])
-
-    # Keep the placement of the model the footprint already points to.
-    models = [index for index, item in enumerate(result) if isinstance(item, list) and item[:1] == ['model']]
-    if models:
-
-        def points_to_file(index):
-            return re.split(r'[\\/]', name_of(result[index]))[-1].casefold() == filename.casefold()
-
-        index = next((index for index in models if points_to_file(index)), models[0])
-        result[index] = ['model', model_link, *result[index][2:]]
+    result = list(footprint)
+    if index is None:
+        result.append(model)
     else:
-        result.append(
-            [
-                'model',
-                model_link,
-                ['offset', ['xyz', '0', '0', '0']],
-                ['scale', ['xyz', '1', '1', '1']],
-                ['rotate', ['xyz', '-90' if stands_on_y(data) else '0', '0', '0']],
-            ]
-        )
+        result[index] = model
+    result = [item for item in result if not (isinstance(item, list) and item[:1] == ['embedded_files'])]
+    result.append(['embedded_files', *others, entry])
     return result

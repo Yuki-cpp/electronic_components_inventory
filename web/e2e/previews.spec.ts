@@ -66,7 +66,9 @@ test('changing the stock does not load a preview again', async ({ page, open }) 
   expect(asked).not.toContain('/api/part/drawing')
 })
 
-test('a broken 3D model says so, and the page keeps working', async ({ page, open }) => {
+test('a broken 3D model says so, and the page keeps working', async ({ page, open, expected }) => {
+  // Its made-up footprint has nothing to draw, so there is no board either.
+  expected.errors.push(/400/)
   await open('/parts?selected=MCP2551-I%2FSN')
   await kicad(page).scrollIntoViewIfNeeded()
   await kicad(page).getByRole('button', { name: '3D model', exact: true }).click()
@@ -99,4 +101,19 @@ test('previews work on a phone, where swiping still scrolls the details', async 
   expect(box.x + box.width).toBeLessThanOrEqual(390)
   await kicad(page).getByRole('button', { name: 'Enlarge the preview' }).click()
   await expect(page.getByRole('dialog', { name: 'STM32F103C8T6' }).getByRole('img')).toHaveCSS('touch-action', 'none')
+})
+
+test('the board under a 3D model can be hidden', async ({ page, open }) => {
+  await open(CHIP)
+  await kicad(page).scrollIntoViewIfNeeded()
+  await kicad(page).getByRole('button', { name: '3D model', exact: true }).click()
+  await kicad(page).getByRole('button', { name: 'Enlarge the preview' }).click()
+  const picture = page.getByRole('dialog').getByRole('img', { name: '3D model of STM32F103C8T6' })
+  await expect(picture).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'Top', exact: true }).click()
+  await page.mouse.move(0, 0)
+  const before = await picture.screenshot()
+  await page.getByRole('button', { name: 'Board', exact: true }).click()
+  await page.mouse.move(0, 0)
+  expect((await picture.screenshot()).equals(before)).toBe(false)
 })

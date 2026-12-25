@@ -1,21 +1,18 @@
 /** Pictures of a part's KiCad files. This and everything it uses is only loaded once it comes into view. */
-import { useQuery } from '@tanstack/react-query'
 import { Maximize2Icon } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 
-import { Loading, Problem, Segmented } from '@/components/common'
+import { Segmented } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { request } from '@/lib/api'
+import { useDrawing } from '@/lib/preview-queries'
 import { useApp } from '@/lib/queries'
-import type { DrawingView, FileKind, Part } from '@/lib/types'
+import type { FileKind, Part } from '@/lib/types'
 import Drawing from './drawing'
+import { Failure, Waiting } from './states'
 
 const ModelPreview = lazy(() => import('./model-preview'))
-
-// Kept for a few minutes, so going back to a part shows it at once. New files clear it.
-const KEEP = { staleTime: Infinity, retry: false } as const
 
 export default function Previews({ part }: { part: Part }) {
   const { file_kinds } = useApp()
@@ -77,26 +74,14 @@ function Preview(props: PreviewProps) {
   if (props.kind !== 'model') return <DrawingPreview {...props} kind={props.kind} />
   return (
     <Suspense fallback={<Waiting>Loading the 3D viewer…</Waiting>}>
-      <ModelPreview part={props.part} isLarge={props.isLarge} options={KEEP} />
+      <ModelPreview part={props.part} isLarge={props.isLarge} />
     </Suspense>
-  )
-}
-
-export function Waiting({ children }: { children: string }) {
-  return (
-    <div className="grid size-full place-items-center p-4">
-      <Loading>{children}</Loading>
-    </div>
   )
 }
 
 function DrawingPreview({ part, kind, isLarge }: PreviewProps & { kind: 'symbol' | 'footprint' }) {
   const [unit, setUnit] = useState(0)
-  const { data, error } = useQuery({
-    queryKey: ['preview', part.id, kind, part.cad[kind]],
-    queryFn: ({ signal }) => request<{ views: DrawingView[] }>('part/drawing', { query: { id: part.id, kind }, signal }),
-    ...KEEP,
-  })
+  const { data, error } = useDrawing(part, kind)
   if (error) return <Failure error={error} />
   if (!data) return <Waiting>{`Loading the ${kind}…`}</Waiting>
   const view = data.views[unit] ?? data.views[0]
@@ -114,16 +99,6 @@ function DrawingPreview({ part, kind, isLarge }: PreviewProps & { kind: 'symbol'
       <div className="min-h-0 flex-1">
         <Drawing key={unit} view={view} kind={kind} label={`${kind === 'symbol' ? 'Symbol' : 'Footprint'} of ${part.id}`} isLarge={isLarge} />
       </div>
-    </div>
-  )
-}
-
-export function Failure({ error }: { error: unknown }) {
-  return (
-    <div className="size-full overflow-y-auto p-4">
-      <Problem error={error}>
-        <p>There is no preview, but the file itself is kept as it is.</p>
-      </Problem>
     </div>
   )
 }

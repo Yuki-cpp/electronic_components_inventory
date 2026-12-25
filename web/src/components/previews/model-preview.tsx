@@ -1,21 +1,34 @@
-/** The 3D model of a part. Loaded, together with the 3D viewer, when the user asks for it. */
+/** The 3D model of a part on its footprint. Loaded, together with the 3D viewer, when the user asks for it. */
 import { useQuery } from '@tanstack/react-query'
 
 import { loadModel } from '@/lib/model'
+import { KEEP, useDrawing, usePlacement } from '@/lib/preview-queries'
 import type { Part } from '@/lib/types'
-import { Failure, Waiting } from './index'
 import ModelView from './model-view'
+import { Failure, Waiting } from './states'
 
-export default function ModelPreview({ part, isLarge, options }: { part: Part; isLarge: boolean; options: { staleTime: number; retry: false } }) {
+export default function ModelPreview({ part, isLarge }: { part: Part; isLarge: boolean }) {
   const filename = part.cad.model ?? ''
-  const { data, error } = useQuery({
+  const model = useQuery({
     queryKey: ['preview', part.id, 'model', filename],
     queryFn: ({ signal }) => loadModel(part.id, filename, signal),
     // Typed arrays need no comparing.
     structuralSharing: false,
-    ...options,
+    ...KEEP,
   })
+  const footprint = useDrawing(part, 'footprint')
+  const saved = usePlacement(part)
+  const error = model.error ?? saved.error
   if (error) return <Failure error={error} />
-  if (!data) return <Waiting>Preparing the 3D model…</Waiting>
-  return <ModelView model={data} label={`3D model of ${part.id}`} isLarge={isLarge} />
+  // A footprint that cannot be drawn only means that there is no board.
+  if (!model.data || !saved.data || footprint.isLoading) return <Waiting>Preparing the 3D model…</Waiting>
+  return (
+    <ModelView
+      model={model.data}
+      footprint={footprint.data?.views[0] ?? null}
+      placement={saved.data.placement}
+      label={`3D model of ${part.id}`}
+      isLarge={isLarge}
+    />
+  )
 }

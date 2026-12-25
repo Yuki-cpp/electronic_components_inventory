@@ -15,6 +15,13 @@ export interface DrawingText {
   baseline: 'top' | 'middle' | 'bottom'
 }
 
+/** Where a 3D model is on its footprint, as KiCad has it: millimeters, factors and degrees for X, Y and Z. */
+export interface Placement {
+  offset: number[]
+  scale: number[]
+  rotate: number[]
+}
+
 /** A footprint, or one unit of a symbol. */
 export interface DrawingView {
   name: string
