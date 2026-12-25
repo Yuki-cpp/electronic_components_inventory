@@ -53,8 +53,8 @@ export const usePartList = (query: Record<string, string>) =>
 export const usePart = (id: string) =>
   useQuery({ queryKey: ['part', id], queryFn: () => request<PartDetails>('part', { query: { id } }), enabled: !!id })
 
-// These ask a supplier or belong to one visit, so a change elsewhere must not load them again.
-const KEPT = new Set(['session', 'prices', 'catalog', 'review', 'lookup'])
+// These ask a supplier, take long to prepare or belong to one visit, so a change elsewhere must not load them again.
+const KEPT = new Set(['session', 'preview', 'prices', 'catalog', 'review', 'lookup'])
 
 /** Loads everything again that a change can affect, except a part that has just gone while its details still show. */
 export function refreshData(client: QueryClient, gone?: string) {

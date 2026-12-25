@@ -43,7 +43,8 @@ interface Options {
   signal?: AbortSignal
 }
 
-async function send(path: string, { method = 'GET', query, body, signal }: Options) {
+/** Sends a request and returns the reply as it is, for files. */
+export async function requestFile(path: string, { method = 'GET', query, body, signal }: Options) {
   const headers: Record<string, string> = {}
   if (method !== 'GET') headers['X-Inventory'] = '1'
   let content: BodyInit | undefined
@@ -67,12 +68,12 @@ async function send(path: string, { method = 'GET', query, body, signal }: Optio
 }
 
 export async function request<Reply>(path: string, options: Options = {}): Promise<Reply> {
-  return (await send(path, options)).json()
+  return (await requestFile(path, options)).json()
 }
 
 /** Asks for a file and saves it like any other download. */
 export async function downloadFile(path: string, body: unknown) {
-  const response = await send(path, { method: 'POST', body })
+  const response = await requestFile(path, { method: 'POST', body })
   const disposition = response.headers.get('Content-Disposition') ?? ''
   const encoded = /filename\*=UTF-8''([^;]+)/.exec(disposition)?.[1]
   const name = encoded ? decodeURIComponent(encoded) : (/filename="?([^";]+)"?/.exec(disposition)?.[1] ?? 'download')

@@ -4,7 +4,7 @@ import io
 
 from flask import Blueprint, current_app, request, send_file
 
-from .. import kicad
+from .. import kicad, kicad_preview
 from ..database import get_db, use_symbol_datasheet
 from ..datasheets import (
     datasheet_job_status,
@@ -22,6 +22,9 @@ from .common import ApiError, body, text_field
 from .parts import NOT_FOUND, require_part
 
 bp = Blueprint('files', __name__, url_prefix='/api')
+
+# Larger models would take a browser too long, above all on a phone.
+MAX_MODEL_PREVIEW = 30 * 1024 * 1024
 
 
 @bp.post('/part/files')
@@ -106,6 +109,44 @@ def remove_cad_file():
     db.execute('DELETE FROM component_cad WHERE component_id = ? AND kind = ?', (component_id, kind))
     db.commit()
     return {'message': f'{kicad.KIND_LABELS[kind]} removed.', **file_state(component_id)}
+
+
+@bp.get('/part/drawing')
+def show_drawing():
+    """Return the lines and texts of a part's symbol or footprint, for the interface to draw."""
+    kind = request.args.get('kind')
+    if kind not in ('symbol', 'footprint'):
+        raise ApiError('Choose which file to show.')
+    filename, content = require_cad_file(kind)
+    try:
+        return kicad_preview.draw(kind, content)
+    except kicad.KicadError as error:
+        raise ApiError(f'{filename}: {error}') from None
+
+
+@bp.get('/part/model')
+def send_model():
+    """Return a part's STEP file. The browser turns it into a picture."""
+    filename, content = require_cad_file('model')
+    if len(content) > MAX_MODEL_PREVIEW:
+        raise ApiError(f'{filename}: it is too large for a preview.')
+    response = send_file(io.BytesIO(content), mimetype='application/octet-stream', download_name='model.step')
+    response.headers['X-Stands-On-Y'] = 'yes' if kicad.stands_on_y(content) else 'no'
+    return response
+
+
+def require_cad_file(kind):
+    row = (
+        get_db()
+        .execute(
+            'SELECT filename, content FROM component_cad WHERE component_id = ? AND kind = ?',
+            (request.args.get('id', ''), kind),
+        )
+        .fetchone()
+    )
+    if row is None:
+        raise ApiError(f'That part has no {kicad.KIND_LABELS[kind]} file.', status=404)
+    return row['filename'], row['content']
 
 
 @bp.get('/downloads')

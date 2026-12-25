@@ -19,6 +19,11 @@ for (const folder of new Set([...listed.slice(1), ...styles])) {
   const file = readdirSync(folder).find((entry) => /^(licen[cs]e|copying)/i.test(entry))
   if (!file) throw new Error(`No license text found for ${name}.`)
   add(`${name} ${version}`, readFileSync(join(folder, file), 'utf-8').trim())
+  if (name === 'occt-import-js') {
+    // It contains another library, and the license of both asks to say where their source code is.
+    const source = 'Source code: https://github.com/kovacsv/occt-import-js'
+    add(`Open CASCADE Technology, in ${name} ${version}\n${source}`, readFileSync(join(folder, 'dist/license.occt.txt'), 'utf-8').trim())
+  }
 }
 if (!existsSync(join(target, '..'))) throw new Error('Build the interface first.')
 const texts = [...namesByText].map(([text, names]) => `${names.sort().join('\n')}\n\n${text}`)

@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 
 from fake_digikey import FakeDigiKey, product  # noqa: E402
 from fake_mouser import ORDER_KEY, SEARCH_KEY, FakeMouser, part  # noqa: E402
+from made_up_cad import chip_footprint, chip_model, chip_symbol  # noqa: E402
 from test_digikey_import import SAMPLE_ORDER_TEXT, make_pdf  # noqa: E402
 from werkzeug.security import generate_password_hash  # noqa: E402
 
@@ -83,6 +84,15 @@ SYMBOL = (
     f' (name "~" {FONT}) (number "1" {FONT})))))'
 ).encode()
 STEP = b'ISO-10303-21;\nHEADER;\nENDSEC;\nEND-ISO-10303-21;\n'
+PORTS = [f'P{port}{number}' for port in 'ABC' for number in range(16)]
+CHIP_NAMES = ['VBAT', 'PC13', 'PC14', 'PC15', 'OSC_IN', 'OSC_OUT', '~{RESET}', 'VSSA', 'VDDA', *PORTS][:48]
+CHIP_FILES = [
+    ('LQFP48.kicad_sym', chip_symbol('STM32F103C8T6', CHIP_NAMES)),
+    ('LQFP48.kicad_mod', chip_footprint('LQFP48')),
+    ('LQFP48.step', chip_model()),
+]
+# It starts like a STEP file, but breaks off.
+BROKEN_STEP = chip_model()[:3000]
 PDF = (
     b'%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj '
     b'3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF'
@@ -183,7 +193,11 @@ def fill(app):
         call('POST', 'parts', json={**data, **item, **({'size_code': size} if size else {})})
     for name in ('STM32F103C8T6', 'MCP2551-I/SN', 'AMS1117-3.3'):
         files = [('demo.kicad_sym', SYMBOL), ('demo.kicad_mod', FOOTPRINT), ('datasheet.pdf', PDF)]
-        files = files[: 1 if name.startswith('AMS') else 3] + [('demo.step', STEP)] * name.startswith('STM')
+        files = files[: 1 if name.startswith('AMS') else 3]
+        if name.startswith('STM'):
+            files = [*CHIP_FILES, files[2]]
+        elif name.startswith('MCP'):
+            files.append(('broken.step', BROKEN_STEP))
         data = {'files': [(io.BytesIO(content), filename) for filename, content in files]}
         call('POST', 'part/files', query_string={'id': name}, data=data)
     for name in ('STM32F103C8T6', 'MCP2551-I/SN', 'AMS1117-3.3'):
@@ -198,6 +212,7 @@ def write_samples(folder):
     folder.mkdir()
     (folder / 'order.pdf').write_bytes(make_pdf(SAMPLE_ORDER_TEXT.splitlines()))
     (folder / 'datasheet.pdf').write_bytes(PDF)
+    (folder / 'demo.kicad_sym').write_bytes(SYMBOL)
     other = FOOTPRINT.replace(b'"Demo"', b'"Other"')
     for name, footprints in (('one.zip', [FOOTPRINT]), ('two.zip', [FOOTPRINT, other])):
         with zipfile.ZipFile(folder / name, 'w') as archive:

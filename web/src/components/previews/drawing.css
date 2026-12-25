@@ -1,0 +1,84 @@
+/* The colors of symbols and footprints, close to those of KiCad. */
+.drawing {
+  --body: #8b1a1a;
+  --body-fill: #fff8d6;
+  --name: #006464;
+  --number: #a52020;
+  --pad: #c83434;
+  --pad-text: #fff;
+  --through: #b98d1e;
+  --hole: var(--background);
+  --silk: #0a7f86;
+  --fab: #8a8a8a;
+  --courtyard: #c026d3;
+  --edge: #8a7a00;
+  --back: #4d7fc4;
+  user-select: none;
+}
+.dark .drawing {
+  --body: #e58a80;
+  --body-fill: #2e2a1c;
+  --name: #63c7c7;
+  --number: #f0a097;
+  --pad: #c64a4a;
+  --through: #c29b36;
+  --silk: #e8e29a;
+  --fab: #9a9a9a;
+  --courtyard: #e069ee;
+  --edge: #d6c94a;
+}
+.drawing :is(.body, .pin) {
+  --color: var(--body);
+}
+.drawing :is(.name, .field) {
+  --color: var(--name);
+}
+.drawing .number {
+  --color: var(--number);
+}
+.drawing.footprint .number {
+  --color: var(--pad-text);
+}
+.drawing .pad {
+  --color: var(--pad);
+}
+.drawing .through {
+  --color: var(--through);
+}
+.drawing .silk {
+  --color: var(--silk);
+}
+.drawing :is(.fab, .other) {
+  --color: var(--fab);
+}
+.drawing .courtyard {
+  --color: var(--courtyard);
+}
+.drawing .edge {
+  --color: var(--edge);
+}
+.drawing .back {
+  --color: var(--back);
+}
+.drawing path {
+  stroke: var(--color);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.drawing path.fill-with-outline {
+  fill: var(--color);
+}
+.drawing path.fill-with-background {
+  fill: var(--body-fill);
+}
+.drawing path.hole {
+  fill: var(--hole);
+  stroke: var(--fab);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.drawing text {
+  fill: var(--color);
+  white-space: pre;
+}

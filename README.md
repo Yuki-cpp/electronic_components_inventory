@@ -17,7 +17,7 @@ computer.
 - **Search and refill** from an empty matrix cell or your parts list, with the prices of both suppliers, and one DigiKey
   list or Mouser cart for many parts
 - **KiCad files** for each part, merged into one symbol library and one footprint library with the 3D
-  models inside
+  models inside, and previews of the symbol, footprint and 3D model in the part's details
 
 ![The stock matrix of resistors, by resistance and size](docs/screenshots/matrix.png)
 
@@ -213,6 +213,10 @@ in your browser, where you can look for such a zip. The app then offers to add i
 
 ![A part's details, with its stock, specifications, datasheet and KiCad files](docs/screenshots/part-details.png)
 
+The details then show the symbol, footprint and 3D model. Enlarge a preview to zoom in or to move it; drag a 3D model to
+turn it. This needs neither KiCad nor internet access. Previews are simplified, so check the files in KiCad before you
+order a board. 3D models over 30 MB are kept, but have no preview.
+
 Tick **Library** next to the parts you want, then open **KiCad library** and give the library a name. The
 result needs KiCad 9 or newer.
 
@@ -315,6 +319,10 @@ Keep GitHub's "release immutability" setting off, because it blocks adding files
 
 [MIT](LICENSE). The downloads include other open-source libraries and the Geist font. Their licenses are in
 `THIRD-PARTY-LICENSES.txt`.
+
+The 3D previews use [occt-import-js](https://github.com/kovacsv/occt-import-js) with
+[Open CASCADE Technology](https://dev.opencascade.org), under the LGPL 2.1. It is an unchanged file of its own in the
+interface. To use another version, replace it in `web/package.json` and build the app again.
 
 This project is not affiliated with DigiKey, Mouser, KiCad, Ultra Librarian, SnapMagic, SamacSys or Component Search
 Engine.

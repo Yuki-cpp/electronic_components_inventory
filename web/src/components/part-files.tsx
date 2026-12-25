@@ -1,8 +1,8 @@
 /** The datasheet and the KiCad files of a part. */
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { ExternalLinkIcon, UploadIcon, XIcon } from 'lucide-react'
-import { useEffect, useState, type DragEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type DragEvent } from 'react'
 import { toast } from 'sonner'
 
 import { BusyButton, OutLink, Problem, Spinner } from '@/components/common'
@@ -14,6 +14,9 @@ import { readDrop } from '@/lib/dropped-files'
 import { showProblem, useApp, useChange } from '@/lib/queries'
 import type { FileKind, FilesReply, Part, SupplierKey } from '@/lib/types'
 import { Section } from './part-details'
+
+// Not part of the page, so that opening a part does not wait for it.
+const Previews = lazy(() => import('./previews'))
 
 interface Upload {
   files: File[]
@@ -28,6 +31,7 @@ interface Choice extends Upload {
 
 export function useFiles(part: Part) {
   const [choice, setChoice] = useState<Choice | null>(null)
+  const client = useQueryClient()
   const add = useChange(
     ({ files, choices }: Upload) => {
       const body = new FormData()
@@ -35,7 +39,14 @@ export function useFiles(part: Part) {
       for (const [name, value] of Object.entries(choices)) body.append(name, value)
       return request<FilesReply>('part/files', { method: 'POST', query: { id: part.id }, body })
     },
-    { quiet: true, onSuccess: ({ message }) => void toast.success(message) },
+    {
+      quiet: true,
+      onSuccess: ({ message }) => {
+        // A new file can have the same name as the old one.
+        void client.resetQueries({ queryKey: ['preview', part.id] })
+        toast.success(message)
+      },
+    },
   )
   const upload = (input: Upload) => {
     setChoice(null)
@@ -175,6 +186,7 @@ export function KicadSection({ part, files }: { part: Part; files: Files }) {
   ]
   return (
     <Section title="KiCad files">
+      {file_kinds.some(({ key }) => part.cad[key]) && <PreviewsWhenSeen part={part} />}
       <ul className="divide-y rounded-lg border text-sm">
         {file_kinds.map(({ key, label }) => (
           <li key={key} className="flex min-h-10 items-center gap-3 px-3">
@@ -265,6 +277,28 @@ export function KicadSection({ part, files }: { part: Part; files: Files }) {
           />
         ))}
     </Section>
+  )
+}
+
+/** Loads the previews when the user gets to them, and keeps their place until then. */
+function PreviewsWhenSeen({ part }: { part: Part }) {
+  const place = useRef<HTMLDivElement>(null)
+  const [isSeen, setIsSeen] = useState(false)
+  useEffect(() => {
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setIsSeen(true)
+    })
+    observer.observe(place.current!)
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <div ref={place} className="min-h-75">
+      {isSeen && (
+        <Suspense>
+          <Previews part={part} />
+        </Suspense>
+      )}
+    </div>
   )
 }
 

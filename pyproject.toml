@@ -3,7 +3,7 @@ name = "component-inventory"
 description = "An inventory for electronic components, with DigiKey and Mouser order import and KiCad libraries"
 readme = "README.md"
 # Its own code is MIT. The others are for the font and the libraries in the interface, listed in static/licenses.txt.
-license = "MIT AND OFL-1.1 AND Apache-2.0 AND ISC AND 0BSD"
+license = "MIT AND OFL-1.1 AND Apache-2.0 AND ISC AND 0BSD AND LGPL-2.1-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 keywords = ["electronics", "inventory", "digikey", "mouser", "kicad"]

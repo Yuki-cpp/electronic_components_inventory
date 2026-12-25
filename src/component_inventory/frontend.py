@@ -12,6 +12,10 @@ MISSING = """<!doctype html><title>Component Inventory</title>
 <h1>The interface has not been built</h1>
 <p>Run <code>npm ci</code> and <code>npm run build</code> in the <code>web</code> folder, then reload this page.</p>"""
 
+# For scripts that run as workers. Pages have their own policy, and other scripts follow that of their page.
+# The worker that reads 3D models needs to create code. In return it cannot contact anything, not even the app.
+WORKER_POLICY = "default-src 'none'; script-src 'self' 'unsafe-eval'"
+
 bp = Blueprint('frontend', __name__)
 
 
@@ -25,6 +29,8 @@ def show(path):
         if path.startswith('assets/'):
             # Their names change with their content.
             response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        if path.endswith('.js'):
+            response.headers['Content-Security-Policy'] = WORKER_POLICY
         return response
     if path.startswith('assets/'):
         abort(404)

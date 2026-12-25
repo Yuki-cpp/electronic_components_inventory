@@ -3,6 +3,26 @@
 export type SupplierKey = 'digikey' | 'mouser'
 export type FileKind = 'symbol' | 'footprint' | 'model'
 
+export interface DrawingText {
+  style: string
+  /** Each piece of the text, and whether it has a bar over it. */
+  runs: [string, boolean][]
+  x: number
+  y: number
+  size: number
+  angle: number
+  anchor: 'start' | 'middle' | 'end'
+  baseline: 'top' | 'middle' | 'bottom'
+}
+
+/** A footprint, or one unit of a symbol. */
+export interface DrawingView {
+  name: string
+  box: [number, number, number, number]
+  shapes: { style: string; d: string; width: number; fill: string }[]
+  texts: DrawingText[]
+}
+
 export interface Session {
   state: 'setup' | 'signed-out' | 'signed-in'
   /** Whether the keys, the password and the reset can be reached from here. */
