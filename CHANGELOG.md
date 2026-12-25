@@ -12,6 +12,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   as fast as before.
 - **3D models on a circuit board:** the 3D preview shows the model on its footprint, as KiCad does. Enlarge it to hide the
   board, or to look from the top, front or side.
+- **Adjust a 3D model:** if the supplier placed a model wrongly, choose "Adjust position" to move, turn or scale it, with the
+  same numbers as in KiCad. The KiCad library you download uses your placement.
 - **Choose who can connect:** when you open the app to other devices, you can choose which address of your computer it
   listens on, and which range of devices may connect, such as 192.168.1.0/24. Settings offers the networks your computer is
   on. If the chosen address is gone, the app stays closed to other devices and Settings says so.

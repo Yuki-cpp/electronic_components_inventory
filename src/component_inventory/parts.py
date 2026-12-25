@@ -19,6 +19,7 @@ PART_TABLES = (
     ('components', 'id'),
     ('component_fields', 'component_id'),
     ('component_cad', 'component_id'),
+    ('component_placement', 'component_id'),
     ('component_datasheet', 'component_id'),
     ('library_items', 'component_id'),
 )

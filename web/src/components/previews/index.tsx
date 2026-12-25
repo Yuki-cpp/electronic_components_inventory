@@ -1,6 +1,7 @@
 /** Pictures of a part's KiCad files. This and everything it uses is only loaded once it comes into view. */
-import { Maximize2Icon } from 'lucide-react'
+import { Maximize2Icon, Move3dIcon } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
+import { Link } from 'react-router'
 
 import { Segmented } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -50,6 +51,13 @@ export default function Previews({ part }: { part: Part }) {
           )
         )}
       </div>
+      {kind === 'model' && part.cad.footprint && (
+        <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
+          <Link to={`/parts/model?${new URLSearchParams({ id: part.id })}`}>
+            <Move3dIcon /> Adjust position
+          </Link>
+        </Button>
+      )}
       <Dialog open={isLarge} onOpenChange={setIsLarge}>
         <DialogContent className="flex h-[90dvh] flex-col gap-3 p-4 sm:max-w-[min(90vw,75rem)]">
           <DialogTitle className="pr-8 leading-snug wrap-anywhere">{part.id}</DialogTitle>

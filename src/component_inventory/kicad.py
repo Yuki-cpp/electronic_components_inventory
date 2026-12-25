@@ -295,7 +295,7 @@ def read_file(kind, data, wanted=''):
 def build_library(name, parts):
     """Return a zip with NAME.kicad_sym and NAME.pretty made from the parts' files.
 
-    Each part is {'id', 'description', 'files': {kind: (filename, data)}}.
+    Each part is {'id', 'description', 'files': {kind: (filename, data)}}, and has a 'placement' if the user chose one.
     """
     footprints = {}
     symbols = []
@@ -376,7 +376,7 @@ def add_footprint(footprints, part, data, model):
     root = parse(data)
     base = safe_name(name_of(root).rsplit(':', 1)[-1])
     if model:
-        root = embed_model(root, *model)
+        root = embed_model(root, *model, part.get('placement'))
 
     def render(name):
         return dump([root[0], quote(name), *root[2:]]) + '\n'
@@ -460,17 +460,21 @@ def write_placement(placement):
     ]
 
 
-def embed_model(footprint, filename, data):
+def embed_model(footprint, filename, data, placement=None):
     """Store the STEP file inside the footprint (KiCad 9 and newer), so no file path can break.
 
-    The model goes where the footprint has it.
+    The model goes where the footprint has it, unless the user chose a placement.
     """
     index = find_model(footprint, filename)
+    placement = placement or (read_placement(footprint, filename, data) if index is None else None)
     model = ['model', quote(f'kicad-embed://{safe_name(filename)}')]
-    if index is None:
-        model += write_placement(read_placement(footprint, filename, data))
-    else:
-        model += footprint[index][2:]
+    if index is not None:
+        kept = footprint[index][2:]
+        if placement:
+            kept = [item for item in kept if item[:1] not in (['at'], ['offset'], ['scale'], ['rotate'])]
+        model += kept
+    if placement:
+        model += write_placement(placement)
     filename = safe_name(filename)
     packed = base64.b64encode(zstandard.ZstdCompressor(level=10).compress(data)).decode()
     entry = [

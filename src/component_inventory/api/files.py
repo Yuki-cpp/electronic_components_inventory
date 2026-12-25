@@ -1,6 +1,8 @@
 """The files that belong to a part: KiCad files and datasheets."""
 
 import io
+import json
+import math
 
 from flask import Blueprint, current_app, request, send_file
 
@@ -56,6 +58,8 @@ def add_files():
         'INSERT OR REPLACE INTO component_cad (component_id, kind, filename, content) VALUES (?, ?, ?, ?)',
         [(component_id, kind, filename, content) for kind, (filename, content) in files.items()],
     )
+    if 'footprint' in files or 'model' in files:
+        forget_placement(db, component_id)
     if 'symbol' in files:
         use_symbol_datasheet(db, component_id, files['symbol'][1])
     if datasheet:
@@ -107,6 +111,8 @@ def remove_cad_file():
         raise ApiError('Choose which file to remove.')
     db = get_db()
     db.execute('DELETE FROM component_cad WHERE component_id = ? AND kind = ?', (component_id, kind))
+    if kind != 'symbol':
+        forget_placement(db, component_id)
     db.commit()
     return {'message': f'{kicad.KIND_LABELS[kind]} removed.', **file_state(component_id)}
 
@@ -135,7 +141,7 @@ def send_model():
 
 @bp.get('/part/placement')
 def show_placement():
-    """Return where the 3D model is on the footprint."""
+    """Return where the 3D model is on the footprint, and where the footprint itself has it."""
     filename, model = require_cad_file('model')
     try:
         footprint = kicad.parse(require_cad_file('footprint')[1])
@@ -143,7 +149,59 @@ def show_placement():
         footprint = None
     except kicad.KicadError as error:
         raise ApiError(f'The footprint: {error}') from None
-    return {'placement': kicad.read_placement(footprint, filename, model)}
+    supplied = kicad.read_placement(footprint, filename, model)
+    row = (
+        get_db()
+        .execute('SELECT placement FROM component_placement WHERE component_id = ?', (request.args.get('id', ''),))
+        .fetchone()
+    )
+    return {'placement': json.loads(row['placement']) if row else supplied, 'supplied': supplied}
+
+
+@bp.put('/part/placement')
+def change_placement():
+    require_cad_file('model')
+    require_cad_file('footprint')
+    placement = read_placement(body())
+    db = get_db()
+    db.execute(
+        'INSERT OR REPLACE INTO component_placement (component_id, placement) VALUES (?, ?)',
+        (request.args['id'], json.dumps(placement)),
+    )
+    db.commit()
+    return {'message': 'The placement of the 3D model was saved.'}
+
+
+@bp.delete('/part/placement')
+def reset_placement():
+    component_id = require_part()['id']
+    db = get_db()
+    forget_placement(db, component_id)
+    db.commit()
+    return {'message': "The 3D model is back where the supplier's files have it."}
+
+
+def forget_placement(db, component_id):
+    """A placement only fits the files it was made for."""
+    db.execute('DELETE FROM component_placement WHERE component_id = ?', (component_id,))
+
+
+def read_placement(form):
+    placement = {}
+    for tag, low, high, problem in (
+        ('offset', -1000, 1000, 'The position must be between -1000 and 1000 mm.'),
+        ('scale', 0.0001, 10_000, 'The scale must be between 0.0001 and 10,000.'),
+        ('rotate', -360, 360, 'The rotation must be between -360 and 360 degrees.'),
+    ):
+        values = form.get(tag)
+        is_valid = isinstance(values, list) and len(values) == 3
+        # Python counts True as a number.
+        if not is_valid or not all(
+            type(value) in (int, float) and math.isfinite(value) and low <= value <= high for value in values
+        ):
+            raise ApiError(problem)
+        placement[tag] = [float(value) for value in values]
+    return placement
 
 
 def require_cad_file(kind):

@@ -18,6 +18,6 @@ export const useDrawing = (part: Part, kind: 'symbol' | 'footprint') =>
 export const usePlacement = (part: Part) =>
   useQuery({
     queryKey: ['placement', part.id],
-    queryFn: ({ signal }) => request<{ placement: Placement }>('part/placement', { query: { id: part.id }, signal }),
+    queryFn: ({ signal }) => request<{ placement: Placement; supplied: Placement }>('part/placement', { query: { id: part.id }, signal }),
     retry: false,
   })

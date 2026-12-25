@@ -1,6 +1,7 @@
 """Merging the KiCad files of the selected parts into one library."""
 
 import io
+import json
 
 from flask import Blueprint, request, send_file
 
@@ -60,7 +61,15 @@ def export_library():
     # The name becomes a file name and part of every symbol's link to its footprint.
     name = kicad.safe_name(entered)
     save_settings(library_name=name)
-    parts = [{**part, 'files': read_cad_files(part['id'])} for part in find_library_parts() if can_export(part)]
+    placements = {
+        row['component_id']: json.loads(row['placement'])
+        for row in get_db().execute('SELECT component_id, placement FROM component_placement')
+    }
+    parts = [
+        {**part, 'files': read_cad_files(part['id']), 'placement': placements.get(part['id'])}
+        for part in find_library_parts()
+        if can_export(part)
+    ]
     if not parts:
         raise ApiError('None of the selected parts has a symbol or footprint yet.')
     try:

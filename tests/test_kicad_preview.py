@@ -13,6 +13,8 @@ from test_kicad import FONT, STEP, library, symbol
 from component_inventory import kicad, kicad_preview
 from component_inventory.api import files
 from component_inventory.app import HEADER
+from component_inventory.database import get_db
+from component_inventory.parts import move_to_deleted
 
 PATH_RE = re.compile(r'[MLACZ0-9 .\-]+')
 
@@ -199,6 +201,7 @@ class DamagedFileTests(unittest.TestCase):
 
 
 class PlacementTests(AppTestCase):
+    MOVED = {'offset': [1, -0.5, 0.25], 'scale': [1, 1, 2], 'rotate': [-90, 0, 180]}
     PLACED = chip_footprint('A').rstrip()[:-1] + b' (model "a.step" (at (xyz 0.1 0 0)) (rotate (xyz 0 0 90))))'
 
     def setUp(self):
@@ -212,6 +215,9 @@ class PlacementTests(AppTestCase):
 
     def shown(self):
         return self.get('part/placement', id='CHIP/1')
+
+    def save(self, placement):
+        self.call('PUT', 'part/placement', data=placement, id='CHIP/1')
 
     def exported(self):
         self.call('POST', 'library/items', data={'id': 'CHIP/1'})
@@ -227,6 +233,60 @@ class PlacementTests(AppTestCase):
         self.assertEqual([0, 0, 90], placement['rotate'])
         self.assertEqual([1, 1, 1], placement['scale'])
         self.assertEqual(placement, self.exported())
+
+    def test_a_saved_placement_is_shown_and_exported_until_it_is_reset(self):
+        supplied = self.shown()['supplied']
+        self.save(self.MOVED)
+        self.assertEqual({'placement': self.MOVED, 'supplied': supplied}, self.shown())
+        self.assertEqual(self.MOVED, self.exported())
+        self.call('DELETE', 'part/placement', id='CHIP/1')
+        self.assertEqual(supplied, self.shown()['placement'])
+        self.assertEqual(supplied, self.exported())
+
+    def test_a_placement_without_a_model_in_the_footprint(self):
+        self.upload(('a.kicad_mod', chip_footprint('A')))
+        self.assertEqual([0, 0, 0], self.shown()['placement']['rotate'])
+        self.save(self.MOVED)
+        self.assertEqual(self.MOVED, self.exported())
+
+    def test_new_files_start_over_but_a_new_symbol_does_not(self):
+        self.save(self.MOVED)
+        self.upload(('a.kicad_sym', library(symbol('A'))))
+        self.assertEqual(self.MOVED, self.shown()['placement'])
+        for new in (('a.step', chip_model()), ('a.kicad_mod', self.PLACED)):
+            self.save(self.MOVED)
+            self.upload(new)
+            with self.subTest(new=new[0]):
+                self.assertEqual(self.shown()['supplied'], self.shown()['placement'])
+
+    def test_a_deleted_part_comes_back_with_its_placement(self):
+        self.save(self.MOVED)
+        with self.app.app_context():
+            db = get_db()
+            copy = move_to_deleted(db, 'CHIP/1')
+            db.commit()
+            self.assertIsNone(db.execute('SELECT 1 FROM component_placement').fetchone())
+        self.call('POST', 'deleted/restore', data={'ids': [copy]})
+        self.assertEqual(self.MOVED, self.shown()['placement'])
+
+    def test_wrong_numbers_and_missing_files_are_refused(self):
+        for wrong in (
+            {'offset': [0, 0]},
+            {'offset': [0, 0, 1001]},
+            {'offset': 'abc'},
+            {'scale': [1, 0, 1]},
+            {'scale': [1, True, 1]},
+            {'rotate': [0, 0, '90']},
+            {'rotate': [0, 0, 361]},
+            {'rotate': None},
+        ):
+            with self.subTest(wrong=wrong):
+                self.refused('PUT', 'part/placement', data={**self.MOVED, **wrong}, id='CHIP/1')
+        self.add_part('EMPTY')
+        self.refused('GET', 'part/placement', status=404, id='EMPTY')
+        self.refused('PUT', 'part/placement', status=404, data=self.MOVED, id='EMPTY')
+        self.refused('DELETE', 'part/placement', status=404, id='GONE')
+        self.call('GET', 'part/placement', 401, client=self.app.test_client(), id='CHIP/1')
 
 
 class PreviewApiTests(AppTestCase):

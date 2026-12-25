@@ -117,3 +117,33 @@ test('the board under a 3D model can be hidden', async ({ page, open }) => {
   await page.mouse.move(0, 0)
   expect((await picture.screenshot()).equals(before)).toBe(false)
 })
+
+test('the 3D model can be moved on its board, and put back', async ({ page, open }) => {
+  await open(CHIP)
+  await kicad(page).scrollIntoViewIfNeeded()
+  await kicad(page).getByRole('button', { name: '3D model', exact: true }).click()
+  await kicad(page).getByRole('link', { name: 'Adjust position' }).click()
+  const picture = page.getByRole('img', { name: '3D model of STM32F103C8T6' })
+  await expect(picture).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'Increase Rotation Z' }).click()
+  const x = page.getByRole('textbox', { name: 'Position X' })
+  await x.fill('oops')
+  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await x.fill('-1,5')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('The placement of the 3D model was saved.')).toBeVisible()
+  await expect(page).toHaveURL(/selected=STM32F103C8T6/)
+
+  await open('/parts/model?id=STM32F103C8T6')
+  await expect(x).toHaveValue('-1.5')
+  await expect(page.getByRole('textbox', { name: 'Rotation Z' })).toHaveValue('90')
+  await page.getByRole('button', { name: 'Use the supplier’s placement' }).click()
+  await expect(page).toHaveURL(/selected=STM32F103C8T6/)
+  await open('/parts/model?id=STM32F103C8T6')
+  await expect(x).toHaveValue('0')
+})
+
+test('the page to adjust a 3D model says when files are missing', async ({ page, open }) => {
+  await open('/parts/model?id=AMS1117-3.3')
+  await expect(page.getByRole('alert')).toContainText('needs a footprint and a 3D model')
+})

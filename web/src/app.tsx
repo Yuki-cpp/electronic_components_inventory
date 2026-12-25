@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { SearchXIcon } from 'lucide-react'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
 
 import { Empty, Loading, Page, Problem } from '@/components/common'
@@ -20,6 +20,9 @@ import { PartsPage } from '@/pages/parts'
 import { RefillPage } from '@/pages/refill'
 import { SettingsPage } from '@/pages/settings'
 import { SetupPage, SignInPage } from '@/pages/sign-in'
+
+// With the 3D viewer, which no other page needs.
+const AdjustModelPage = lazy(() => import('@/pages/adjust-model'))
 
 export function App() {
   return (
@@ -74,6 +77,14 @@ function SignedIn() {
         <Route path="/parts" element={<PartsPage />} />
         <Route path="/parts/new" element={<NewPartPage />} />
         <Route path="/parts/edit" element={<EditPartPage />} />
+        <Route
+          path="/parts/model"
+          element={
+            <Suspense>
+              <AdjustModelPage />
+            </Suspense>
+          }
+        />
         <Route path="/matrix" element={<MatrixPage />} />
         <Route path="/refill" element={<RefillPage />} />
         <Route path="/library" element={<LibraryPage />} />

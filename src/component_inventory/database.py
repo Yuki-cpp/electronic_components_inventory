@@ -56,6 +56,11 @@ def init_db():
             content BLOB NOT NULL,
             PRIMARY KEY (component_id, kind)
         );
+        -- Where the user put the 3D model on the footprint, as JSON. Without it, the footprint's own placement counts.
+        CREATE TABLE IF NOT EXISTS component_placement (
+            component_id TEXT PRIMARY KEY REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            placement TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS component_datasheet (
             component_id TEXT PRIMARY KEY REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
             content BLOB NOT NULL
