@@ -128,6 +128,8 @@ export interface PartList {
   total: number
   filters: [string, string][]
   errors: string[]
+  /** A search that finds something, when this one has a typing mistake. */
+  suggestion: string
 }
 
 export type RawForm = Record<string, string | CustomField[] | null | undefined>

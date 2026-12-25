@@ -184,8 +184,8 @@ differs in a few ways:
 ### Parts list
 
 The search box looks for every word you type. Values can be written in any common way: `100nF`, `0.1uF` and `100 nF` find
-the same capacitors, and `4k7`, `4.7k` and `4700` the same resistors. Press `/` on any
-page to go to the search.
+the same capacitors, and `4k7`, `4.7k` and `4700` the same resistors. If nothing is found because of a typing mistake, the
+app suggests another word. Press `/` on any page to go to the search.
 
 Click a part to see its details and change its stock. Tick parts on the left to change their location, category or
 minimum stock together, add them to a list, or delete them. Stock is only changed in a part's details.

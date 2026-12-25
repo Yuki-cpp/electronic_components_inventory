@@ -208,6 +208,19 @@ export function PartsPage() {
               <LoadingRows rows={10} label="Loading the parts" />
             ) : parts.length === 0 && !list.error ? (
               <Empty icon={PackageSearchIcon} title="No matching parts">
+                {list.data?.suggestion && (
+                  <p className="mb-3 text-base text-foreground">
+                    Did you mean{' '}
+                    <button
+                      type="button"
+                      className="font-semibold text-primary underline underline-offset-4"
+                      onClick={() => change({ q: list.data!.suggestion })}
+                    >
+                      {list.data.suggestion}
+                    </button>
+                    ?
+                  </p>
+                )}
                 {hasFilters ? (
                   <>
                     Change the filters, or{' '}

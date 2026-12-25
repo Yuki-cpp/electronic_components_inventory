@@ -325,6 +325,12 @@ test('the list shows the row of a part that a link opens', async ({ page, open }
   await expect(row(page, 'RC0805FR-07220RL')).toBeInViewport()
 })
 
+test('a typing mistake in the search gets a suggestion', async ({ page, open }) => {
+  await open('/parts?q=schotky')
+  await page.getByRole('button', { name: /^schottky$/i }).click()
+  await expect(row(page, 'SS14')).toBeVisible()
+})
+
 test('a phone shows parts in two lines and running low at once', async ({ page, open }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open('/parts')

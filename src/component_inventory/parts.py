@@ -4,6 +4,7 @@ import base64
 import json
 import re
 from decimal import Decimal
+from difflib import get_close_matches
 from urllib.parse import quote
 
 from . import digikey, kicad, mouser
@@ -130,6 +131,30 @@ def build_search(filters):
     if filters.get('inductance', '').strip():
         must_equal('inductance_nh', inductance_field(filters, errors))
     return clauses, values, errors
+
+
+def suggest_search(filters):
+    """Return a search that finds something, for one that finds nothing because of a typing mistake, or ''."""
+    words = split_search(filters.get('q', ''))
+    known = {}
+    for component in find_components({})[0]:
+        texts = [component[column] for column in ('component_type', *TEXT_FILTERS)]
+        texts += [field['value'] for field in component['custom_fields']]
+        for text in texts:
+            for word in re.findall(r'\w[\w./-]*\w', text or ''):
+                known.setdefault(word.casefold(), word)
+    better = []
+    for word in words:
+        # Another value or size is another part, not a typing mistake.
+        if len(word) < 4 or word.isdecimal() or read_value(word) or find_components({'q': word})[0]:
+            better.append(word)
+            continue
+        close = get_close_matches(word.casefold(), known, 1, 0.7)
+        if not close:
+            return ''
+        better.append(known[close[0]])
+    suggestion = ' '.join(better)
+    return suggestion if better != words and find_components({**filters, 'q': suggestion})[0] else ''
 
 
 def search_word(word):

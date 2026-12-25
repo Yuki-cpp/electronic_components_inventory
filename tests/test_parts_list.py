@@ -78,6 +78,26 @@ class PartsListTests(AppTestCase):
             with self.subTest(query=query):
                 self.assertCountEqual(self.listed(q=query), expected)
 
+    def test_typing_mistakes_lead_to_the_closest_match(self):
+        self.add('SS14', description='DIODE SCHOTTKY 40V 1A SMA', location='Drawer B2')
+        self.add('STM32F103C8T6', description='IC MCU')
+        self.add_resistor('R10', '10k')
+        for query, expected in (
+            ('schotky', 'SCHOTTKY'),
+            ('shottky drawer', 'SCHOTTKY drawer'),
+            ('STM32F130C8', 'STM32F103C8T6'),
+            ('schottky', ''),
+            ('zzzzzz', ''),
+            # Other values and sizes are other parts.
+            ('11k', ''),
+            ('0604', ''),
+            # Each word is right, but no part has both.
+            ('schottky mcu', ''),
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(self.get('parts', q=query)['suggestion'], expected)
+        self.assertEqual(self.get('parts', q='schotky', component_type='Resistors')['suggestion'], '')
+
     def test_values_sort_by_type_and_size(self):
         self.add_resistor('R1', '1M')
         self.add_resistor('R2', '0.1')

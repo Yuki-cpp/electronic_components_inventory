@@ -20,6 +20,7 @@ from ..parts import (
     move_to_deleted,
     part_exists,
     restore_rows,
+    suggest_search,
     update_component,
 )
 from ..refill import add_component
@@ -45,6 +46,7 @@ def list_parts():
         'total': len(found),
         'filters': build_active_filters(filters),
         'errors': errors,
+        'suggestion': suggest_search(filters) if filters.get('q') and not (found or errors) else '',
     }
 
 
