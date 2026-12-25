@@ -24,6 +24,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Values first:** the parts list shows the value and specifications in place of the supplier's description. Low stock
   reads like "36 of 50", and buttons and the current page are green. Parts without KiCad files no longer show empty marks.
+- **Location beside the stock:** a part's storage location is at the top of its details, with a button for the datasheet.
+  Delete is in a menu, away from Edit.
 
 ### Fixed
 

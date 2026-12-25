@@ -1,5 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronDownIcon, MinusIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
+import {
+  ChevronDownIcon,
+  EllipsisIcon,
+  FileTextIcon,
+  MapPinIcon,
+  MinusIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+  XIcon,
+} from 'lucide-react'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
@@ -10,8 +20,14 @@ import { ListTick } from '@/components/part-marks'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { request } from '@/lib/api'
+import { apiUrl, request } from '@/lib/api'
 import { useStored } from '@/lib/hooks'
 import { useChange, usePart, useRestore } from '@/lib/queries'
 import { safeUrl } from '@/lib/text'
@@ -49,7 +65,8 @@ function Details({ part, onClose }: { part: Part; onClose: () => void }) {
             <PencilIcon /> Edit part
           </Link>
         </Button>
-        <DeletePart part={part} onDeleted={onClose} />
+        <OpenDatasheet part={part} />
+        <MoreActions part={part} onDeleted={onClose} />
       </div>
       <div className="space-y-3 text-sm">
         <label htmlFor={ids.refill} className="flex items-center gap-2">
@@ -64,7 +81,6 @@ function Details({ part, onClose }: { part: Part; onClose: () => void }) {
           <Definitions
             rows={[
               ['Category', part.category_text || '—'],
-              ['Storage location', part.location || '—'],
               ...part.specs,
             ]}
           />
@@ -119,6 +135,18 @@ export function Definitions({ rows }: { rows: [string, ReactNode][] }) {
   )
 }
 
+function OpenDatasheet({ part }: { part: Part }) {
+  const url = part.has_datasheet ? apiUrl('part/datasheet', { id: part.id }) : safeUrl(part.datasheet_url)
+  if (!url) return null
+  return (
+    <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        <FileTextIcon /> Datasheet
+      </a>
+    </Button>
+  )
+}
+
 function Stock({ part }: { part: Part }) {
   const client = useQueryClient()
   const amountId = useId()
@@ -140,6 +168,13 @@ function Stock({ part }: { part: Part }) {
   const isEmpty = part.quantity === 0
   return (
     <section aria-label="Stock" className="space-y-4 rounded-xl border bg-muted/30 p-4">
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <p className={part.location ? 'flex min-w-0 items-center gap-2 text-lg font-semibold' : 'text-sm text-muted-foreground'}>
+          {part.location && <MapPinIcon className="size-5 shrink-0 text-primary" aria-hidden />}
+          <span className="sr-only">Storage location: </span>
+          <span className="wrap-anywhere">{part.location || 'No storage location'}</span>
+        </p>
+      </div>
       <div className="flex items-center justify-between gap-4">
         <Button
           variant="outline"
@@ -208,7 +243,8 @@ function Stock({ part }: { part: Part }) {
   )
 }
 
-function DeletePart({ part, onDeleted }: { part: Part; onDeleted: () => void }) {
+/** What is needed less often. Delete is not right beside Edit. */
+function MoreActions({ part, onDeleted }: { part: Part; onDeleted: () => void }) {
   const [isAsking, setIsAsking] = useState(false)
   const restore = useRestore()
   const remove = useChange(
@@ -223,14 +259,18 @@ function DeletePart({ part, onDeleted }: { part: Part; onDeleted: () => void }) 
   )
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        className="text-destructive hover:text-destructive pointer-coarse:h-10"
-        onClick={() => setIsAsking(true)}
-      >
-        <Trash2Icon /> Delete part
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" className="pointer-coarse:h-10 pointer-coarse:w-11" aria-label="More actions">
+            <EllipsisIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem variant="destructive" className="pointer-coarse:py-3" onSelect={() => setIsAsking(true)}>
+            <Trash2Icon /> Delete part
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <ConfirmDialog
         open={isAsking}
         title={`Delete ${part.id}?`}
