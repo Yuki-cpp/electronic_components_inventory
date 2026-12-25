@@ -3,7 +3,9 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 
 const row = (page: Page, id: string) => page.getByRole('row').filter({ hasText: id })
-const details = (page: Page) => page.getByRole('dialog', { name: /./ })
+// Beside the list on a computer, and on top of it on a phone.
+const details = (page: Page) =>
+  page.getByRole('complementary', { name: 'Part details' }).or(page.getByRole('dialog', { name: /./ }))
 
 async function addPart(page: Page, open: (path: string) => Promise<void>, id: string, more: () => Promise<void> = async () => {}) {
   await open('/parts/new?component_type=Others')
@@ -254,6 +256,40 @@ test('saving a part returns to the same list, and leaving a changed one asks fir
   await expect(details(page)).toContainText('RC0603FR-074K7L')
 })
 
+test('the keyboard goes through the parts and to the search', async ({ page, open }) => {
+  await open('/parts?component_type=Diodes')
+  await row(page, '1N4007').getByRole('button', { name: '1N4007' }).click()
+  await expect(details(page).getByRole('heading', { name: '1N4007' })).toBeVisible()
+  await expect(details(page).getByRole('button', { name: 'Previous part' })).toBeDisabled()
+  await page.keyboard.press('ArrowRight')
+  await expect(details(page).getByRole('heading', { name: 'BZT52C5V1' })).toBeVisible()
+  await details(page).getByRole('button', { name: 'Next part' }).click()
+  await expect(details(page).getByRole('heading', { name: 'SS14' })).toBeVisible()
+  await expect(details(page).getByRole('button', { name: 'Next part' })).toBeDisabled()
+  await page.keyboard.press('ArrowLeft')
+  await expect(details(page).getByRole('heading', { name: 'BZT52C5V1' })).toBeVisible()
+  // In a field, the arrows move the cursor.
+  await details(page).getByLabel('Number of pieces').press('ArrowLeft')
+  await expect(details(page).getByRole('heading', { name: 'BZT52C5V1' })).toBeVisible()
+  // The list stays usable.
+  await row(page, 'SS14').getByRole('button', { name: 'SS14' }).click()
+  await expect(details(page).getByRole('heading', { name: 'SS14' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(details(page)).toHaveCount(0)
+  await page.keyboard.press('/')
+  await expect(page.getByLabel('Search parts')).toBeFocused()
+  await expect(page.getByLabel('Search parts')).toHaveValue('')
+  await open('/matrix')
+  await expect(page.getByRole('heading', { name: 'Stock matrix' })).toBeVisible()
+  await page.keyboard.press('/')
+  await expect(page.getByLabel('Search parts')).toBeFocused()
+})
+
+test('the list shows the row of a part that a link opens', async ({ page, open }) => {
+  await open('/parts?selected=RC0805FR-07220RL')
+  await expect(row(page, 'RC0805FR-07220RL')).toBeInViewport()
+})
+
 test('a phone shows parts in two lines and running low at once', async ({ page, open }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open('/parts')
@@ -264,4 +300,6 @@ test('a phone shows parts in two lines and running low at once', async ({ page, 
   expect((await part.boundingBox())!.height).toBeLessThan(62)
   await part.getByRole('button').click()
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'RC0603FR-071KL' })).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Next part' }).click()
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'RC0603FR-074K7L' })).toBeVisible()
 })

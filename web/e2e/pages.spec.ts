@@ -218,7 +218,7 @@ const PATHS = [
   '/parts', '/parts?selected=STM32F103C8T6', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/matrix', '/refill',
   '/library', '/import', '/settings', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
 ]
-for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 768], ['wide screen', 2560, 1300]] as const) {
+for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 768], ['large screen', 1920, 1080], ['wide screen', 2560, 1300]] as const) {
   test(`no page is wider than a ${name}`, async ({ page, open }) => {
     await page.setViewportSize({ width, height })
     for (const path of PATHS) {

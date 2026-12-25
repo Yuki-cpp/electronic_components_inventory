@@ -183,11 +183,15 @@ differs in a few ways:
 ### Parts list
 
 The search box looks for every word you type. Values can be written in any common way: `100nF`, `0.1uF` and `100 nF` find
-the same capacitors, and `4k7`, `4.7k` and `4700` the same resistors.
+the same capacitors, and `4k7`, `4.7k` and `4700` the same resistors. Press `/` on any
+page to go to the search.
 
 Click a part to see its details and change its stock. Tick parts on the left to change their location, category or
 minimum stock together, add them to a list, or delete them. Stock is only changed in a part's details.
 Click the title of a section in the details to fold it away. It stays folded for every part until you open it again.
+
+The details open beside the list, or on top of it on a small screen. The left and right arrow keys go to the previous and
+next part, and Escape closes them.
 
 A part's **Minimum stock** is optional. Below it, the part is marked and shown under **Running low**.
 

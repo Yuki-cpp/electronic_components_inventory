@@ -9,8 +9,8 @@ import {
   SlidersHorizontalIcon,
   XIcon,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 
 import { BulkBar } from '@/components/bulk-bar'
 import { CategoryTree } from '@/components/category-tree'
@@ -24,6 +24,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useDebounced, useMedia, useStored, useTitle } from '@/lib/hooks'
+import { isPlainKey, SEARCH_ID } from '@/lib/keys'
 import { useApp, usePartList } from '@/lib/queries'
 import { sortParts, type Sort } from '@/lib/sort'
 import type { ListedPart } from '@/lib/types'
@@ -66,19 +67,46 @@ export function PartsPage() {
   const [shown, setShown] = useState(PAGE)
   const [isTreeOpen, setIsTreeOpen] = useState(false)
   const [areFiltersOpen, setAreFiltersOpen] = useState(false)
-  // Beside the list only where the whole table still fits. Elsewhere it opens on top of it.
-  const isDocked = useMedia('(min-width: 2100px)')
+  // Beside the list, which then shows fewer columns unless there is room for all. On small screens it opens on top.
+  const isDocked = useMedia('(min-width: 1200px)')
+  const hasRoom = useMedia('(min-width: 2100px)')
+  const isCompact = isDocked && !hasRoom && !!selected
   const hasTable = useMedia('(min-width: 768px)')
 
   const columns = list.data?.columns
   const listed = list.data?.parts
   const parts = useMemo(() => sortParts(listed ?? [], columns ?? [], sort), [listed, columns, sort])
-  const visible = parts.slice(0, shown)
+  const place = parts.findIndex((part) => part.id === selected)
+  const isListed = place >= 0
+  const visible = parts.slice(0, Math.max(shown, place + 1))
+  const previous = place > 0 ? parts[place - 1].id : undefined
+  const next = place >= 0 ? parts[place + 1]?.id : undefined
   // Only parts that are still in the list count as ticked, so a change never touches what cannot be seen.
   const chosen = parts.filter((part) => picked.has(part.id)).map((part) => part.id)
 
   const queryText = JSON.stringify(query)
   useEffect(() => setShown(PAGE), [queryText])
+
+  // Replaces the address, so that Back leaves the details instead of going through every part.
+  const step = (id: string) => change({ selected: id }, true)
+  const close = () => change({ selected: '' })
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (!selected || !isPlainKey(event, isDocked ? 0 : 1)) return
+    const id = event.key === 'ArrowLeft' ? previous : event.key === 'ArrowRight' ? next : undefined
+    if (id) step(id)
+    else if (event.key === 'Escape' && isDocked) close()
+    else return
+    event.preventDefault()
+  })
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => onKey(event)
+    window.addEventListener('keydown', listen)
+    return () => window.removeEventListener('keydown', listen)
+  }, [])
+  useEffect(() => {
+    document.querySelector('[data-state=selected]')?.scrollIntoView({ block: 'nearest' })
+    // Also when the list arrives after the page opened with a part.
+  }, [selected, isListed])
 
   const pick = (ids: string[], isOn: boolean) => {
     const next = new Set(chosen)
@@ -123,7 +151,12 @@ export function PartsPage() {
 
         {/* One row that scrolls sideways on a phone, so that the parts start higher up. */}
         <div className="flex items-center gap-2 max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 max-md:*:shrink-0 md:flex-wrap">
-          <Button variant="outline" size="sm" className="pointer-coarse:h-10 min-[1600px]:hidden" onClick={() => setIsTreeOpen(true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn('pointer-coarse:h-10', !isCompact && 'min-[1600px]:hidden')}
+            onClick={() => setIsTreeOpen(true)}
+          >
             <FolderTreeIcon /> Groups
           </Button>
           <Button
@@ -169,7 +202,7 @@ export function PartsPage() {
         <Problem error={list.error ?? list.data?.errors} title="Please review your filters." />
 
         <div className="flex min-w-0 items-start gap-6">
-          <aside className="sticky top-6 hidden max-h-[calc(100svh-3rem)] w-60 shrink-0 overflow-y-auto min-[1600px]:block">{tree}</aside>
+          <aside className="sticky top-6 hidden max-h-[calc(100svh-3rem)] w-60 shrink-0 overflow-y-auto min-[1600px]:block" hidden={isCompact}>{tree}</aside>
           <section aria-label="Parts" aria-busy={list.isFetching} className="min-w-0 flex-1 space-y-4">
             {list.isPending ? (
               <LoadingRows rows={10} label="Loading the parts" />
@@ -190,7 +223,7 @@ export function PartsPage() {
                 )}
               </Empty>
             ) : hasTable ? (
-              <PartTable {...table} sort={sort} onSort={setSort} />
+              <PartTable {...table} isCompact={isCompact} sort={sort} onSort={setSort} />
             ) : (
               <PartCards {...table} />
             )}
@@ -218,9 +251,9 @@ export function PartsPage() {
         ? selected && (
             <aside
               aria-label="Part details"
-              className="sticky top-0 h-svh w-md shrink-0 overflow-y-auto border-l bg-background"
+              className="sticky top-0 h-svh w-100 shrink-0 overflow-y-auto border-l bg-background min-[1600px]:w-md"
             >
-              <PartDetails key={selected} id={selected} onClose={() => change({ selected: '' })} />
+              <PartDetails id={selected} onClose={close} previous={previous} next={next} onStep={step} />
             </aside>
           )
         : null}
@@ -229,7 +262,7 @@ export function PartsPage() {
           <SheetContent showCloseButton={false} className="w-full gap-0 overflow-y-auto sm:max-w-md">
             <SheetTitle className="sr-only">Part details</SheetTitle>
             <SheetDescription className="sr-only">Stock, specifications and files of {selected}</SheetDescription>
-            {selected && <PartDetails key={selected} id={selected} onClose={() => change({ selected: '' })} />}
+            {selected && <PartDetails id={selected} onClose={close} previous={previous} next={next} onStep={step} />}
           </SheetContent>
         </Sheet>
       )}
@@ -241,6 +274,7 @@ function SearchBox({ value, onChange, isBusy }: { value: string; onChange: (valu
   const [text, setText] = useState(value)
   const settled = useDebounced(text)
   const sent = useRef(value)
+  const isSearching: unknown = useLocation().state?.isSearching
   useEffect(() => {
     if (settled !== sent.current) {
       sent.current = settled
@@ -260,8 +294,11 @@ function SearchBox({ value, onChange, isBusy }: { value: string; onChange: (valu
     <div role="search" className="relative min-w-56 flex-1">
       <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
+        id={SEARCH_ID}
         type="search"
+        autoFocus={isSearching === true}
         aria-label="Search parts"
+        aria-keyshortcuts="/"
         placeholder="Part number, value such as 100nF, location…"
         autoComplete="off"
         className="px-9 pointer-coarse:h-11 [&::-webkit-search-cancel-button]:hidden"
@@ -270,17 +307,23 @@ function SearchBox({ value, onChange, isBusy }: { value: string; onChange: (valu
       />
       {isBusy ? (
         <Spinner className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" label="Searching" />
+      ) : text ? (
+        <button
+          type="button"
+          aria-label="Clear the search"
+          onClick={() => setText('')}
+          className="absolute top-0 right-0 grid h-full w-9 place-items-center text-muted-foreground hover:text-foreground"
+        >
+          <XIcon className="size-4" />
+        </button>
       ) : (
-        text && (
-          <button
-            type="button"
-            aria-label="Clear the search"
-            onClick={() => setText('')}
-            className="absolute top-0 right-0 grid h-full w-9 place-items-center text-muted-foreground hover:text-foreground"
-          >
-            <XIcon className="size-4" />
-          </button>
-        )
+        <kbd
+          aria-hidden
+          title="Press / to search"
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded border px-1.5 text-xs text-muted-foreground pointer-coarse:hidden"
+        >
+          /
+        </kbd>
       )}
     </div>
   )
@@ -295,10 +338,10 @@ interface ListProps {
   open: (id: string) => void
 }
 
-function PartTable({ parts, columns, picked, pick, selected, open, sort, onSort }: ListProps & { sort: Sort | null; onSort: (sort: Sort | null) => void }) {
+function PartTable({ parts, columns, picked, pick, selected, open, isCompact, sort, onSort }: ListProps & { isCompact: boolean; sort: Sort | null; onSort: (sort: Sort | null) => void }) {
   // Parts of one type have a column for each specification.
   const isMixed = columns[0] === 'Type'
-  const specs = isMixed ? [] : columns
+  const specs = isMixed || isCompact ? [] : columns
   const count = parts.filter((part) => picked.has(part.id)).length
   const heading = (label: string, className?: string) => {
     const isSorted = sort?.column === label
@@ -338,11 +381,15 @@ function PartTable({ parts, columns, picked, pick, selected, open, sort, onSort 
             {specs.map((column) => heading(column))}
             {heading('Stock', 'text-right')}
             {heading('Location')}
-            {isMixed && heading('Type')}
-            {heading('Refill')}
-            {heading('Library')}
-            {heading('KiCad')}
-            {heading('Datasheet')}
+            {!isCompact && (
+              <>
+                {isMixed && heading('Type')}
+                {heading('Refill')}
+                {heading('Library')}
+                {heading('KiCad')}
+                {heading('Datasheet')}
+              </>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -387,19 +434,23 @@ function PartTable({ parts, columns, picked, pick, selected, open, sort, onSort 
               <td className="max-w-40 truncate px-2" title={part.location ?? undefined}>
                 {part.location}
               </td>
-              {isMixed && <td className="px-2 whitespace-nowrap">{part.cells[0]?.[0]}</td>}
-              <td className="px-2">
-                <ListTick part={part} list="refill" />
-              </td>
-              <td className="px-2">
-                <ListTick part={part} list="library" />
-              </td>
-              <td className="px-2">
-                <KicadFlags part={part} />
-              </td>
-              <td className="px-2 pr-3">
-                <DatasheetLink part={part} />
-              </td>
+              {!isCompact && (
+                <>
+                  {isMixed && <td className="px-2 whitespace-nowrap">{part.cells[0]?.[0]}</td>}
+                  <td className="px-2">
+                    <ListTick part={part} list="refill" />
+                  </td>
+                  <td className="px-2">
+                    <ListTick part={part} list="library" />
+                  </td>
+                  <td className="px-2">
+                    <KicadFlags part={part} />
+                  </td>
+                  <td className="px-2 pr-3">
+                    <DatasheetLink part={part} />
+                  </td>
+                </>
+              )}
             </tr>
           ))}
         </tbody>

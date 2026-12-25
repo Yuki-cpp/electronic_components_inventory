@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   EllipsisIcon,
   FileTextIcon,
   MapPinIcon,
@@ -33,17 +35,48 @@ import { useChange, usePart, useRestore } from '@/lib/queries'
 import { safeUrl } from '@/lib/text'
 import type { Part } from '@/lib/types'
 
-export function PartDetails({ id, onClose }: { id: string; onClose: () => void }) {
+interface Steps {
+  /** The parts before and after this one in the list. */
+  previous?: string
+  next?: string
+  onStep: (id: string) => void
+}
+
+export function PartDetails({ id, onClose, previous, next, onStep }: { id: string; onClose: () => void } & Steps) {
   const { data, error } = usePart(id)
   return (
     <div className="flex flex-col gap-6 p-4 pb-10 sm:p-6">
       <div className="-mb-3 flex items-center justify-between gap-2">
         {data ? <Badge variant="secondary">{data.part.component_type}</Badge> : <span />}
-        <Button variant="ghost" size="icon" className="-mr-2" aria-label="Close the details" onClick={onClose}>
-          <XIcon />
-        </Button>
+        <div className="-mr-2 flex">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="pointer-coarse:size-11"
+            title="Previous part (←)"
+            aria-label="Previous part"
+            disabled={!previous}
+            onClick={() => previous && onStep(previous)}
+          >
+            <ChevronLeftIcon />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="pointer-coarse:size-11"
+            title="Next part (→)"
+            aria-label="Next part"
+            disabled={!next}
+            onClick={() => next && onStep(next)}
+          >
+            <ChevronRightIcon />
+          </Button>
+          <Button variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label="Close the details" onClick={onClose}>
+            <XIcon />
+          </Button>
+        </div>
       </div>
-      {data ? <Details part={data.part} onClose={onClose} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
+      {data ? <Details key={id} part={data.part} onClose={onClose} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
     </div>
   )
 }

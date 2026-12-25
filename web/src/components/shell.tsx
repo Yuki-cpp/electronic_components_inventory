@@ -14,8 +14,8 @@ import {
   TriangleAlertIcon,
   type LucideIcon,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { Link, useLocation } from 'react-router'
+import { useEffect, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
 
 import { DatasheetJobStatus } from '@/components/datasheet-job'
 import { Logo } from '@/components/logo'
@@ -48,6 +48,7 @@ import {
 import { request } from '@/lib/api'
 import { useStored } from '@/lib/hooks'
 import { showProblem, useApp } from '@/lib/queries'
+import { isPlainKey, SEARCH_ID } from '@/lib/keys'
 import { useTheme, type Theme } from '@/lib/theme'
 
 interface Item {
@@ -57,7 +58,25 @@ interface Item {
   badge?: number
 }
 
+/** "/" goes to the search from any page. */
+function useSearchKey() {
+  const navigate = useNavigate()
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => {
+      if (event.key !== '/' || !isPlainKey(event)) return
+      event.preventDefault()
+      const field = document.getElementById(SEARCH_ID) as HTMLInputElement | null
+      if (!field) void navigate('/parts', { state: { isSearching: true } })
+      field?.focus()
+      field?.select()
+    }
+    window.addEventListener('keydown', listen)
+    return () => window.removeEventListener('keydown', listen)
+  }, [navigate])
+}
+
 export function Shell({ children }: { children: ReactNode }) {
+  useSearchKey()
   const [isOpen, setIsOpen] = useStored('sidebar', true)
   return (
     <SidebarProvider open={isOpen} onOpenChange={setIsOpen}>
