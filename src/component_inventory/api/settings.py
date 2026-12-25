@@ -17,7 +17,7 @@ from ..import_review import forget_import_reviews
 from ..mouser import SEARCH_KEY_REFUSED, check_order_key, search_group
 from ..network import change_access, describe_access, is_own_address, is_server, read_clients, why_closed, write_clients
 from ..suppliers import SUPPLIERS, is_enabled
-from ..web import SupplierError
+from ..web import SupplierError, web_address
 from .common import ApiError, body, is_yes, refuse_other_devices, text_field
 
 bp = Blueprint('settings', __name__, url_prefix='/api/settings')
@@ -47,6 +47,7 @@ def show_settings():
             'has_search_key': bool(get_setting('mouser_search_key')),
             'has_order_key': bool(get_setting('mouser_order_key')),
         },
+        'find': {'url': get_setting('find_url')},
         'network': describe_access(),
         'data_folder': str(Path(current_app.config['DATABASE']).parent),
         'copied_from': get_setting('copied_from'),
@@ -159,6 +160,21 @@ def disconnect_mouser():
     db.execute("DELETE FROM settings WHERE name IN ('mouser_search_key', 'mouser_order_key')")
     db.commit()
     return {'message': 'The Mouser connection was removed.'}
+
+
+@bp.put('/find')
+def change_find_address():
+    """Set what the Find button asks. Without an address there is no such button."""
+    text = text_field(body(), 'url')
+    url = web_address(text)
+    try:
+        has_host = bool(urlsplit(url).hostname)
+    except ValueError:
+        has_host = False
+    if text and not has_host:
+        raise ApiError('Enter an address that starts with http:// or https://.')
+    save_settings(find_url=url)
+    return {'message': 'Parts now have a Find button.' if url else 'The Find button was removed.'}
 
 
 @bp.put('/prices')

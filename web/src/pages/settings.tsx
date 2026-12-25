@@ -37,6 +37,7 @@ const TABS = [
   { key: 'suppliers', label: 'Suppliers', settings: ['digikey', 'digikey-lists', 'mouser'], isManaged: true },
   { key: 'inventory', label: 'Data', settings: ['lists', 'datasheets', 'deleted', 'data', 'reset'] },
   { key: 'appearance', label: 'Appearance', settings: ['theme'] },
+  { key: 'find-button', label: 'Find', settings: ['find'], isManaged: true },
 ]
 
 export function SettingsPage() {
@@ -89,6 +90,9 @@ export function SettingsPage() {
             <TabsContent value="suppliers" className="space-y-6">
               <Digikey digikey={data.digikey} />
               <Mouser mouser={data.mouser} />
+            </TabsContent>
+            <TabsContent value="find-button">
+              <Find url={data.find.url} />
             </TabsContent>
           </>
         )}
@@ -145,6 +149,62 @@ function Appearance() {
   return (
     <Setting id="theme" title="Appearance" text="This is only for the browser you use now.">
       <Segmented label="Appearance" value={theme} options={THEMES} onChange={setTheme} />
+    </Setting>
+  )
+}
+
+function Find({ url }: { url: string }) {
+  const [address, setAddress] = useState(url)
+  const save = useChange((next: string) => send('find', 'PUT', { url: next }), {
+    quiet: true,
+    onSuccess: report,
+  })
+  const test = useChange(() => request<Reply>('find', { method: 'POST', body: { location: 'Test' } }), { onSuccess: report })
+  return (
+    <Setting
+      id="find"
+      title="Find button"
+      text="For your own device or home automation, such as lights on your drawers. Every part with a storage location gets a Find button, which calls this address."
+    >
+      <form
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          save.mutate(address)
+        }}
+      >
+        <Problem error={save.error} />
+        <LabeledField label="Address to call">
+          {(id) => (
+            <Input
+              id={id}
+              type="url"
+              autoComplete="off"
+              placeholder="http://192.168.1.50/find"
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+            />
+          )}
+        </LabeledField>
+        <div className="flex flex-wrap gap-2">
+          <BusyButton type="submit" busy={save.isPending} disabled={address.trim() === url}>
+            Save
+          </BusyButton>
+          {url && (
+            <BusyButton variant="outline" busy={test.isPending} onClick={() => test.mutate()}>
+              Try it
+            </BusyButton>
+          )}
+        </div>
+        <Note>
+          The app sends a POST request with JSON, such as{' '}
+          <code className="font-mono wrap-anywhere">
+            {'{"part": "SS14", "description": "…", "location": "Drawer A15", "quantity": 36}'}
+          </code>
+          . From the page of storage locations, it sends only the location. Nothing is sent until you press the button. Leave the
+          address empty to remove the button.
+        </Note>
+      </form>
     </Setting>
   )
 }

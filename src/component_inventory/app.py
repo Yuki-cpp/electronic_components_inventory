@@ -7,7 +7,7 @@ from platformdirs import user_downloads_dir
 from werkzeug.exceptions import HTTPException
 
 from . import auth, frontend
-from .api import catalog, choices, files, library, matrix, orders, overview, parts, refill, session, settings
+from .api import catalog, choices, files, find, library, matrix, orders, overview, parts, refill, session, settings
 from .api.common import ApiError
 from .database import close_db, init_db
 from .datasheets import new_datasheet_job
@@ -68,6 +68,7 @@ def create_app(config=None):
         library,
         matrix,
         choices,
+        find,
         settings,
         frontend,
     ):

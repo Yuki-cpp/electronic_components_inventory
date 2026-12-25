@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Empty, LoadingRows, Page, PageHeader, Problem, StockNumber } from '@/components/common'
+import { FindButton } from '@/components/find-button'
 import { OrderMark, ValueAndSpecs } from '@/components/part-marks'
 import { Input } from '@/components/ui/input'
 import { groupByLocation } from '@/lib/locations'
@@ -48,6 +49,7 @@ export function LocationsPage() {
                 {name || 'Without a location'}{' '}
                 <span className="text-sm font-normal text-muted-foreground">{count(parts.length, 'part')}</span>
               </h2>
+              {name && <FindButton location={name} />}
             </header>
             <ul className="divide-y">
               {parts.map((part) => (

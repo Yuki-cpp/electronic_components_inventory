@@ -117,6 +117,7 @@ class FakeInternet:
     """Answers for DigiKey, Mouser and every datasheet link."""
 
     def __init__(self):
+        self.urlopen = web.urlopen
         new = {'id': 'NEW-10K-0603', 'description': 'RES 10K OHM 1% 1/10W 0603'}
         items = [*PARTS, new]
         self.digikey = FakeDigiKey(
@@ -162,6 +163,9 @@ class FakeInternet:
         host = urlsplit(request.full_url).hostname
         if host == 'example.com':
             return io.BytesIO(PDF)
+        if host == '127.0.0.1':
+            # A device that a browser test plays, for the Find button.
+            return self.urlopen(request, timeout=timeout)
         return {'api.digikey.com': self.digikey, 'api.mouser.com': self.mouser}[host](request, timeout)
 
 

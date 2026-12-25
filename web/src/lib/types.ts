@@ -74,6 +74,8 @@ export interface Overview {
   units: { capacitance: string[]; inductance: string[] }
   matrix_types: string[]
   file_kinds: { key: FileKind; label: string }[]
+  /** Whether Settings has an address for the Find button. */
+  can_find: boolean
   suggestions: Record<ListName, string[]>
   datasheet_job: DatasheetJob
 }
@@ -327,6 +329,7 @@ export interface Settings {
     problem: string
     own: { address: string; range: string; name: string }[]
   }
+  find: { url: string }
   data_folder: string
   copied_from: string
   reset_word: string

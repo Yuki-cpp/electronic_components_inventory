@@ -4,7 +4,7 @@ from flask import Blueprint
 
 from .. import __version__, kicad
 from ..choices import get_suggestions
-from ..database import get_db
+from ..database import get_db, get_setting
 from ..datasheets import datasheet_job_status
 from ..matrix import MATRIX_VIEWS
 from ..network import is_server, may_manage
@@ -38,6 +38,7 @@ def show_overview():
         'units': {'capacitance': list(CAPACITANCE_UNITS), 'inductance': list(INDUCTANCE_UNITS)},
         'matrix_types': list(MATRIX_VIEWS),
         'file_kinds': [{'key': kind, 'label': kicad.KIND_LABELS[kind]} for kind in kicad.KINDS],
+        'can_find': bool(get_setting('find_url')),
         'suggestions': get_suggestions(),
         'datasheet_job': datasheet_job_status(),
     }

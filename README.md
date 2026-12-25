@@ -220,6 +220,13 @@ leaves them out meanwhile. If you do not order them after all, choose **Remove m
 
 ![The refill list, with the prices of DigiKey and Mouser](docs/screenshots/refill.png)
 
+### Find button
+
+If you have a device that can show where a part is, such as lights on your drawers, enter its address under
+**Settings > Find**. Parts and storage locations then get a **Find** button. It sends a POST request with JSON to that
+address, such as `{"part": "SS14", "description": "…", "location": "Drawer A12", "quantity": 96}`. From the page of storage
+locations, it has only the `location`. The address can be a device on your network or a home automation system.
+
 ### KiCad
 
 Open a part and drop in its symbol, footprint and STEP file, or a zip from Ultra Librarian, SnapMagic or Component
@@ -254,6 +261,8 @@ numbers, an order number, or the quantities for a list or cart. A Mouser cart al
 references. With both suppliers connected, the refill list asks both for prices. Everything else goes only to the one you
 choose. A supplier that is turned off or has no key is never contacted, but some buttons open the website of one that is
 turned on in your browser. Component Search Engine is only ever opened in your browser, with the part number to look for.
+
+The address you enter for the Find button is contacted only when you press that button or try it in Settings.
 
 Datasheets are downloaded from the address in their link, often the manufacturer's website. After an import this happens
 in the background, unless you untick the box.

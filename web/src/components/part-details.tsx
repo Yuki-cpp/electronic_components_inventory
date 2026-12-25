@@ -20,6 +20,7 @@ import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Problem } from '@/components/common'
+import { FindButton } from '@/components/find-button'
 import { DatasheetSection, KicadSection, useFiles } from '@/components/part-files'
 import { ListTick } from '@/components/part-marks'
 import { showDelta, showTime, StockHistory, useUndo } from '@/components/stock-history'
@@ -267,6 +268,7 @@ function Stock({ part, last }: { part: Part; last?: StockChange }) {
           <span className="sr-only">Storage location: </span>
           <span className="wrap-anywhere">{part.location || 'No storage location'}</span>
         </p>
+        {part.location && <FindButton id={part.id} location={part.location} />}
       </div>
       <OnOrder part={part} />
       <div className="flex items-center justify-between gap-4">

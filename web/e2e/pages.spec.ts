@@ -219,7 +219,7 @@ test('missing datasheets download in the background', async ({ browser }) => {
 
 const PATHS = [
   '/parts', '/parts?selected=STM32F103C8T6', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill',
-  '/library', '/import', '/settings', '/settings#suppliers', '/settings#inventory', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
+  '/library', '/import', '/settings', '/settings#suppliers', '/settings#inventory', '/settings#find', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
 ]
 for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 768], ['large screen', 1920, 1080], ['wide screen', 2560, 1300]] as const) {
   test(`no page is wider than a ${name}`, async ({ page, open }) => {
@@ -267,6 +267,39 @@ test('storage locations list their parts', async ({ page, open }) => {
   await expect(page.getByRole('main').getByRole('region')).toHaveCount(1)
   await page.getByRole('region', { name: 'Drawer A12' }).getByRole('link', { name: /SS14/ }).click()
   await expect(page.getByRole('heading', { name: 'SS14' })).toBeVisible()
+})
+
+test('the Find button calls the chosen address', async ({ page, open }) => {
+  const { createServer } = await import('node:http')
+  const asked: unknown[] = []
+  const device = createServer((request, reply) => {
+    let text = ''
+    request.on('data', (data) => (text += data))
+    request.on('end', () => {
+      asked.push(JSON.parse(text))
+      reply.end()
+    })
+  })
+  await new Promise<void>((resolve) => device.listen(0, '127.0.0.1', resolve))
+  const { port } = device.address() as { port: number }
+  await open('/parts?selected=SS14')
+  await expect(page.getByRole('heading', { name: 'SS14' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Find/ })).toHaveCount(0)
+  await open('/settings#find')
+  const setting = page.getByRole('region', { name: 'Find button' })
+  await setting.getByLabel('Address to call').fill(`http://127.0.0.1:${port}/find`)
+  await setting.getByRole('button', { name: 'Save' }).click()
+  await setting.getByRole('button', { name: 'Try it' }).click()
+  await expect.poll(() => asked).toEqual([{ location: 'Test' }])
+  await open('/parts?selected=SS14')
+  await page.getByRole('button', { name: 'Find SS14' }).click()
+  await expect.poll(() => asked.length).toBe(2)
+  expect(asked[1]).toMatchObject({ part: 'SS14', location: 'Drawer A12' })
+  await open('/settings#find')
+  await setting.getByLabel('Address to call').fill('')
+  await setting.getByRole('button', { name: 'Save' }).click()
+  await expect(setting.getByRole('button', { name: 'Try it' })).toHaveCount(0)
+  device.close()
 })
 
 test('the menu opens on a phone', async ({ page, open }) => {
