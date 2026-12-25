@@ -1,0 +1,121 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { ApiError, apiUrl, errorMessages, onSignedOut, request } from './api'
+import { readDrop } from './dropped-files'
+import { readForm, writeForm } from './part-form'
+import { sortParts } from './sort'
+import { count, joinNames, partUrl, safeUrl } from './text'
+import type { ListedPart } from './types'
+
+const part = (id: string, more: Partial<ListedPart> = {}) =>
+  ({ id, description: '', quantity: 0, location: '', cad: {}, cells: [], ...more }) as unknown as ListedPart
+
+const reply = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status }))
+
+describe('sorting', () => {
+  const ids = (parts: ListedPart[]) => parts.map(({ id }) => id)
+
+  it('orders numbers inside texts by their value', () => {
+    const parts = [part('R10'), part('R9'), part('r1')]
+    expect(ids(sortParts(parts, [], { column: 'Part number', isDown: false }))).toEqual(['r1', 'R9', 'R10'])
+  })
+
+  it('puts parts without a value last in both directions', () => {
+    const parts = [part('none'), part('b', { location: 'B' }), part('a', { location: 'A' })]
+    expect(ids(sortParts(parts, [], { column: 'Location', isDown: false }))).toEqual(['a', 'b', 'none'])
+    expect(ids(sortParts(parts, [], { column: 'Location', isDown: true }))).toEqual(['b', 'a', 'none'])
+  })
+
+  it('keeps the order when the column is gone', () => {
+    const parts = [part('b'), part('a')]
+    expect(sortParts(parts, ['Color'], { column: 'Resistance', isDown: false })).toBe(parts)
+    expect(sortParts(parts, [], null)).toBe(parts)
+  })
+})
+
+describe('the part form', () => {
+  it('sends only the fields of the chosen type', () => {
+    const form = readForm({ component_type: 'LEDs', id: 'L1', led_color: 'Red', resistance_ohm: '100' })
+    const sent = writeForm({ ...form, customFields: [{ name: ' ', value: '' }, { name: 'Lens', value: 'Clear' }] })
+    expect(sent).toMatchObject({ component_type: 'LEDs', led_color: 'Red', size_code: '', location: '' })
+    expect(sent).not.toHaveProperty('resistance_ohm')
+    expect(sent.custom_fields).toEqual([{ name: 'Lens', value: 'Clear' }])
+  })
+
+  it('keeps a default when the app sends nothing for it', () => {
+    expect(readForm({ capacitance_unit: '', quantity: '' }, { quantity: '1' }).values).toMatchObject({
+      capacitance_unit: 'uF',
+      quantity: '1',
+    })
+  })
+})
+
+describe('texts', () => {
+  it('counts and joins', () => {
+    expect(count(1, 'part')).toBe('1 part')
+    expect(count(1200, 'part')).toBe('1,200 parts')
+    expect(joinNames(['DigiKey', 'Mouser'], 'or')).toBe('DigiKey or Mouser')
+    expect(joinNames([])).toBe('')
+  })
+
+  it('keeps special characters of a part number in links', () => {
+    expect(new URLSearchParams(partUrl('A/B #1&2').split('?')[1]).get('selected')).toBe('A/B #1&2')
+  })
+
+  it('links to web pages only', () => {
+    expect(safeUrl('https://example.com')).toBe('https://example.com')
+    expect(safeUrl('javascript:alert(1)')).toBeUndefined()
+    expect(safeUrl(' data:text/html,x')).toBeUndefined()
+    expect(safeUrl(null)).toBeUndefined()
+  })
+})
+
+describe('requests', () => {
+  it('leaves empty values out of the address', () => {
+    expect(apiUrl('parts', { q: '10 k', group: '', stock: undefined })).toBe('/api/parts?q=10+k')
+  })
+
+  it('marks changes, which another website cannot do', async () => {
+    const fetch = reply(200, {})
+    vi.stubGlobal('fetch', fetch)
+    await request('parts')
+    await request('part/stock', { method: 'POST', body: { delta: 1 } })
+    const headers = (fetch.mock.calls as unknown as [string, RequestInit][]).map(([, options]) => options.headers)
+    expect(headers).toEqual([{}, { 'X-Inventory': '1', 'Content-Type': 'application/json' }])
+  })
+
+  it('tells about the end of the session', async () => {
+    vi.stubGlobal('fetch', reply(401, { error: 'Sign in first.' }))
+    const listener = vi.fn()
+    const stop = onSignedOut(listener)
+    await expect(request('parts')).rejects.toThrow('Sign in first.')
+    expect(listener).toHaveBeenCalledOnce()
+    stop()
+    await expect(request('parts')).rejects.toThrow(ApiError)
+    expect(listener).toHaveBeenCalledOnce()
+  })
+
+  it('explains a program that was closed, and replies that are not JSON', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await expect(request('parts')).rejects.toThrow('The app does not answer')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<h1>', { status: 500 })))
+    await expect(request('parts')).rejects.toThrow('Something went wrong in the app.')
+    expect(errorMessages(new ApiError(400, { error: 'a', errors: ['b', 'c'] }))).toEqual(['b', 'c'])
+  })
+})
+
+it('reads dropped folders with everything inside them', async () => {
+  const file = (name: string) => ({ isDirectory: false, name, file: (done: (file: File) => void) => done(new File([], name)) })
+  const folder = (...batches: unknown[][]) => ({
+    isDirectory: true,
+    createReader: () => ({ readEntries: (done: (entries: unknown[]) => void) => done(batches.shift() ?? []) }),
+  })
+  const inner = folder([file('b.step')])
+  const items = [
+    { kind: 'string' },
+    { kind: 'file', webkitGetAsEntry: () => folder([file('a.kicad_sym'), file('readme.txt')], [inner]), getAsFile: () => null },
+    { kind: 'file', webkitGetAsEntry: () => null, getAsFile: () => new File([], 'c.zip') },
+  ]
+  const files = await readDrop({ items } as unknown as DataTransfer)
+  expect(files.map(({ name }) => name)).toEqual(['a.kicad_sym', 'b.step', 'c.zip'])
+})

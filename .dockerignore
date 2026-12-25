@@ -1,0 +1,16 @@
+# Only what the image is built from. Above all no inventory.
+*
+!LICENSE
+!README.md
+!hatch_build.py
+!pyproject.toml
+!uv.lock
+!packaging/interface.py
+!packaging/docker
+!src
+!web
+src/component_inventory/static
+web/node_modules
+web/test-results
+**/__pycache__
+**/*.sqlite3*

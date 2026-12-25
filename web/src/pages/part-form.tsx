@@ -1,0 +1,274 @@
+import { useQuery } from '@tanstack/react-query'
+import { useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { toast } from 'sonner'
+
+import { Combobox } from '@/components/combobox'
+import { BusyButton, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
+import { CategoryInput, CustomFields, LabeledField, SpecFields, TypeSelect } from '@/components/part-fields'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { request } from '@/lib/api'
+import { readForm, writeForm, type PartValues } from '@/lib/part-form'
+import { useApp, useChange, usePart } from '@/lib/queries'
+import { count, joinNames, partUrl } from '@/lib/text'
+import type { Lookup, Part } from '@/lib/types'
+
+/** Where to go when the form is done or cancelled: the page that opened it, if it said so. */
+function useBack(fallback: string) {
+  const { state } = useLocation()
+  const back: unknown = state?.back
+  return typeof back === 'string' && back.startsWith('/') && !back.startsWith('//') ? back : fallback
+}
+
+export function NewPartPage() {
+  const { ready, enabled, can_manage } = useApp()
+  const [parameters] = useSearchParams()
+  const location = useLocation()
+  // Another page can fill in fields, or name a part to look up.
+  const { part_number: wanted = '', supplier = '', ...prefill } = Object.fromEntries(parameters)
+  const [asked, setAsked] = useState({ part_number: wanted, supplier })
+  const lookup = useQuery({
+    queryKey: ['lookup', asked],
+    queryFn: () => request<Lookup>('lookup', { query: asked }),
+    enabled: !!asked.part_number,
+    staleTime: Infinity,
+    retry: false,
+  })
+  const found = asked.part_number ? lookup.data?.form : null
+  const form = found
+    ? readForm(found, { quantity: '1' })
+    : readForm({}, { component_type: 'Resistors', quantity: '1', ...prefill })
+  const isLoading = !!asked.part_number && lookup.isLoading
+  return (
+    <Page className="max-w-4xl">
+      <PageHeader title="Add a part" text="Fill it in from its part number, or by hand." />
+      {ready.length > 0 ? (
+        <LookupForm initial={asked} isBusy={isLoading} onLookUp={setAsked} />
+      ) : (
+        enabled.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {!can_manage ? (
+              <>Connect to {joinNames(enabled.map(({ name }) => name), 'or')} on the computer that runs the app</>
+            ) : (
+              <Link to="/settings">Connect to {joinNames(enabled.map(({ name }) => name), 'or')}</Link>
+            )}{' '}
+            to fill in a part from its part number.
+          </p>
+        )
+      )}
+      {asked.part_number && <Problem error={lookup.error} />}
+      {asked.part_number && lookup.data?.existing && <AlreadyThere part={lookup.data.existing} />}
+      {isLoading ? (
+        <LoadingRows label="Looking up the part" />
+      ) : (
+        <PartForm
+          key={`${location.key}-${found ? asked.part_number : ''}`}
+          initial={form}
+          isNew
+          supplier={found ? asked.supplier : undefined}
+        />
+      )}
+    </Page>
+  )
+}
+
+function LookupForm({
+  initial,
+  isBusy,
+  onLookUp,
+}: {
+  initial: { part_number: string; supplier: string }
+  isBusy: boolean
+  onLookUp: (wanted: { part_number: string; supplier: string }) => void
+}) {
+  const { ready } = useApp()
+  const [number, setNumber] = useState(initial.part_number)
+  const names = ready.map(({ name }) => name)
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
+    onLookUp({ part_number: number.trim(), supplier: button?.value || ready[0].key })
+  }
+  return (
+    <Card>
+      <CardContent>
+        <form onSubmit={submit} className="flex flex-wrap items-end gap-3" aria-label="Look up a part">
+          <LabeledField label={`Fill in from ${joinNames(names, 'or')}`} className="min-w-60 flex-1">
+            {(id) => (
+              <Input
+                id={id}
+                required
+                maxLength={120}
+                autoComplete="off"
+                placeholder={`${names.join(', ')} or manufacturer part number`}
+                value={number}
+                onChange={(event) => setNumber(event.target.value)}
+              />
+            )}
+          </LabeledField>
+          {ready.map(({ key, name }) => (
+            <BusyButton
+              key={key}
+              type="submit"
+              value={key}
+              variant={key === ready[0].key ? 'default' : 'outline'}
+              busy={isBusy && initial.supplier === key}
+              disabled={isBusy}
+            >
+              {ready.length === 1 ? 'Look up' : `Look up on ${name}`}
+            </BusyButton>
+          ))}
+        </form>
+      </CardContent>
+    </Card>
+  )
+}
+
+function AlreadyThere({ part }: { part: Part }) {
+  return (
+    <Alert>
+      <AlertTitle>You already have this part</AlertTitle>
+      <AlertDescription>
+        <p>
+          <Link to={partUrl(part.id)}>{part.id}</Link>, {count(part.quantity, 'piece')} in stock
+          {part.location && ` at ${part.location}`}. Open it to change its stock.
+        </p>
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+export function EditPartPage() {
+  const [parameters] = useSearchParams()
+  const id = parameters.get('id') ?? ''
+  const { data, error } = usePart(id)
+  return (
+    <Page className="max-w-4xl">
+      <PageHeader title={`Edit ${id}`} />
+      {/* Stays as it was opened, even when the part is loaded again while it is being edited. */}
+      {data ? <PartForm key={id} initial={readForm(data.form)} id={id} /> : <Problem error={error} />}
+      {!data && !error && <LoadingRows label="Loading the part" />}
+    </Page>
+  )
+}
+
+function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues; id?: string; isNew?: boolean; supplier?: string }) {
+  const { suggestions } = useApp()
+  const navigate = useNavigate()
+  const back = useBack('/parts')
+  const [form, setForm] = useState(initial)
+  const [wantsDatasheet, setWantsDatasheet] = useState(true)
+  const { values } = form
+  const change = (changes: Record<string, string>) =>
+    setForm((old) => ({ ...old, values: { ...old.values, ...changes } }))
+
+  const save = useChange(
+    () => {
+      const body = { ...writeForm(form), ...(supplier !== undefined && { supplier, download_datasheet: wantsDatasheet }) }
+      return isNew
+        ? request<{ message: string; id: string }>('parts', { method: 'POST', body })
+        : request<{ message: string; id: string }>('part', { method: 'PUT', query: { id: oldId }, body })
+    },
+    {
+      quiet: true,
+      onSuccess: ({ message, id }) => {
+        toast.success(message)
+        // After a change of the ID, the old address of the details leads nowhere.
+        navigate(back.startsWith('/parts') ? partUrl(id) : back)
+      },
+      gone: ({ id }) => (id === oldId ? undefined : oldId),
+    },
+  )
+  const text = (name: string, props: Omit<React.ComponentProps<typeof Input>, 'name'>) => (id: string) => (
+    <Input id={id} autoComplete="off" value={values[name] ?? ''} onChange={(event) => change({ [name]: event.target.value })} {...props} />
+  )
+
+  return (
+    <form
+      aria-label={isNew ? 'New part' : 'Edit the part'}
+      className="space-y-6"
+      onSubmit={(event) => {
+        event.preventDefault()
+        save.mutate()
+      }}
+    >
+      <Card>
+        <CardHeader>
+          <CardTitle>Part</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-5 sm:grid-cols-2">
+          <LabeledField label="Component type">
+            {(id) => <TypeSelect id={id} value={values.component_type} onChange={(component_type) => change({ component_type })} />}
+          </LabeledField>
+          <LabeledField label="Part ID / MPN">
+            {text('id', { required: true, maxLength: 120, placeholder: 'e.g. CRCW060360R4FKEA' })}
+          </LabeledField>
+          <LabeledField label="Description" className="sm:col-span-2">
+            {text('description', { required: true, maxLength: 200, placeholder: 'e.g. RES SMD 60.4 OHM 1% 1/8W 0603' })}
+          </LabeledField>
+          <LabeledField label={isNew ? 'Quantity to add' : 'Quantity in stock'}>
+            {text('quantity', { type: 'number', min: 0, step: 1, required: true })}
+          </LabeledField>
+          <LabeledField label="Minimum stock" optional>
+            {text('minimum_quantity', { type: 'number', min: 0, step: 1, placeholder: 'Runs low below this' })}
+          </LabeledField>
+          <LabeledField label="Category" optional className="sm:col-span-2">
+            {(id) => <CategoryInput id={id} value={values.category ?? ''} onChange={(category) => change({ category })} />}
+          </LabeledField>
+          <LabeledField label="Storage location" optional>
+            {(id) => (
+              <Combobox
+                id={id}
+                placeholder="e.g. Drawer A3"
+                options={suggestions.locations}
+                value={values.location ?? ''}
+                onChange={(location) => change({ location })}
+              />
+            )}
+          </LabeledField>
+          <LabeledField label="Datasheet link" optional>
+            {text('datasheet_url', { type: 'url', placeholder: 'https://…' })}
+          </LabeledField>
+        </CardContent>
+      </Card>
+      {values.component_type !== 'Others' && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Specifications</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-5 sm:grid-cols-2">
+            <SpecFields values={values} onChange={change} />
+          </CardContent>
+        </Card>
+      )}
+      <Card>
+        <CardHeader>
+          <CardTitle>Custom fields</CardTitle>
+          <CardDescription>Anything else you want to remember about the part.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CustomFields form={form} onChange={(customFields) => setForm((old) => ({ ...old, customFields }))} />
+        </CardContent>
+      </Card>
+      {supplier !== undefined && (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={wantsDatasheet} onCheckedChange={(checked) => setWantsDatasheet(checked === true)} />
+          Download the datasheet afterwards
+        </label>
+      )}
+      <Problem error={save.error} />
+      <div className="flex gap-2">
+        <BusyButton type="submit" busy={save.isPending}>
+          {isNew ? 'Add to inventory' : 'Save changes'}
+        </BusyButton>
+        <Button asChild variant="ghost">
+          <Link to={back}>Cancel</Link>
+        </Button>
+      </div>
+    </form>
+  )
+}

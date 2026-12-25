@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Component Inventory
+Comment=Keep track of your electronic components
+Exec="@PROGRAM@"
+Icon=component-inventory
+Terminal=true
+Categories=Utility;Electronics;

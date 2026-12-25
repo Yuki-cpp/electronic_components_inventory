@@ -1,0 +1,139 @@
+"""The suppliers the app can use, behind one interface, so that the pages do not depend on which one it is."""
+
+from . import digikey, mouser
+from .catalog import search_digikey, search_mouser
+from .connection import connect_digikey
+from .database import get_setting
+from .web import SupplierError
+
+NEEDS_ORDER_KEY = 'Add the Mouser key for carts and orders in Settings first.'
+
+
+class DigiKey:
+    key = 'digikey'
+    name = 'DigiKey'
+    can_sort = True
+
+    def __init__(self):
+        self.connection = connect_digikey()
+        self.site = self.connection[2]
+
+    @staticmethod
+    def is_ready():
+        return bool(get_setting('digikey_client_id'))
+
+    can_read_orders = is_ready
+
+    @staticmethod
+    def can_create():
+        """Tell whether it can turn the refill list into a list in the user's account."""
+        return bool(get_setting('digikey_client_id') and get_setting('digikey_refresh_token'))
+
+    def finder(self, wanted):
+        """Return a function that takes the part numbers of one part, best first, and returns the product or None."""
+        return lambda numbers: digikey.find_first_product(numbers, *self.connection)
+
+    def find_order_lines(self, order_number):
+        return digikey.find_order_lines(order_number, *self.connection)
+
+    def search(self, form, category, sort):
+        return search_digikey(form, category, sort, self.connection)
+
+    def currency(self, products):
+        return digikey.SITES[self.site][1]
+
+
+class Mouser:
+    key = 'mouser'
+    name = 'Mouser'
+    can_sort = False
+    # Mouser's prices follow the account, not a setting.
+    site = ''
+
+    def __init__(self):
+        self.search_key = get_setting('mouser_search_key')
+        self.order_key = get_setting('mouser_order_key')
+        if not self.search_key and not self.order_key:
+            raise SupplierError('Connect to Mouser in Settings first.')
+
+    @staticmethod
+    def is_ready():
+        return bool(get_setting('mouser_search_key'))
+
+    @staticmethod
+    def can_read_orders():
+        return bool(get_setting('mouser_order_key'))
+
+    can_create = can_read_orders
+
+    def finder(self, wanted):
+        """Like DigiKey's, but this looks up everything in `wanted` at once to save requests."""
+        found = mouser.find_products(wanted, self.search_key)
+
+        def find(numbers):
+            product = found[numbers]
+            if isinstance(product, SupplierError):
+                raise product
+            return product
+
+        return find
+
+    def find_order_lines(self, order_number):
+        if not self.order_key:
+            raise SupplierError(NEEDS_ORDER_KEY)
+        return mouser.find_order_lines(order_number, self.order_key)
+
+    def search(self, form, category, sort):
+        return search_mouser(form, sort, self.search_key)
+
+    def currency(self, products):
+        return next((product['currency'] for product in products if product and product['currency']), '')
+
+
+SUPPLIERS = {supplier.key: supplier for supplier in (DigiKey, Mouser)}
+
+
+def is_enabled(key):
+    # DigiKey was there first, so it is on until the user turns it off.
+    return (get_setting(f'use_{key}') or ('yes' if key == 'digikey' else 'no')) == 'yes'
+
+
+def enabled_suppliers():
+    return [supplier for supplier in SUPPLIERS.values() if is_enabled(supplier.key)]
+
+
+def ready_suppliers():
+    """Return the suppliers that are turned on and connected. The user chooses if there are several."""
+    return [supplier for supplier in enabled_suppliers() if supplier.is_ready()]
+
+
+def names(suppliers):
+    return ' or '.join(supplier.name for supplier in suppliers)
+
+
+def connect(key='', for_orders=False):
+    """Return a connection to the chosen supplier, or to the first one that can be used if none was chosen."""
+    return choose_supplier(key, for_orders)()
+
+
+def choose_supplier(key='', for_orders=False):
+    """Like connect, but without contacting the supplier."""
+    enabled = enabled_suppliers()
+    if not enabled:
+        raise SupplierError('Turn on DigiKey or Mouser in Settings first.')
+    usable = [supplier for supplier in enabled if (supplier.can_read_orders() if for_orders else supplier.is_ready())]
+    if key:
+        if key not in SUPPLIERS or not is_enabled(key):
+            raise SupplierError('That supplier is turned off in Settings.')
+        if SUPPLIERS[key] not in usable:
+            if key == 'mouser' and for_orders:
+                raise SupplierError(NEEDS_ORDER_KEY)
+            raise SupplierError(f'Connect to {SUPPLIERS[key].name} in Settings first.')
+        return SUPPLIERS[key]
+    if not usable:
+        raise SupplierError(f'Connect to {names(enabled)} in Settings first.')
+    return usable[0]
+
+
+def search_url(key, part_number):
+    return {'digikey': digikey, 'mouser': mouser}[key].search_url(part_number)

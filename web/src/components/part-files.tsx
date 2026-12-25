@@ -1,0 +1,352 @@
+/** The datasheet and the KiCad files of a part. */
+import { useQuery } from '@tanstack/react-query'
+import { cn } from 'cn'
+import { ExternalLinkIcon, UploadIcon, XIcon } from 'lucide-react'
+import { useEffect, useState, type DragEvent } from 'react'
+import { toast } from 'sonner'
+
+import { BusyButton, OutLink, Problem, Spinner } from '@/components/common'
+import { LabeledField } from '@/components/part-fields'
+import { Button } from '@/components/ui/button'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { ApiError, apiUrl, request } from '@/lib/api'
+import { readDrop } from '@/lib/dropped-files'
+import { showProblem, useApp, useChange } from '@/lib/queries'
+import type { FileKind, FilesReply, Part, SupplierKey } from '@/lib/types'
+import { Section } from './part-details'
+
+interface Upload {
+  files: File[]
+  choices: Record<string, string>
+}
+
+interface Choice extends Upload {
+  field: string
+  options: string[]
+  question: string
+}
+
+export function useFiles(part: Part) {
+  const [choice, setChoice] = useState<Choice | null>(null)
+  const add = useChange(
+    ({ files, choices }: Upload) => {
+      const body = new FormData()
+      for (const file of files) body.append('files', file, file.name)
+      for (const [name, value] of Object.entries(choices)) body.append(name, value)
+      return request<FilesReply>('part/files', { method: 'POST', query: { id: part.id }, body })
+    },
+    { quiet: true, onSuccess: ({ message }) => void toast.success(message) },
+  )
+  const upload = (input: Upload) => {
+    setChoice(null)
+    add.mutate(input, {
+      onError: (error) => {
+        // Several symbols, footprints or models fit, so ask which one.
+        const wanted = error instanceof ApiError ? (error.details.choice as Pick<Choice, 'field' | 'options'>) : null
+        if (wanted) setChoice({ ...input, ...wanted, question: (error as Error).message })
+        else showProblem(error)
+      },
+    })
+  }
+  return { upload, choice, setChoice, isBusy: add.isPending }
+}
+
+type Files = ReturnType<typeof useFiles>
+
+export function DatasheetSection({ part }: { part: Part; files: Files }) {
+  const { enabled, ready } = useApp()
+  const [error, setError] = useState<unknown>(null)
+  const fetchIt = useChange(
+    (supplier: string) =>
+      request<FilesReply>('part/datasheet', { method: 'POST', query: { id: part.id }, body: { supplier } }),
+    { quiet: true, onSuccess: ({ message }) => void toast.success(message) },
+  )
+  const remove = useChange(
+    () => request<FilesReply>('part/datasheet', { method: 'DELETE', query: { id: part.id } }),
+    { onSuccess: ({ message }) => void toast.success(message) },
+  )
+  const download = (supplier: string) => {
+    setError(null)
+    fetchIt.mutate(supplier, { onError: setError })
+  }
+  // Without a link, the user chooses the supplier to ask for one, if there are several.
+  const sources = part.datasheet_url || ready.length < 2 ? [{ key: '', label: 'Download PDF' }] : []
+  if (!sources.length) for (const { key, name } of ready) sources.push({ key, label: `Download from ${name}` })
+  return (
+    <Section title="Datasheet">
+      <div className="flex flex-wrap gap-2">
+        {part.has_datasheet ? (
+          <>
+            <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
+              <a href={apiUrl('part/datasheet', { id: part.id })} target="_blank" rel="noopener noreferrer">
+                Open datasheet
+              </a>
+            </Button>
+            <BusyButton variant="ghost" size="sm" className="pointer-coarse:h-10" busy={remove.isPending} onClick={() => remove.mutate()}>
+              Remove saved PDF
+            </BusyButton>
+          </>
+        ) : (
+          <>
+            {sources.map(({ key, label }) => (
+              <BusyButton
+                key={key}
+                variant="outline"
+                size="sm"
+                className="pointer-coarse:h-10"
+                busy={fetchIt.isPending && fetchIt.variables === key}
+                disabled={fetchIt.isPending}
+                onClick={() => download(key)}
+              >
+                {label}
+              </BusyButton>
+            ))}
+            {part.datasheet_url ? (
+              <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-10">
+                <OutLink href={part.datasheet_url}>Open datasheet link</OutLink>
+              </Button>
+            ) : (
+              enabled.map(({ key, name }) => (
+                <Button asChild key={key} variant="ghost" size="sm" className="pointer-coarse:h-10">
+                  <OutLink href={part.search_urls[key]}>Find on {name}</OutLink>
+                </Button>
+              ))
+            )}
+          </>
+        )}
+      </div>
+      <Problem error={error} />
+    </Section>
+  )
+}
+
+type Source = SupplierKey | 'componentsearch'
+
+const HINTS: Record<Source, string> = {
+  digikey: 'On the DigiKey page, find “EDA/CAD Models”, choose KiCad and download the zip.',
+  mouser: 'On the Mouser page, click “ECAD Model” and download the zip for KiCad. You may have to sign in first.',
+  componentsearch: 'On Component Search Engine, sign in, open the part and download its model as a zip.',
+}
+const WATCH_TIME = 30 * 60 * 1000
+
+export function KicadSection({ part, files }: { part: Part; files: Files }) {
+  const { enabled, file_kinds, can_manage, is_server } = useApp()
+  const [watch, setWatch] = useState<{ source: Source; since: number } | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
+  const remove = useChange(
+    (kind: FileKind) => request<FilesReply>('part/files', { method: 'DELETE', query: { id: part.id, kind } }),
+    { onSuccess: ({ message }) => void toast.success(message) },
+  )
+
+  const open = async (source: Source) => {
+    setWatch({ source, since: Date.now() })
+    if (source === 'componentsearch') {
+      window.open(part.search_urls.componentsearch, '_blank', 'noopener,noreferrer')
+      return
+    }
+    // Opened before asking, because browsers block a tab that opens later than the click.
+    const tab = window.open('about:blank', '_blank')
+    let url = part.search_urls[source]
+    try {
+      url = (await request<{ url: string }>('part/product-page', { query: { id: part.id, supplier: source } })).url
+    } catch {
+      // The search for the part number still helps.
+    }
+    if (!tab) return
+    tab.opener = null
+    tab.location.replace(url)
+  }
+
+  const drop = async (event: DragEvent) => {
+    event.preventDefault()
+    setIsDragging(false)
+    try {
+      const dropped = await readDrop(event.dataTransfer)
+      if (dropped.length) files.upload({ files: dropped, choices: {} })
+      else toast.error('That folder holds no KiCad or STEP files.')
+    } catch {
+      toast.error('Those files could not be read. Try choosing them instead.')
+    }
+  }
+
+  const sources: { key: Source; name: string }[] = [
+    ...enabled,
+    { key: 'componentsearch', name: 'Component Search Engine' },
+  ]
+  return (
+    <Section title="KiCad files">
+      <ul className="divide-y rounded-lg border text-sm">
+        {file_kinds.map(({ key, label }) => (
+          <li key={key} className="flex min-h-10 items-center gap-3 px-3">
+            <span className="w-20 shrink-0 text-muted-foreground">{label}</span>
+            <span className={cn('min-w-0 flex-1 py-2 wrap-anywhere', !part.cad[key] && 'text-muted-foreground')}>
+              {part.cad[key] ?? 'Not added'}
+            </span>
+            {part.cad[key] && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                aria-label={`Remove the ${label.toLowerCase()} file`}
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(key)}
+              >
+                <XIcon />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <label
+        onDragOver={(event) => {
+          event.preventDefault()
+          setIsDragging(true)
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={drop}
+        className={cn(
+          'flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-dashed p-5 text-center text-sm hover:bg-muted/50 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50',
+          isDragging && 'border-ring bg-muted',
+        )}
+      >
+        {files.isBusy ? <Spinner label="Adding files" /> : <UploadIcon className="size-4 text-muted-foreground" aria-hidden />}
+        <strong className="font-medium">
+          {files.isBusy ? 'Adding files…' : (
+            <>
+              <span className="pointer-coarse:hidden">Drop files here, or click to choose</span>
+              <span className="hidden pointer-coarse:inline">Tap to choose files</span>
+            </>
+          )}
+        </strong>
+        <span className="text-xs text-muted-foreground">
+          A zip or folder from Ultra Librarian, SnapMagic or Component Search Engine, single KiCad and STEP files, or a
+          datasheet PDF.
+        </span>
+        <input
+          type="file"
+          multiple
+          className="sr-only"
+          disabled={files.isBusy}
+          aria-label="Add KiCad files or a datasheet"
+          onChange={(event) => {
+            const chosen = [...(event.target.files ?? [])]
+            event.target.value = ''
+            if (chosen.length) files.upload({ files: chosen, choices: {} })
+          }}
+        />
+      </label>
+      {files.choice && <ChoiceForm choice={files.choice} files={files} />}
+
+      <div className="space-y-2">
+        <p className="text-xs font-medium">Get KiCad files from</p>
+        <div className="flex flex-wrap gap-2">
+          {sources.map(({ key, name }) => (
+            <Button key={key} variant="outline" size="sm" className="pointer-coarse:h-10" onClick={() => void open(key)}>
+              {name} <ExternalLinkIcon aria-hidden />
+            </Button>
+          ))}
+        </div>
+      </div>
+      {watch &&
+        (!can_manage || is_server ? (
+          <p role="status" className="rounded-lg bg-muted p-3 text-sm">
+            {HINTS[watch.source]} Then add the file above.
+          </p>
+        ) : (
+          <DownloadWatch
+            key={watch.since}
+            {...watch}
+            onAdd={(download) => {
+              setWatch(null)
+              files.upload({ files: [], choices: { download } })
+            }}
+            onEnd={() => setWatch(null)}
+          />
+        ))}
+    </Section>
+  )
+}
+
+function ChoiceForm({ choice, files }: { choice: Choice; files: Files }) {
+  const [value, setValue] = useState(choice.options[0])
+  return (
+    <form
+      className="space-y-3 rounded-lg border p-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        files.upload({ files: choice.files, choices: { ...choice.choices, [choice.field]: value } })
+      }}
+    >
+      <LabeledField label={choice.question}>
+        {(id) => (
+          <NativeSelect id={id} autoFocus value={value} onChange={(event) => setValue(event.target.value)}>
+            {choice.options.map((option) => (
+              <NativeSelectOption key={option} value={option}>
+                {option}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </LabeledField>
+      <div className="flex gap-2">
+        <Button type="submit" size="sm">
+          Use this one
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => files.setChoice(null)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+/** Looks for a new zip in the Downloads folder and offers to add it. */
+function DownloadWatch({
+  source,
+  since,
+  onAdd,
+  onEnd,
+}: {
+  source: Source
+  since: number
+  onAdd: (file: string) => void
+  onEnd: () => void
+}) {
+  const [ignored, setIgnored] = useState<string[]>([])
+  const { data } = useQuery({
+    queryKey: ['downloads', since],
+    queryFn: () => request<{ files: string[] }>('downloads', { query: { since } }),
+    refetchInterval: 2_000,
+    // The user is on the other page while it downloads, and comes back to this one afterwards.
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: 'always',
+    retry: false,
+  })
+  useEffect(() => {
+    const timer = setTimeout(onEnd, WATCH_TIME)
+    return () => clearTimeout(timer)
+    // The time counts from the click, and not from the last render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const offer = data?.files.find((name) => !ignored.includes(name))
+  return (
+    <div role="status" className="space-y-3 rounded-lg bg-muted p-3 text-sm">
+      {offer ? (
+        <>
+          <p className="wrap-anywhere">Found {offer} in your Downloads folder.</p>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => onAdd(offer)}>
+              Add to this part
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setIgnored([...ignored, offer])}>
+              Ignore
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p>{HINTS[source]} It will show up here.</p>
+      )}
+    </div>
+  )
+}

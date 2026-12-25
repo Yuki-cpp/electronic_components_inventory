@@ -1,0 +1,97 @@
+import {
+  keepPreviousData,
+  QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationOptions,
+} from '@tanstack/react-query'
+import { toast } from 'sonner'
+
+import { ApiError, errorMessages, request } from './api'
+import type { Overview, PartDetails, PartList, Session } from './types'
+
+export function createQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        // The app runs on this computer or next to it, so waiting to retry only hides a problem.
+        retry: (count, error) => error instanceof ApiError && error.status === 0 && count < 1,
+        refetchOnWindowFocus: false,
+        staleTime: 5_000,
+      },
+    },
+  })
+}
+
+export const useSession = () =>
+  useQuery({ queryKey: ['session'], queryFn: () => request<Session>('session'), staleTime: Infinity })
+
+export const useOverview = () =>
+  useQuery({
+    queryKey: ['overview'],
+    queryFn: () => request<Overview>('overview'),
+    // Follows the datasheet downloads while they run.
+    refetchInterval: (query) => (query.state.data?.datasheet_job.running ? 2_000 : false),
+  })
+
+/** The overview is loaded before any page is shown, so pages can rely on it. */
+export function useApp() {
+  const { data } = useOverview()
+  if (!data) throw new Error('The overview is not loaded yet.')
+  const enabled = data.suppliers.filter((supplier) => supplier.is_on)
+  return { ...data, enabled, ready: enabled.filter((supplier) => supplier.is_ready) }
+}
+
+export const usePartList = (query: Record<string, string>) =>
+  useQuery({
+    queryKey: ['parts', query],
+    queryFn: ({ signal }) => request<PartList>('parts', { query, signal }),
+    placeholderData: keepPreviousData,
+  })
+
+export const usePart = (id: string) =>
+  useQuery({ queryKey: ['part', id], queryFn: () => request<PartDetails>('part', { query: { id } }), enabled: !!id })
+
+// These ask a supplier or belong to one visit, so a change elsewhere must not load them again.
+const KEPT = new Set(['session', 'prices', 'catalog', 'review', 'lookup'])
+
+/** Loads everything again that a change can affect, except a part that has just gone while its details still show. */
+export function refreshData(client: QueryClient, gone?: string) {
+  const isGone = (key: readonly unknown[]) => key[0] === 'part' && key[1] === gone
+  return client.invalidateQueries({
+    predicate: ({ queryKey }) => !KEPT.has(String(queryKey[0])) && !isGone(queryKey),
+  })
+}
+
+export function showProblem(error: unknown) {
+  const [first, ...others] = errorMessages(error)
+  toast.error(first, { description: others.length ? others.join(' ') : undefined, duration: 10_000 })
+}
+
+/** A change to the inventory. It shows what went wrong, and loads everything it may have changed again. */
+export function useChange<Reply, Input = void>(
+  change: (input: Input) => Promise<Reply>,
+  options: Pick<UseMutationOptions<Reply, unknown, Input>, 'onSuccess'> & {
+    quiet?: boolean
+    /** The ID that no longer exists after the change. */
+    gone?: (reply: Reply) => string | undefined
+  } = {},
+) {
+  const client = useQueryClient()
+  return useMutation<Reply, unknown, Input>({
+    mutationFn: change,
+    onSuccess: options.onSuccess,
+    onError: options.quiet ? undefined : showProblem,
+    onSettled: (reply, error) => refreshData(client, error || !reply ? undefined : options.gone?.(reply)),
+  })
+}
+
+/** Brings deleted parts back. Used by every Undo button. */
+export function useRestore() {
+  return useChange(
+    (ids: number[]) =>
+      request<{ message: string; is_problem: boolean }>('deleted/restore', { method: 'POST', body: { ids } }),
+    { onSuccess: (reply) => void (reply.is_problem ? toast.warning(reply.message) : toast.success(reply.message)) },
+  )
+}

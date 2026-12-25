@@ -1,0 +1,229 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { MinusIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router'
+import { toast } from 'sonner'
+
+import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Problem } from '@/components/common'
+import { DatasheetSection, KicadSection, useFiles } from '@/components/part-files'
+import { ListTick } from '@/components/part-marks'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { request } from '@/lib/api'
+import { useChange, usePart, useRestore } from '@/lib/queries'
+import { safeUrl } from '@/lib/text'
+import type { Part } from '@/lib/types'
+
+export function PartDetails({ id, onClose }: { id: string; onClose: () => void }) {
+  const { data, error } = usePart(id)
+  return (
+    <div className="flex flex-col gap-6 p-4 pb-10 sm:p-6">
+      <div className="-mb-3 flex items-center justify-between gap-2">
+        {data ? <Badge variant="secondary">{data.part.component_type}</Badge> : <span />}
+        <Button variant="ghost" size="icon" className="-mr-2" aria-label="Close the details" onClick={onClose}>
+          <XIcon />
+        </Button>
+      </div>
+      {data ? <Details part={data.part} onClose={onClose} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
+    </div>
+  )
+}
+
+function Details({ part, onClose }: { part: Part; onClose: () => void }) {
+  const { pathname, search } = useLocation()
+  const files = useFiles(part)
+  const ids = { refill: useId(), library: useId() }
+  return (
+    <>
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold wrap-anywhere">{part.id}</h2>
+        <p className="text-sm text-muted-foreground wrap-anywhere">{part.description}</p>
+      </div>
+      <Stock part={part} />
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
+          <Link to={`/parts/edit?${new URLSearchParams({ id: part.id })}`} state={{ back: pathname + search }}>
+            <PencilIcon /> Edit part
+          </Link>
+        </Button>
+        <DeletePart part={part} onDeleted={onClose} />
+      </div>
+      <div className="space-y-3 text-sm">
+        <label htmlFor={ids.refill} className="flex items-center gap-2">
+          <ListTick id={ids.refill} part={part} list="refill" /> On the refill list
+        </label>
+        <label htmlFor={ids.library} className="flex items-center gap-2">
+          <ListTick id={ids.library} part={part} list="library" /> In the KiCad library
+        </label>
+      </div>
+      <Section title="Specifications">
+        <Definitions
+          rows={[
+            ['Category', part.category_text || '—'],
+            ['Storage location', part.location || '—'],
+            ...part.specs,
+          ]}
+        />
+      </Section>
+      <DatasheetSection part={part} files={files} />
+      <KicadSection part={part} files={files} />
+      <Section title="Custom fields">
+        {part.custom_fields.length ? (
+          <Definitions rows={part.custom_fields.map((field) => [field.name, field.value])} />
+        ) : (
+          <p className="text-sm text-muted-foreground">None.</p>
+        )}
+      </Section>
+    </>
+  )
+}
+
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3 border-t pt-5" aria-label={title}>
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+export function Definitions({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="grid gap-y-2 text-sm">
+      {rows.map(([label, value], index) => (
+        <div key={index} className="grid grid-cols-[minmax(7rem,2fr)_3fr] gap-3">
+          <dt className="text-muted-foreground wrap-anywhere">{label}</dt>
+          <dd className="wrap-anywhere">
+            {typeof value === 'string' && safeUrl(value) ? <OutLink href={value}>{value}</OutLink> : value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Stock({ part }: { part: Part }) {
+  const client = useQueryClient()
+  const amountId = useId()
+  const [amount, setAmount] = useState('1')
+  const change = useChange(
+    (delta: number) =>
+      request<{ quantity: number }>('part/stock', { method: 'POST', query: { id: part.id }, body: { delta } }),
+    {
+      // The new number is shown at once, before everything else is loaded again.
+      onSuccess: ({ quantity }) =>
+        client.setQueryData<{ part: Part }>(['part', part.id], (old) => old && { ...old, part: { ...old.part, quantity } }),
+    },
+  )
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const isRemoval = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'remove'
+    change.mutate(Number(amount) * (isRemoval ? -1 : 1))
+  }
+  const isEmpty = part.quantity === 0
+  return (
+    <section aria-label="Stock" className="space-y-4 rounded-xl border bg-muted/30 p-4">
+      <div className="flex items-center justify-between gap-4">
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-12 bg-background"
+          aria-label="Remove one piece"
+          disabled={isEmpty || change.isPending}
+          onClick={() => change.mutate(-1)}
+        >
+          <MinusIcon />
+        </Button>
+        <div className="text-center">
+          <p
+            role="status"
+            aria-label="In stock"
+            className={`text-3xl font-semibold tabular-nums ${isEmpty ? 'text-destructive' : part.is_low ? 'text-warning' : ''}`}
+          >
+            {part.quantity.toLocaleString('en-US')}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            in stock{part.minimum_quantity ? `, ${part.is_low ? 'below the minimum of' : 'minimum'} ${part.minimum_quantity}` : ''}
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-12 bg-background"
+          aria-label="Add one piece"
+          disabled={change.isPending}
+          onClick={() => change.mutate(1)}
+        >
+          <PlusIcon />
+        </Button>
+      </div>
+      <form onSubmit={submit} className="flex items-end gap-2">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <label htmlFor={amountId} className="text-xs font-medium">
+            Number of pieces
+          </label>
+          <Input
+            id={amountId}
+            type="number"
+            min={1}
+            step={1}
+            required
+            className="bg-background pointer-coarse:h-11"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+          />
+        </div>
+        <BusyButton
+          type="submit"
+          value="remove"
+          variant="outline"
+          className="pointer-coarse:h-11"
+          busy={change.isPending}
+          disabled={isEmpty}
+        >
+          Remove
+        </BusyButton>
+        <BusyButton type="submit" value="add" className="pointer-coarse:h-11" busy={change.isPending}>
+          Add
+        </BusyButton>
+      </form>
+    </section>
+  )
+}
+
+function DeletePart({ part, onDeleted }: { part: Part; onDeleted: () => void }) {
+  const [isAsking, setIsAsking] = useState(false)
+  const restore = useRestore()
+  const remove = useChange(
+    () => request<{ message: string; deleted: number[] }>('part', { method: 'DELETE', query: { id: part.id } }),
+    {
+      onSuccess: ({ message, deleted }) => {
+        toast.success(message, { duration: 15_000, action: { label: 'Undo', onClick: () => restore.mutate(deleted) } })
+        onDeleted()
+      },
+      gone: () => part.id,
+    },
+  )
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        className="text-destructive hover:text-destructive pointer-coarse:h-10"
+        onClick={() => setIsAsking(true)}
+      >
+        <Trash2Icon /> Delete part
+      </Button>
+      <ConfirmDialog
+        open={isAsking}
+        title={`Delete ${part.id}?`}
+        text="This removes the part with its stock and files. You can bring it back with Undo, or later from Settings."
+        action="Delete part"
+        busy={remove.isPending}
+        onConfirm={() => remove.mutate()}
+        onClose={() => setIsAsking(false)}
+      />
+    </>
+  )
+}

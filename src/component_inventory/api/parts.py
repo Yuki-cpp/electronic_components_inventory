@@ -1,0 +1,265 @@
+"""Listing, adding, changing, deleting and restoring parts."""
+
+import json
+
+from flask import Blueprint, request
+
+from ..categories import normalize_category, show_category, split_category
+from ..database import get_db
+from ..datasheets import start_datasheet_downloads
+from ..forms import MAX_STOCK, component_form_data, read_minimum, validate_component_form, whole_number
+from ..orders import enrich_order_item
+from ..part_list import build_active_filters, build_category_tree, build_part_table, category_path, in_group
+from ..parts import (
+    MAX_DELETED_PARTS,
+    add_related_data,
+    find_by_part_number,
+    find_components,
+    get_component,
+    insert_component,
+    move_to_deleted,
+    part_exists,
+    restore_rows,
+    update_component,
+)
+from ..refill import add_component
+from ..suppliers import connect
+from .common import ApiError, body, count_parts, is_yes, text_field, text_list
+
+bp = Blueprint('parts', __name__, url_prefix='/api')
+
+NOT_FOUND = 'Component not found.'
+
+
+@bp.get('/parts')
+def list_parts():
+    filters = request.args.to_dict()
+    found, errors = find_components(filters)
+    group = split_category(filters.get('group', ''))
+    columns, rows = build_part_table([component for component in found if in_group(component, group)])
+    return {
+        'parts': [{**describe_part(component), 'cells': cells} for component, cells in rows],
+        'columns': columns,
+        'tree': build_category_tree(found, group),
+        'total': len(found),
+        'filters': build_active_filters(filters),
+        'errors': errors,
+    }
+
+
+def describe_part(component):
+    return {**component, 'category_text': show_category(component['category']), 'path': category_path(component)}
+
+
+def require_part():
+    """Return the part whose ID is in the address. IDs can hold slashes, so they are not part of the path."""
+    component = get_component(request.args.get('id', ''))
+    if component is None:
+        raise ApiError(NOT_FOUND, status=404)
+    return component
+
+
+@bp.get('/part')
+def show_part():
+    component = require_part()
+    form = component_form_data(component)
+    form['category'] = show_category(component['category'])
+    return {'part': describe_part(add_related_data([component])[0]), 'form': form}
+
+
+@bp.get('/lookup')
+def look_up_part():
+    """Return the form for a new part, filled in with what a supplier knows about it."""
+    part_number = request.args.get('part_number', '').strip()
+    if not part_number:
+        raise ApiError('Enter a part number.')
+    supplier = connect(request.args.get('supplier', ''))
+    numbers = (part_number,)
+    product = supplier.finder([numbers])(numbers)
+    if product is None:
+        raise ApiError(
+            f'{supplier.name} does not know the part number "{part_number}". '
+            'Check it, or fill in the details yourself.',
+            status=404,
+        )
+    existing = find_by_part_number(find_components({})[0], product['part_number'])
+    if existing:
+        return {'existing': describe_part(existing[0]), 'form': None}
+
+    is_own_number = part_number.casefold() == product['part_number'].casefold()
+    # Which packaging was meant is only known if the supplier's own number was typed, or if there is just one.
+    offers = product['offers']
+    supplier_number = offers[0]['number'] if len(offers) == 1 else '' if is_own_number else part_number
+    details = enrich_order_item(
+        {
+            'manufacturer_part_number': product['part_number'],
+            'supplier': supplier.key,
+            'supplier_part_number': supplier_number,
+            'description': product['part_number'],
+        },
+        product,
+    )
+    return {
+        'existing': None,
+        'form': {
+            **{name: value for name, value in details.items() if isinstance(value, str)},
+            'id': product['part_number'],
+            'category': show_category(details['category']),
+            'capacitance_unit': details.get('capacitance_unit') or 'uF',
+            'inductance_unit': details.get('inductance_unit') or 'uH',
+            'custom_fields': [{'name': name, 'value': value} for name, value in details['custom_fields']],
+        },
+    }
+
+
+@bp.post('/parts')
+def create_component():
+    form = body()
+    component, custom_fields, errors = validate_component_form(form)
+    check_id(component['id'], errors)
+    if errors:
+        raise ApiError(*errors)
+    db = get_db()
+    insert_component(db, component, custom_fields)
+    db.commit()
+    if is_yes(form.get('download_datasheet')):
+        start_datasheet_downloads([component['id']], text_field(form, 'supplier'))
+    return {'message': f'{component["id"]} was added.', 'id': component['id']}, 201
+
+
+def check_id(component_id, errors, other_than=None):
+    if component_id and part_exists(component_id, other_than):
+        errors.append(f'A component with ID "{component_id}" already exists.')
+
+
+@bp.put('/part')
+def edit_component():
+    old_id = require_part()['id']
+    component, custom_fields, errors = validate_component_form(body())
+    check_id(component['id'], errors, other_than=old_id)
+    if errors:
+        raise ApiError(*errors)
+    db = get_db()
+    update_component(db, old_id, component, custom_fields)
+    db.commit()
+    return {'message': f'{component["id"]} was updated.', 'id': component['id']}
+
+
+@bp.post('/part/stock')
+def adjust_stock():
+    """Change the stock by a number of pieces."""
+    component_id = request.args.get('id', '')
+    db = get_db()
+    delta = whole_number(body().get('delta'))
+    if not delta or abs(delta) > MAX_STOCK:
+        raise ApiError('Stock adjustment must be a non-zero whole number.')
+    changed = db.execute(
+        'UPDATE components SET quantity = quantity + ? WHERE id = ? AND quantity + ? BETWEEN 0 AND ?',
+        (delta, component_id, delta, MAX_STOCK),
+    ).rowcount
+    db.commit()
+    quantity = require_part()['quantity']
+    if not changed:
+        limit = f'raised above {MAX_STOCK:,}' if delta > 0 else 'reduced below zero'
+        raise ApiError(f'Quantity cannot be {limit}.')
+    return {'message': 'Inventory quantity updated.', 'quantity': quantity}
+
+
+@bp.delete('/part')
+def delete_component():
+    component_id = require_part()['id']
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    deleted_id = move_to_deleted(db, component_id)
+    db.commit()
+    if not deleted_id:
+        raise ApiError(NOT_FOUND, status=404)
+    return {'message': f'{component_id} was deleted.', 'deleted': [deleted_id]}
+
+
+@bp.post('/parts/change')
+def change_components():
+    """Do one thing with all the parts that were ticked in the list."""
+    form = body()
+    ids = set(text_list(form, 'ids'))
+    components = [component for component in find_components({})[0] if component['id'] in ids]
+    if not components:
+        raise ApiError('Tick at least one part.')
+    count = count_parts(len(components))
+    action = form.get('action')
+    db = get_db()
+    if action == 'delete':
+        if len(components) > MAX_DELETED_PARTS:
+            # More could not be restored.
+            raise ApiError(f'Delete at most {MAX_DELETED_PARTS} parts at a time, so that you can undo it.')
+        db.execute('BEGIN IMMEDIATE')
+        deleted = [move_to_deleted(db, component['id']) for component in components]
+        db.commit()
+        text = f'{count} {"was" if len(components) == 1 else "were"} deleted.'
+        return {'message': text, 'deleted': [deleted_id for deleted_id in deleted if deleted_id]}
+    if action in ('refill', 'library'):
+        if action == 'refill':
+            for component in components:
+                add_component(component)
+        else:
+            db.executemany(
+                'INSERT OR IGNORE INTO library_items (component_id) VALUES (?)',
+                [(component['id'],) for component in components],
+            )
+        message = f'{count} added to the {"refill list" if action == "refill" else "KiCad library"}.'
+    else:
+        errors = []
+        if action == 'location':
+            value = text_field(form, 'value') or None
+            name = 'storage location'
+        elif action == 'category':
+            value = normalize_category(text_field(form, 'value')) or None
+            name = 'category'
+        elif action == 'minimum_quantity':
+            value = read_minimum({'minimum_quantity': text_field(form, 'value')}, errors)
+            name = 'minimum stock'
+        else:
+            errors.append('Choose what to change.')
+        if errors:
+            raise ApiError(*errors)
+        # The column names come from the list above, never from the request.
+        db.executemany(
+            f'UPDATE components SET {action} = ? WHERE id = ?', [(value, component['id']) for component in components]
+        )
+        message = f'The {name} of {count} was {"removed" if value is None else "changed"}.'
+    db.commit()
+    return {'message': message}
+
+
+@bp.get('/deleted')
+def list_deleted():
+    rows = get_db().execute('SELECT id, component_id, description, deleted_at FROM deleted_parts ORDER BY id DESC')
+    return {'parts': [dict(row) for row in rows], 'max_deleted': MAX_DELETED_PARTS}
+
+
+@bp.post('/deleted/restore')
+def restore_components():
+    db = get_db()
+    restored, taken, gone = [], [], 0
+    db.execute('BEGIN IMMEDIATE')
+    for deleted_id in text_list(body(), 'ids'):
+        row = db.execute('SELECT component_id, data FROM deleted_parts WHERE id = ?', (deleted_id,)).fetchone()
+        if row is None:
+            gone += 1
+        elif part_exists(row['component_id']):
+            taken.append(row['component_id'])
+        else:
+            restore_rows(db, json.loads(row['data']))
+            db.execute('DELETE FROM deleted_parts WHERE id = ?', (deleted_id,))
+            restored.append(row['component_id'])
+    db.commit()
+    problems = []
+    if taken:
+        problems.append(f'{", ".join(taken)} was not restored, because a part with that ID exists again.')
+    if gone or not (restored or taken):
+        problems.append(f'{count_parts(gone) if gone > 1 else "That part"} can no longer be restored.')
+    if not restored:
+        raise ApiError(*problems, status=409)
+    name = restored[0] if len(restored) == 1 else count_parts(len(restored))
+    message = f'{name} {"was" if len(restored) == 1 else "were"} restored.'
+    return {'message': ' '.join([message, *problems]), 'restored': restored, 'is_problem': bool(problems)}

@@ -1,0 +1,276 @@
+/** What the API sends. The Python side is in src/component_inventory/api. */
+
+export type SupplierKey = 'digikey' | 'mouser'
+export type FileKind = 'symbol' | 'footprint' | 'model'
+
+export interface Session {
+  state: 'setup' | 'signed-out' | 'signed-in'
+  /** Whether the keys, the password and the reset can be reached from here. */
+  can_manage: boolean
+  /** Whether the app runs on a machine of its own, for other devices. */
+  is_server: boolean
+  version: string
+  min_password: number
+  was_copied: boolean
+}
+
+export interface Supplier {
+  key: SupplierKey
+  name: string
+  can_sort: boolean
+  is_on: boolean
+  is_ready: boolean
+  can_read_orders: boolean
+  can_create: boolean
+}
+
+export interface DatasheetJob {
+  running: boolean
+  seen: boolean
+  total: number
+  saved: string[]
+  failed: { id: string; error: string }[]
+}
+
+export type ListName = 'categories' | 'sizes' | 'locations' | 'custom_field_names' | 'led_colors'
+
+export interface Overview {
+  version: string
+  /** Whether the keys, the password and the reset can be reached from here. */
+  can_manage: boolean
+  /** Whether the app runs on a machine of its own, for other devices. */
+  is_server: boolean
+  suppliers: Supplier[]
+  counts: { parts: number; low: number; refill: number; library: number }
+  component_types: string[]
+  diode_types: string[]
+  units: { capacitance: string[]; inductance: string[] }
+  matrix_types: string[]
+  file_kinds: { key: FileKind; label: string }[]
+  suggestions: Record<ListName, string[]>
+  datasheet_job: DatasheetJob
+}
+
+export interface CustomField {
+  name: string
+  value: string
+}
+
+export interface Part {
+  id: string
+  description: string
+  component_type: string
+  category: string | null
+  category_text: string
+  path: string[]
+  location: string | null
+  quantity: number
+  minimum_quantity: number | null
+  is_low: boolean
+  in_refill: boolean
+  in_library: boolean
+  datasheet_url: string | null
+  has_datasheet: boolean
+  cad: Partial<Record<FileKind, string>>
+  specs: [string, string][]
+  custom_fields: CustomField[]
+  search_urls: Record<SupplierKey | 'componentsearch', string>
+}
+
+export interface ListedPart extends Part {
+  cells: [string, string | number][]
+}
+
+export interface CategoryNode {
+  label: string
+  group: string
+  count: number
+  is_selected: boolean
+  is_open: boolean
+  children: CategoryNode[]
+}
+
+export interface PartList {
+  parts: ListedPart[]
+  columns: string[]
+  tree: CategoryNode[]
+  total: number
+  filters: [string, string][]
+  errors: string[]
+}
+
+export type RawForm = Record<string, string | CustomField[] | null | undefined>
+
+export interface PartDetails {
+  part: Part
+  form: RawForm
+}
+
+export interface Lookup {
+  existing: Part | null
+  form: RawForm | null
+}
+
+export interface PartFiles {
+  cad: Partial<Record<FileKind, string>>
+  datasheet_url: string | null
+  has_datasheet: boolean
+}
+
+export interface FilesReply {
+  message: string
+  files: PartFiles
+}
+
+export interface DeletedPart {
+  id: number
+  component_id: string
+  description: string
+  deleted_at: string
+}
+
+export interface MatrixCell {
+  parts: Part[]
+  total: number
+  new_part: Record<string, string>
+}
+
+export interface Matrix {
+  type: string
+  columns_by: string
+  column_choices: { key: string; label: string }[]
+  column_label: string
+  value_label: string
+  columns: string[]
+  rows: { label: string; cells: MatrixCell[] }[]
+}
+
+export interface CatalogResult {
+  part_number: string
+  manufacturer: string
+  description: string
+  component_type: string
+  url: string
+  available: number
+  datasheet_url: string
+  supplier_number: string
+  price: string
+  minimum: number
+  unconfirmed: string[]
+  known: string | null
+  on_list: boolean
+}
+
+export interface Catalog {
+  title: string
+  kind: string
+  categories: { key: string; label: string }[]
+  category: string
+  sorts: { key: string; label: string }[]
+  sort: string
+  results: CatalogResult[]
+  count: number
+  missing: string[]
+}
+
+export interface RefillItem {
+  id: number
+  part_number: string
+  description: string
+  quantity: number
+  supplier: string
+  component: Part | null
+}
+
+export interface RefillList {
+  items: RefillItem[]
+  list_name: string
+  site_name: string
+  currency: string
+  max_quantity: number
+}
+
+export interface Offer {
+  note: string
+  url: string
+  unit?: string
+  total?: string
+  packaging?: string
+}
+
+export interface RefillPrices {
+  problem: string
+  can_compare: boolean
+  rows: { id: number; supplier: SupplierKey | ''; offers: Partial<Record<SupplierKey, Offer>> }[]
+  suppliers: Partial<
+    Record<SupplierKey, { currency: string; total: string; priced: number; chosen: number; chosen_total: string }>
+  >
+}
+
+export interface CreatedReply {
+  message: string
+  link: { url: string; label: string }
+}
+
+export interface ReviewRow {
+  line: {
+    line_number: number
+    ordered_quantity: number
+    manufacturer: string
+    manufacturer_part_number: string
+    supplier_part_number: string
+    product_url: string
+    attribute_source: string
+    sources?: { order: string; line: number; quantity: number }[]
+  }
+  form: RawForm
+  action: 'new' | 'update' | 'skip'
+  target_id: string
+  matches: string[]
+}
+
+export interface Review {
+  rows: ReviewRow[]
+  files: { name: string; lines?: number; error: string }[]
+  lookup_error: string
+  supplier: { key: SupplierKey; name: string; is_ready: boolean }
+  targets: { id: string; description: string; component_type: string; quantity: number }[]
+}
+
+export interface Choice {
+  value: string
+  parts: number
+}
+
+export interface ChoiceNode extends Choice {
+  label: string
+  children: ChoiceNode[]
+}
+
+export interface ChoiceList {
+  name: ListName
+  title: string
+  noun: string
+  required: boolean
+  lists: { name: ListName; title: string; count: number }[]
+  tree: ChoiceNode[]
+  groups: { title: string; choices: Choice[] }[]
+  max_length: number
+}
+
+export interface Settings {
+  digikey: {
+    is_on: boolean
+    client_id: string
+    callback: string
+    account_id: string
+    is_signed_in: boolean
+    site: string
+    sites: { key: string; name: string; currency: string }[]
+  }
+  mouser: { is_on: boolean; has_search_key: boolean; has_order_key: boolean }
+  network: { is_open: boolean; urls: string[] }
+  data_folder: string
+  copied_from: string
+  reset_word: string
+}

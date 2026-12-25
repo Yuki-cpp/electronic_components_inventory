@@ -1,0 +1,13 @@
+# Runs the inventory for all devices on your network: docker compose up -d
+services:
+  inventory:
+    image: ghcr.io/yuki-cpp/electronic_components_inventory:latest
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    volumes:
+      # Everything you save is in this folder, next to this file. Back it up.
+      - ./data:/data
+    # Only if you open the app under a name, such as http://nas:8765 or through a proxy:
+    # environment:
+    #   COMPONENT_INVENTORY_HOST_NAMES: nas, inventory.example.com

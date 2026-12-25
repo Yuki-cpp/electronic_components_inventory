@@ -1,0 +1,30 @@
+# Personal data: inventories hold your parts, your orders and your DigiKey key.
+*.sqlite3
+*.sqlite3-*
+*.partial
+/instance/
+*.pdf
+
+# KiCad files from vendors must not be redistributed.
+*.kicad_sym
+*.kicad_mod
+*.step
+*.stp
+
+# Builds and tools
+*.exe
+/build/
+/dist/
+/.venv/
+/.idea/
+/.vscode/
+/.ruff_cache/
+/.coverage
+/htmlcov/
+__pycache__/
+
+# The interface: its libraries, what it is built into, and what its tests leave behind.
+/web/node_modules/
+/web/test-results/
+/web/playwright-report/
+/src/component_inventory/static/

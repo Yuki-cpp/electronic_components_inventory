@@ -1,0 +1,205 @@
+import { expect, signIn, startApp, test } from './fixtures'
+
+test('the matrix leads to parts, a supplier search and a new part', async ({ page, open }) => {
+  await open('/matrix')
+  await page.getByRole('button', { name: '1 kΩ, 0603: 36 in stock' }).click()
+  await expect(page.getByRole('dialog').getByRole('link', { name: /RC0603FR-071KL/ })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Find or add a part: 1 kΩ, 0402' }).click()
+  await page.getByRole('link', { name: 'Search DigiKey for matching parts' }).click()
+  await expect(page.getByRole('heading', { name: 'Resistors: 1 kΩ · 0402' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'In inventory' }).first()).toBeVisible()
+  await page.getByRole('link', { name: 'Back to the stock matrix' }).click()
+  await page.getByRole('button', { name: 'Find or add a part: 1 kΩ, 0402' }).click()
+  await page.getByRole('link', { name: 'Add a part by hand' }).click()
+  await expect(page.getByLabel('Resistance (Ω)')).toHaveValue(/^(1000|1k)$/i)
+  await open('/matrix')
+  await page.getByRole('radio', { name: 'Zener diodes' }).or(page.getByRole('button', { name: 'Zener diodes' })).click()
+  await expect(page.getByRole('button', { name: /5\.1 V.*in stock/ })).toBeVisible()
+})
+
+test('a search result goes on the refill list and to a new part', async ({ page, open }) => {
+  await open('/supplier-search?supplier=digikey&component_type=Resistors&resistance_ohm=10000&size_code=0603')
+  const result = page.getByRole('listitem').filter({ hasText: 'NEW-10K-0603' })
+  await result.getByRole('button', { name: 'Add to refill list' }).click()
+  await expect(result.getByRole('button', { name: 'On refill list' })).toBeDisabled()
+  await result.getByRole('link', { name: 'Add to inventory' }).click()
+  await expect(page.getByLabel('Part ID / MPN')).toHaveValue('NEW-10K-0603')
+  await open('/refill')
+  await page.getByRole('button', { name: 'Remove NEW-10K-0603 from the list' }).click()
+  await expect(page.getByText('NEW-10K-0603')).toHaveCount(0)
+})
+
+test('the refill list compares prices and buys what is shown', async ({ page, open }) => {
+  await open('/refill')
+  const item = page.getByRole('list', { name: 'Parts to refill' }).getByRole('listitem').filter({ hasText: 'RC0603FR-071KL' })
+  await item.getByLabel('Quantity of RC0603FR-071KL').fill('100')
+  await item.getByLabel('Quantity of RC0603FR-071KL').press('Enter')
+  await expect(page.getByText('Getting prices from')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Everything at Mouser' }).click()
+  await expect(item.getByRole('radio', { name: 'Buy RC0603FR-071KL at Mouser' })).toBeChecked()
+  await item.getByRole('radio', { name: 'Buy RC0603FR-071KL at DigiKey' }).click()
+  await expect(item.getByRole('radio', { name: 'Buy RC0603FR-071KL at DigiKey' })).toBeChecked()
+  await page.getByRole('button', { name: 'Create list with 1 part' }).click()
+  await expect(page.getByRole('link', { name: 'Open it on DigiKey' })).toBeVisible()
+  await page.getByRole('button', { name: /Create cart with \d+ parts?/ }).click()
+  await expect(page.getByRole('link', { name: /cart/i })).toBeVisible()
+})
+
+test('low stock is added to the refill list', async ({ page, open }) => {
+  await open('/refill')
+  await page.getByLabel('Parts without a minimum, with').fill('54')
+  await page.getByRole('button', { name: 'Add', exact: true }).last().click()
+  const button = page.getByRole('button', { name: 'Remove GRM155R71H104KE14D from the list' })
+  await button.click()
+  await expect(button).toHaveCount(0)
+})
+
+test('an order PDF is reviewed and imported', async ({ page, open, app }) => {
+  await open('/import')
+  await page.getByLabel('DigiKey sales-order PDFs').setInputFiles(`${app.folder}/samples/order.pdf`)
+  await page.getByRole('button', { name: 'Read the order' }).click()
+  const [first, second] = [1, 2].map((number) => page.getByRole('group', { name: `Order line ${number}`, exact: true }))
+  await expect(first).toContainText('CRCW060360R4FKEA')
+  await expect(first.getByLabel('Resistance (Ω)')).toHaveValue('60.4')
+  await page.getByLabel('Same storage location for all new parts').fill('Bag 5')
+  await page.getByRole('button', { name: 'Fill in on every line' }).click()
+  await expect(first.getByLabel('Storage location')).toHaveValue('Bag 5')
+  await second.getByLabel('For this line').selectOption('skip')
+  await page.getByRole('button', { name: 'Import 1 line' }).click()
+  await expect(page.getByRole('heading', { name: /^Parts/ })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'CRCW060360R4FKEA' })).toContainText('Bag 5')
+})
+
+test('a Mouser order restocks a part', async ({ page, open }) => {
+  await open('/import')
+  await page.getByLabel(/order number/).fill('271000001')
+  await page.getByRole('button', { name: 'Get from Mouser' }).click()
+  const known = page.getByRole('group').filter({ hasText: '999-SS14' })
+  await expect(known.getByLabel('For this line')).toHaveValue('update')
+  await expect(known.getByLabel('Part to restock')).toHaveValue('SS14')
+  await page.getByRole('group').filter({ hasText: '999-NEW' }).getByLabel('For this line').selectOption('skip')
+  await page.getByRole('button', { name: 'Import 1 line' }).click()
+  await expect(page.getByRole('row').filter({ hasText: 'SS14' }).getByRole('cell', { name: '121', exact: true })).toBeVisible()
+})
+
+test('a review that is gone says so', async ({ page, open, expected }) => {
+  expected.errors.push(/410/)
+  await open('/import?review=not-there')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Choose other orders' })).toBeVisible()
+})
+
+test('the KiCad library downloads as a zip', async ({ page, open }) => {
+  await open('/library')
+  await page.getByLabel('Library name').fill('My parts')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Create library' }).click()
+  expect((await download).suggestedFilename()).toBe('My_parts.zip')
+  await page.getByRole('button', { name: 'Remove AMS1117-3.3 from the library' }).click()
+  await expect(page.getByText('AMS1117-3.3')).toHaveCount(0)
+})
+
+test('values in the dropdown lists are added, found and removed', async ({ page, open, expected }) => {
+  expected.errors.push(/409/)
+  await open('/settings/lists')
+  await page.getByLabel('New category').fill('Modules > Radio')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByLabel('Find a category').fill('radio')
+  await page.getByRole('button', { name: 'Remove Modules › Radio' }).click()
+  await expect(page.getByText('Nothing matches.')).toBeVisible()
+  await page.getByRole('radio', { name: /Storage locations/ }).or(page.getByRole('button', { name: /Storage locations/ })).click()
+  await page.getByRole('button', { name: 'Remove Drawer B19' }).click()
+  await expect(page.getByRole('alertdialog')).toContainText('1 part')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove it' }).click()
+  await expect(page.getByRole('button', { name: 'Remove Drawer B19' })).toHaveCount(0)
+})
+
+test('the settings save, connect and disconnect', async ({ page, open, expected }) => {
+  expected.errors.push(/40\d/)
+  await open('/settings')
+  const mouser = page.getByRole('region', { name: 'Mouser' })
+  await mouser.getByRole('switch').click()
+  await expect(mouser).toContainText('Your keys are kept')
+  await mouser.getByRole('switch').click()
+  await expect(mouser).toContainText('Connected')
+  await mouser.getByLabel('Search API key').fill('wrong')
+  await mouser.getByRole('button', { name: 'Test and save' }).click()
+  await expect(mouser.getByRole('alert')).toBeVisible()
+  const digikey = page.getByRole('region', { name: 'DigiKey' })
+  await digikey.getByLabel(/country/).selectOption({ index: 3 })
+  await expect(digikey).toContainText('Signed in')
+  const network = page.getByRole('region', { name: 'Open on other devices' })
+  await network.getByRole('switch').click()
+  await expect(network).toContainText('private networks')
+  await network.getByRole('switch').click()
+  await expect(network).toContainText('Only this computer')
+})
+
+test('another device sees no keys, password or reset', async ({ page, open }) => {
+  const asked: string[] = []
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname))
+  for (const name of ['session', 'overview']) {
+    await page.route(`**/api/${name}`, async (route) => {
+      const reply = await route.fetch()
+      await route.fulfill({ response: reply, json: { ...(await reply.json()), can_manage: false } })
+    })
+  }
+  await open('/settings')
+  await expect(page.getByRole('region', { name: 'Recently deleted parts' })).toBeVisible()
+  for (const name of ['Password', 'Open on other devices', 'DigiKey', 'Mouser', 'Your data', 'Reset the inventory']) {
+    await expect(page.getByRole('region', { name, exact: true })).toHaveCount(0)
+  }
+  await open('/parts?selected=STM32F103C8T6')
+  await expect(page.getByRole('heading', { name: 'KiCad files' })).toBeVisible()
+  expect(asked).not.toContain('/api/settings')
+  expect(asked).not.toContain('/api/downloads')
+})
+
+test('missing datasheets download in the background', async ({ browser }) => {
+  // Has its own app, because parts of other tests have no datasheet anywhere.
+  const [app, stop] = await startApp()
+  const page = await browser.newPage()
+  await signIn(page, app)
+  await page.goto(app.url + '/settings')
+  const section = page.getByRole('region', { name: 'Datasheets' })
+  await section.getByRole('button', { name: 'Download missing ones, using DigiKey' }).click()
+  await expect(section).toContainText('Every part has a saved datasheet PDF', { timeout: 20_000 })
+  await page.close()
+  await stop()
+})
+
+const PATHS = [
+  '/parts', '/parts?selected=STM32F103C8T6', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/matrix', '/refill',
+  '/library', '/import', '/settings', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
+]
+for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 768], ['wide screen', 2560, 1300]] as const) {
+  test(`no page is wider than a ${name}`, async ({ page, open }) => {
+    await page.setViewportSize({ width, height })
+    for (const path of PATHS) {
+      await open(path)
+      await expect(page.locator('main')).toBeVisible()
+      await expect(page.getByRole('status', { name: /^(Loading|Counting)/ })).toHaveCount(0)
+      const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(extra, path).toBeLessThanOrEqual(0)
+    }
+  })
+}
+
+test('the menu opens on a phone', async ({ page, open }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open('/parts')
+  await page.getByRole('button', { name: 'Open the menu' }).click()
+  await page.getByRole('link', { name: 'Refill list' }).click()
+  await expect(page.getByRole('heading', { name: 'Refill list' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('the dark appearance is remembered', async ({ page, open }) => {
+  await open('/parts')
+  await page.getByRole('button', { name: 'Appearance' }).click()
+  await page.getByRole('menuitemradio', { name: 'Dark' }).or(page.getByRole('menuitem', { name: 'Dark' })).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+})

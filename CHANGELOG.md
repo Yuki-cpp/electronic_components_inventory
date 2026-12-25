@@ -1,0 +1,46 @@
+# Changelog
+
+Notable changes to Component Inventory. Versions follow [Semantic Versioning](https://semver.org/), and the format is
+based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+## [1.0.0]
+
+The initial release.
+
+### Added
+
+- **Parts:** add, edit and delete resistors, capacitors, inductors, LEDs, diodes and any other part, each with a
+  description, category, storage location, datasheet and custom fields. The last 20 deleted parts can be restored.
+- **Stock:** add or remove pieces in a part's details. A part can have a minimum stock. Below it, the part is marked and
+  listed under Running low.
+- **Parts list:** a sortable table with a category tree and filters by specification, stock and KiCad files. The search
+  understands values, so “100nF” also finds a part listed as 0.1 μF, and “4k7” one of 4.7 kΩ.
+- **Change several parts at once:** tick parts to change their location, category or minimum stock, add them to a list, or
+  delete them. Deleting can be undone.
+- **Stock matrices:** total stock by value and size, voltage, current or power rating for resistors, capacitors,
+  inductors, LEDs, and Schottky, rectifier and Zener diodes. An empty cell leads to a search for matching parts in stock at
+  DigiKey or Mouser, with prices.
+- **DigiKey and Mouser:** add a part by its part number, or import an order by its number, with part details from the
+  suppliers' official APIs and your own keys. Each supplier can be turned on or off.
+- **DigiKey order PDFs:** import up to 20 at once, also without a key.
+- **Refill list:** pick parts, or add all that run low, and set quantities. Compare the prices of both suppliers and
+  choose where to buy each part. Then create one DigiKey list or Mouser cart. The app never places an order.
+- **Datasheets:** download them from the suppliers or add your own PDF, and open them in the browser.
+- **KiCad files:** keep a symbol, footprint and 3D model with each part. Add them from a zip, a folder or single files. The
+  app helps to get them from DigiKey, Mouser and Component Search Engine, and spots the zip in your Downloads folder.
+- **KiCad library:** merge the files of the parts you choose into one symbol library and one footprint library, with the 3D
+  models inside. The result needs KiCad 9 or newer.
+- **Dropdown lists:** add, find and remove categories, sizes, storage locations, custom fields and LED colors in Settings.
+- **Every screen size:** the pages fit wide screens, laptops and phones, in a light or dark appearance.
+- **Other devices:** open the app to your local network, for example to use it on your phone. It stays on your computer
+  only until you do.
+- **Windows and Linux:** a program that keeps everything on your own computer. Opening it contacts no website.
+- **Docker:** run it on a server, a NAS or a Raspberry Pi for all your devices.
+
+### Security
+
+- One password protects the inventory on every device. You choose it at the first start. On a server that needs a code
+  from the server's log, so that nobody else on the network can get there first.
+- The connection between your devices is not encrypted, so use the app only on a network you trust.

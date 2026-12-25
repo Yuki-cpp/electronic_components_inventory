@@ -1,0 +1,743 @@
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router'
+import { toast } from 'sonner'
+
+import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Page, PageHeader, Problem } from '@/components/common'
+import { LabeledField } from '@/components/part-fields'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Switch } from '@/components/ui/switch'
+import { request } from '@/lib/api'
+import { useApp, useChange, useRestore, useSession } from '@/lib/queries'
+import { count, joinNames } from '@/lib/text'
+import type { DatasheetJob, DeletedPart, Settings } from '@/lib/types'
+
+interface Reply {
+  message: string
+  problem?: string
+}
+
+const report = ({ message, problem }: Reply) => {
+  toast.success(message)
+  if (problem) toast.warning(problem, { duration: 15_000 })
+}
+
+const send = (path: string, method: string, body?: unknown) =>
+  request<Reply>(`settings/${path}`, { method, ...(body !== undefined && { body }) })
+
+export function SettingsPage() {
+  const { can_manage, is_server } = useApp()
+  const { hash } = useLocation()
+  const { data, error } = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => request<Settings>('settings'),
+    enabled: can_manage,
+  })
+  const isLoaded = !!data
+  useEffect(() => {
+    if (hash && (isLoaded || !can_manage)) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [hash, isLoaded, can_manage])
+  return (
+    <Page className="max-w-3xl">
+      <PageHeader title="Settings" />
+      {!can_manage && (
+        <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
+          The supplier keys, the password, the network access and the reset are only on the computer that runs the app.
+        </p>
+      )}
+      <Problem error={error} />
+      {can_manage && !data && !error && <LoadingRows label="Loading the settings" />}
+      {data && (
+        <>
+          <Password />
+          {!is_server && <Network network={data.network} />}
+          <Digikey digikey={data.digikey} />
+          <Mouser mouser={data.mouser} />
+        </>
+      )}
+      <Lists />
+      <Datasheets />
+      <Deleted />
+      {data && (
+        <>
+          <DataFolder folder={data.data_folder} copiedFrom={data.copied_from} />
+          <Reset word={data.reset_word} />
+        </>
+      )}
+    </Page>
+  )
+}
+
+function Setting({
+  id,
+  title,
+  text,
+  action,
+  children,
+}: {
+  id: string
+  title: string
+  text?: ReactNode
+  action?: ReactNode
+  children?: ReactNode
+}) {
+  return (
+    <section id={id} aria-label={title} className="scroll-mt-20 md:scroll-mt-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>{title}</h2>
+          </CardTitle>
+          {text && <CardDescription>{text}</CardDescription>}
+          {action && <CardAction>{action}</CardAction>}
+        </CardHeader>
+        {children && <CardContent className="space-y-5 text-sm">{children}</CardContent>}
+      </Card>
+    </section>
+  )
+}
+
+const Note = ({ children }: { children: ReactNode }) => <p className="text-xs text-muted-foreground">{children}</p>
+
+const Steps = ({ children }: { children: ReactNode }) => (
+  <ol className="list-decimal space-y-1.5 pl-5 text-muted-foreground">{children}</ol>
+)
+
+function Password() {
+  const { data: session } = useSession()
+  const [current, setCurrent] = useState('')
+  const [password, setPassword] = useState('')
+  const change = useChange(
+    () => request<Reply>('session/password', { method: 'POST', body: { current, password } }),
+    {
+      quiet: true,
+      onSuccess: (reply) => {
+        report(reply)
+        setCurrent('')
+        setPassword('')
+      },
+    },
+  )
+  const signOut = useChange(() => request<Reply>('session/sign-out-others', { method: 'POST', body: {} }), {
+    onSuccess: report,
+  })
+  return (
+    <Setting
+      id="password"
+      title="Password"
+      text="It is needed to open the app on any device. A new one signs out all other devices."
+    >
+      <form
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          change.mutate()
+        }}
+      >
+        <Problem error={change.error} />
+        <input className="hidden" name="username" autoComplete="username" value="inventory" readOnly />
+        <div className="grid gap-5 sm:grid-cols-2">
+          <LabeledField label="Current password">
+            {(id) => (
+              <Input
+                id={id}
+                type="password"
+                autoComplete="current-password"
+                required
+                value={current}
+                onChange={(event) => setCurrent(event.target.value)}
+              />
+            )}
+          </LabeledField>
+          <LabeledField label="New password">
+            {(id) => (
+              <Input
+                id={id}
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={session?.min_password}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            )}
+          </LabeledField>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <BusyButton type="submit" busy={change.isPending}>
+            Change password
+          </BusyButton>
+          <BusyButton variant="outline" busy={signOut.isPending} onClick={() => signOut.mutate()}>
+            Sign out all other devices
+          </BusyButton>
+        </div>
+      </form>
+    </Setting>
+  )
+}
+
+function Network({ network }: { network: Settings['network'] }) {
+  const change = useChange((is_open: boolean) => send('network', 'PUT', { is_open }), { onSuccess: report })
+  return (
+    <Setting
+      id="network"
+      title="Open on other devices"
+      text={
+        network.is_open
+          ? 'Devices on your local network can open the app and sign in. Enter this address there:'
+          : 'Only this computer can open the app. Turn this on to use it on your phone, too.'
+      }
+      action={
+        <Switch
+          aria-label="Open on other devices"
+          checked={change.isPending ? change.variables : network.is_open}
+          disabled={change.isPending}
+          onCheckedChange={(isOpen) => change.mutate(isOpen)}
+        />
+      }
+    >
+      {network.is_open && (
+        <>
+          <ul className="space-y-1">
+            {network.urls.map((url) => (
+              <li key={url}>
+                <code className="rounded bg-muted px-2 py-1 font-mono text-sm select-all">{url}</code>
+              </li>
+            ))}
+            {!network.urls.length && <li>No network was found. Connect this computer to one and reload this page.</li>}
+          </ul>
+          {network.urls.length > 1 && (
+            <p className="text-muted-foreground">
+              This computer is on several networks. If the first address does not work, try the others.
+            </p>
+          )}
+          <p className="text-muted-foreground">
+            If Windows asks, allow access on <b>private networks</b>. The app only answers while it is running on this computer.
+          </p>
+        </>
+      )}
+      <Note>
+        Other devices need your password. The connection is not encrypted, so someone who can record the traffic of your network
+        could read the password and your data. Use this only on a network you trust, such as your own at home.
+      </Note>
+    </Setting>
+  )
+}
+
+function SupplierSwitch({ supplier, name, isOn }: { supplier: string; name: string; isOn: boolean }) {
+  const change = useChange((is_on: boolean) => send('suppliers', 'PUT', { supplier, is_on }), { onSuccess: report })
+  return (
+    <Switch
+      aria-label={`Use ${name}`}
+      checked={change.isPending ? change.variables : isOn}
+      disabled={change.isPending}
+      onCheckedChange={(checked) => change.mutate(checked)}
+    />
+  )
+}
+
+const Connected = ({ children = 'Connected' }: { children?: ReactNode }) => (
+  <Badge variant="secondary" className="text-success">
+    {children}
+  </Badge>
+)
+
+function Digikey({ digikey }: { digikey: Settings['digikey'] }) {
+  const isConnected = !!digikey.client_id
+  const [clientId, setClientId] = useState(digikey.client_id)
+  const [secret, setSecret] = useState('')
+  const save = useChange(() => send('digikey', 'PUT', { client_id: clientId, client_secret: secret }), {
+    quiet: true,
+    onSuccess: (reply) => {
+      report(reply)
+      setSecret('')
+    },
+  })
+  const disconnect = useChange(() => send('digikey', 'DELETE'), {
+    onSuccess: (reply) => {
+      report(reply)
+      setClientId('')
+    },
+  })
+  const setSite = useChange((site: string) => send('prices', 'PUT', { site }), { onSuccess: report })
+  return (
+    <Setting
+      id="digikey"
+      title="DigiKey"
+      text={
+        !digikey.is_on
+          ? `Off. The app does not use DigiKey.${isConnected ? ' Your key is kept.' : ''}`
+          : isConnected
+            ? 'Order imports get their part details and datasheets from DigiKey.'
+            : 'This lets the app get part details and datasheets from DigiKey. You need a Client ID and Client Secret from your own DigiKey developer account.'
+      }
+      action={<SupplierSwitch supplier="digikey" name="DigiKey" isOn={digikey.is_on} />}
+    >
+      {digikey.is_on && (
+        <>
+          {isConnected ? (
+            <Connected />
+          ) : (
+            <Steps>
+              <li>
+                Sign in at <OutLink href="https://developer.digikey.com">developer.digikey.com</OutLink> and create an
+                organization if it asks for one.
+              </li>
+              <li>
+                Create a <b>production</b> app and select the <b>Product Information</b> and <b>Order Status</b> APIs for it. Add{' '}
+                <b>MyLists</b> to create DigiKey lists from the refill list.
+              </li>
+              <li>Copy the app's Client ID and Client Secret here.</li>
+            </Steps>
+          )}
+          <form
+            className="space-y-5"
+            onSubmit={(event) => {
+              event.preventDefault()
+              save.mutate()
+            }}
+          >
+            <Problem error={save.error} />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <LabeledField label="Client ID">
+                {(id) => (
+                  <Input id={id} autoComplete="off" value={clientId} onChange={(event) => setClientId(event.target.value)} />
+                )}
+              </LabeledField>
+              <LabeledField label="Client Secret">
+                {(id) => (
+                  <Input
+                    id={id}
+                    type="password"
+                    autoComplete="off"
+                    placeholder={isConnected ? 'Saved. Leave blank to keep it.' : ''}
+                    value={secret}
+                    onChange={(event) => setSecret(event.target.value)}
+                  />
+                )}
+              </LabeledField>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <BusyButton type="submit" busy={save.isPending}>
+                {save.isPending ? 'Testing your key…' : 'Test and save'}
+              </BusyButton>
+              {isConnected && (
+                <BusyButton variant="outline" busy={disconnect.isPending} onClick={() => disconnect.mutate()}>
+                  Disconnect
+                </BusyButton>
+              )}
+            </div>
+            <Note>The key is stored unencrypted in the inventory file.</Note>
+          </form>
+          <div className="border-t pt-5">
+            <LabeledField label="Your country on DigiKey, for prices" className="sm:max-w-xs">
+              {(id) => (
+                <NativeSelect
+                  id={id}
+                  value={setSite.isPending ? setSite.variables : digikey.site}
+                  onChange={(event) => setSite.mutate(event.target.value)}
+                >
+                  {digikey.sites.map((site) => (
+                    <NativeSelectOption key={site.key} value={site.key}>
+                      {site.name} ({site.currency})
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
+            </LabeledField>
+          </div>
+          <DigikeyLists digikey={digikey} />
+        </>
+      )}
+    </Setting>
+  )
+}
+
+function DigikeyLists({ digikey }: { digikey: Settings['digikey'] }) {
+  const [callback, setCallback] = useState(digikey.callback)
+  const [accountId, setAccountId] = useState(digikey.account_id)
+  const [address, setAddress] = useState('')
+  const start = useChange(
+    async () => {
+      // Opened before asking, because browsers block a tab that opens later than the click.
+      const tab = window.open('about:blank', '_blank')
+      try {
+        const { url } = await request<{ url: string }>('settings/account', {
+          method: 'POST',
+          body: { callback, account_id: accountId },
+        })
+        if (tab) {
+          tab.opener = null
+          tab.location.replace(url)
+        }
+      } catch (error) {
+        tab?.close()
+        throw error
+      }
+    },
+    { quiet: true },
+  )
+  const finish = useChange(() => send('account/finish', 'POST', { address }), { quiet: true, onSuccess: report })
+  const signOut = useChange(() => send('account', 'DELETE'), { onSuccess: report })
+  const developer = <OutLink href="https://developer.digikey.com">developer.digikey.com</OutLink>
+  return (
+    <div id="digikey-lists" className="scroll-mt-20 space-y-4 border-t pt-5">
+      <h3 className="font-medium">DigiKey lists</h3>
+      {!digikey.client_id ? (
+        <p className="text-muted-foreground">
+          Connect to DigiKey above first. Then you can create DigiKey lists from the refill list.
+        </p>
+      ) : digikey.is_signed_in ? (
+        <>
+          <Connected>Signed in</Connected>
+          <p className="text-muted-foreground">
+            The <Link to="/refill">refill list</Link> can create lists in your DigiKey account. If DigiKey refuses, add the{' '}
+            <b>MyLists</b> API to your app on {developer}, then sign out and in again.
+          </p>
+          <BusyButton variant="outline" busy={signOut.isPending} onClick={() => signOut.mutate()}>
+            Sign out of DigiKey
+          </BusyButton>
+        </>
+      ) : (
+        <>
+          <p className="text-muted-foreground">Lists belong to your DigiKey account, so DigiKey asks you to sign in once.</p>
+          <Steps>
+            <li>
+              On {developer}, open your production app. Add the <b>MyLists</b> API, and copy its <b>OAuth Callback</b> into the
+              field below.
+            </li>
+            <li>
+              Click <b>Sign in on DigiKey</b> and allow access.
+            </li>
+            <li>
+              Your browser then goes to that callback address. It may say that the page cannot be reached, which is fine. Copy the
+              whole address from the address bar.
+            </li>
+            <li>
+              Paste it below <b>within one minute</b> and click <b>Finish</b>.
+            </li>
+          </Steps>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              start.mutate()
+            }}
+          >
+            <Problem error={start.error} />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <LabeledField label="OAuth Callback">
+                {(id) => (
+                  <Input id={id} required autoComplete="off" value={callback} onChange={(event) => setCallback(event.target.value)} />
+                )}
+              </LabeledField>
+              <LabeledField label="Account ID, only if you have several" optional>
+                {(id) => (
+                  <Input
+                    id={id}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete="off"
+                    value={accountId}
+                    onChange={(event) => setAccountId(event.target.value)}
+                  />
+                )}
+              </LabeledField>
+            </div>
+            <BusyButton type="submit" busy={start.isPending}>
+              Sign in on DigiKey
+            </BusyButton>
+          </form>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              finish.mutate()
+            }}
+          >
+            <Problem error={finish.error} />
+            <div className="flex flex-wrap items-end gap-3">
+              <LabeledField label="Address you were sent to" className="min-w-60 flex-1">
+                {(id) => (
+                  <Input
+                    id={id}
+                    required
+                    autoComplete="off"
+                    placeholder={`${callback}?code=…`}
+                    value={address}
+                    onChange={(event) => setAddress(event.target.value)}
+                  />
+                )}
+              </LabeledField>
+              <BusyButton type="submit" busy={finish.isPending}>
+                Finish
+              </BusyButton>
+            </div>
+          </form>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Mouser({ mouser }: { mouser: Settings['mouser'] }) {
+  const { has_search_key: hasSearch, has_order_key: hasOrder } = mouser
+  const [searchKey, setSearchKey] = useState('')
+  const [orderKey, setOrderKey] = useState('')
+  const save = useChange(() => send('mouser', 'PUT', { search_key: searchKey, order_key: orderKey }), {
+    quiet: true,
+    onSuccess: (reply) => {
+      report(reply)
+      setSearchKey('')
+      setOrderKey('')
+    },
+  })
+  const disconnect = useChange(() => send('mouser', 'DELETE'), { onSuccess: report })
+  const keyInput = (value: string, onChange: (value: string) => void, isSaved: boolean) => (id: string) => (
+    <Input
+      id={id}
+      type="password"
+      autoComplete="off"
+      placeholder={isSaved ? 'Saved. Leave blank to keep it.' : ''}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  )
+  return (
+    <Setting
+      id="mouser"
+      title="Mouser"
+      text={
+        !mouser.is_on
+          ? `Off. Turn it on to look up parts, compare prices and create carts at Mouser.${hasSearch ? ' Your keys are kept.' : ''}`
+          : !hasSearch
+            ? 'Mouser uses keys instead of a sign-in. There are two, and each works only for its own part.'
+            : hasOrder
+              ? 'The app can look up parts, import orders and create carts.'
+              : 'The app can look up parts. To import orders and create carts, add the second key.'
+      }
+      action={<SupplierSwitch supplier="mouser" name="Mouser" isOn={mouser.is_on} />}
+    >
+      {mouser.is_on && (
+        <>
+          {hasSearch && <Connected />}
+          {!(hasSearch && hasOrder) && (
+            <Steps>
+              <li>
+                Sign in to My Mouser and open the <OutLink href="https://www.mouser.com/api-hub/">Mouser API hub</OutLink>.
+              </li>
+              <li>
+                Under <b>Search API</b>, request a key. It is for part details and prices.
+              </li>
+              <li>
+                Under <b>Manage APIs</b>, get the key for <b>Cart, Order and Order History</b>. It is for carts and for importing
+                orders, and Mouser may take a while to approve it. The app never places an order.
+              </li>
+              <li>Paste the keys here. You can leave the second one out.</li>
+            </Steps>
+          )}
+          <form
+            className="space-y-5"
+            onSubmit={(event) => {
+              event.preventDefault()
+              save.mutate()
+            }}
+          >
+            <Problem error={save.error} />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <LabeledField label="Search API key">{keyInput(searchKey, setSearchKey, hasSearch)}</LabeledField>
+              <LabeledField label="Cart and order key" optional>
+                {keyInput(orderKey, setOrderKey, hasOrder)}
+              </LabeledField>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <BusyButton type="submit" busy={save.isPending}>
+                {save.isPending ? 'Testing your keys…' : 'Test and save'}
+              </BusyButton>
+              {(hasSearch || hasOrder) && (
+                <BusyButton variant="outline" busy={disconnect.isPending} onClick={() => disconnect.mutate()}>
+                  Disconnect
+                </BusyButton>
+              )}
+            </div>
+            <Note>
+              Prices are in the currency of your Mouser account. The keys are stored unencrypted in the inventory file.
+            </Note>
+          </form>
+        </>
+      )}
+    </Setting>
+  )
+}
+
+function Lists() {
+  return (
+    <Setting
+      id="lists"
+      title="Dropdown lists"
+      text="Add, find and remove categories, sizes, storage locations, custom fields and LED colors."
+    >
+      <Button asChild variant="outline">
+        <Link to="/settings/lists">Edit lists</Link>
+      </Button>
+    </Setting>
+  )
+}
+
+function Datasheets() {
+  const { ready, enabled, datasheet_job: job } = useApp()
+  const { data } = useQuery({
+    queryKey: ['datasheets', job.running],
+    queryFn: () => request<{ job: DatasheetJob; missing: number; with_link: number }>('datasheets'),
+    // A short download can end before the count from its start counts as old.
+    staleTime: 0,
+  })
+  const start = useChange(
+    (supplier: string) => request<Reply>('datasheets', { method: 'POST', body: { supplier } }),
+    { onSuccess: report },
+  )
+  const choices =
+    ready.length > 1
+      ? ready.map(({ key, name }) => ({ key: key as string, label: `Download missing ones, using ${name}` }))
+      : [{ key: '', label: 'Download missing datasheets' }]
+  const canStart = !!data && (ready.length > 0 || data.with_link > 0) && !job.running
+  return (
+    <Setting
+      id="datasheets"
+      title="Datasheets"
+      text={
+        !data
+          ? 'Counting…'
+          : data.missing
+            ? `${count(data.missing, 'part')} without a saved datasheet PDF.${
+                ready.length
+                  ? ''
+                  : ` Until you connect to ${joinNames(enabled.map(({ name }) => name), 'or') || 'DigiKey or Mouser'}, only parts with a datasheet link can be downloaded (${data.with_link} now).`
+              }`
+            : 'Every part has a saved datasheet PDF.'
+      }
+    >
+      {!!data?.missing && (
+        <div className="flex flex-wrap gap-2">
+          {choices.map(({ key, label }) => (
+            <BusyButton
+              key={key}
+              variant="outline"
+              busy={start.isPending && start.variables === key}
+              disabled={!canStart || start.isPending}
+              onClick={() => start.mutate(key)}
+            >
+              {label}
+            </BusyButton>
+          ))}
+        </div>
+      )}
+    </Setting>
+  )
+}
+
+function Deleted() {
+  const { data } = useQuery({
+    queryKey: ['deleted'],
+    queryFn: () => request<{ parts: DeletedPart[]; max_deleted: number }>('deleted'),
+  })
+  const restore = useRestore()
+  return (
+    <Setting
+      id="deleted"
+      title="Recently deleted parts"
+      text={data && `${data.parts.length ? 'The' : 'None. The'} last ${data.max_deleted} deleted parts are kept here.`}
+    >
+      {!!data?.parts.length && (
+        <ul className="divide-y rounded-lg border">
+          {data.parts.map((part) => (
+            <li key={part.id} className="flex items-center gap-4 p-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium wrap-anywhere">{part.component_id}</p>
+                <p className="text-muted-foreground wrap-anywhere">{part.description}</p>
+                <p className="text-xs text-muted-foreground">{part.deleted_at.slice(0, 16).replace('T', ' ')}</p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Restore ${part.component_id}`}
+                disabled={restore.isPending}
+                onClick={() => restore.mutate([part.id])}
+              >
+                Restore
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Setting>
+  )
+}
+
+function DataFolder({ folder, copiedFrom }: { folder: string; copiedFrom: string }) {
+  const { is_server } = useApp()
+  return (
+    <Setting id="data" title="Your data" text={
+        is_server
+          ? 'The app keeps everything in this folder on the server. In a container, it is the folder you connected to it.'
+          : 'Copy this folder to back it up or to move it to another computer.'
+      }>
+      <p>
+        <code className="rounded bg-muted px-2 py-1 font-mono text-sm wrap-anywhere">{folder}</code>
+      </p>
+      {copiedFrom && (
+        <p className="text-muted-foreground">
+          This inventory was copied from <code className="font-mono wrap-anywhere">{copiedFrom}</code>, which an older version
+          uses. The two are separate: what you change in one does not appear in the other.
+        </p>
+      )}
+    </Setting>
+  )
+}
+
+function Reset({ word }: { word: string }) {
+  const [typed, setTyped] = useState('')
+  const [isAsking, setIsAsking] = useState(false)
+  const reset = useChange(() => send('reset', 'POST', { confirm: typed }), {
+    onSuccess: (reply) => {
+      report(reply)
+      setTyped('')
+      setIsAsking(false)
+    },
+  })
+  return (
+    <Setting
+      id="reset"
+      title="Reset the inventory"
+      text="Removes every part, including stock, files and recently deleted parts. Your settings and the values you added to the dropdown lists stay. This cannot be undone."
+    >
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          setIsAsking(true)
+        }}
+      >
+        <LabeledField label={`Type ${word} to confirm`} className="min-w-52 sm:max-w-xs">
+          {(id) => <Input id={id} required autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} />}
+        </LabeledField>
+        <Button type="submit" variant="destructive" disabled={typed !== word}>
+          Reset the inventory
+        </Button>
+      </form>
+      <ConfirmDialog
+        open={isAsking}
+        title="Remove every part?"
+        text="All parts, their stock and their files will be gone. This cannot be undone."
+        action="Remove every part"
+        busy={reset.isPending}
+        onConfirm={() => reset.mutate()}
+        onClose={() => setIsAsking(false)}
+      />
+    </Setting>
+  )
+}

@@ -1,0 +1,97 @@
+name: Release
+
+# Runs when the maintainer publishes a release. It adds the downloads to that release, and offers the same version as an
+# image for Docker. It must never create, publish or edit a release itself.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 packaging/check_tag.py "$TAG"
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+
+  test:
+    needs: version
+    uses: ./.github/workflows/test.yml
+
+  build:
+    needs: test
+    strategy:
+      matrix:
+        # The older Ubuntu keeps the program usable on older Linux systems.
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      UV_PYTHON: 3.12.16
+      UV_MANAGED_PYTHON: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --locked --group build python packaging/build.py
+      # Only hands the file to the next job, so that the build itself cannot write to the repository.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.os }}
+          path: dist/component-inventory-*
+          if-no-files-found: error
+          retention-days: 1
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      # Lets this computer build for the processor of a Raspberry Pi and many network drives, too.
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - run: docker buildx create --use
+      - run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: >-
+          docker buildx build --push --platform linux/amd64,linux/arm64
+          --tag "$IMAGE:${TAG#v}" --tag "$IMAGE:latest" .
+        env:
+          IMAGE: ghcr.io/yuki-cpp/electronic_components_inventory
+          TAG: ${{ github.event.release.tag_name }}
+
+  attach:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      # By id, because a leftover draft can have the same tag. Files from an earlier attempt are replaced.
+      - name: Add the downloads to the published release
+        run: |
+          for file in dist/*; do
+            name=$(basename "$file")
+            old=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --jq ".[] | select(.name == \"$name\") | .id")
+            if [ -n "$old" ]; then
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old"
+            fi
+            gh api --method POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$name" \
+              --header 'Content-Type: application/octet-stream' --input "$file" --jq .browser_download_url
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}

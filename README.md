@@ -1,0 +1,305 @@
+# Component Inventory
+
+> [!WARNING]
+> This app is 100% vibe-coded: all of its code was written by an AI. Do not expect quality, stability or safety. Use it
+> at your own risk. It comes with no warranty or guarantee of any kind, as the [MIT license](LICENSE) says.
+
+Keep track of your resistors, capacitors, chips and other electronic parts. The app runs on your own computer and
+opens in your browser, behind a password. It works on Windows and Linux, and on your phone while it runs on your
+computer.
+
+![The parts list, with a category tree and the stock, location and KiCad files of each part](docs/screenshots/parts.png)
+
+- **Parts list** with a search that understands values such as 100nF or 4k7, a category tree, storage locations, datasheets and custom fields
+- **Stock matrices** that show what you have by value and size, voltage, current or power
+- **DigiKey and Mouser import** from an order number, or from one or more DigiKey order PDFs, with part details
+  and datasheets
+- **Search and refill** from an empty matrix cell or your parts list, with the prices of both suppliers, and one DigiKey
+  list or Mouser cart for many parts
+- **KiCad files** for each part, merged into one symbol library and one footprint library with the 3D
+  models inside
+
+![The stock matrix of resistors, by resistance and size](docs/screenshots/matrix.png)
+
+[CHANGELOG.md](CHANGELOG.md) lists what each version brings.
+
+## Install
+
+### Windows
+
+1. Download `component-inventory-…-windows-x64.zip` from the releases page and unzip it.
+2. Double-click `component-inventory.exe`.
+
+The program is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+### Linux
+
+1. Download `component-inventory-…-linux-x64.tar.gz` from the releases page.
+2. Unpack and install it:
+
+   ```sh
+   tar xzf component-inventory-*-linux-x64.tar.gz
+   cd component-inventory-*-linux-x64
+   ./install.sh
+   ```
+
+This adds the app to your applications menu, for your user only. It needs glibc 2.35 or newer (Ubuntu 22.04,
+Debian 12, Fedora 36). Use `./uninstall.sh` to remove it. Your inventory is kept.
+
+### On a server, with Docker
+
+This runs the app on a machine that is always on, such as a NAS, a home server or a Raspberry Pi, for all devices on your
+network. You need Docker with Compose, on a 64-bit Intel, AMD or ARM processor.
+
+1. Make a folder for the app and put [compose.yaml](compose.yaml) in it.
+2. Start it there, and look for the setup code:
+
+   ```sh
+   docker compose up -d
+   docker compose logs
+   ```
+
+3. Open `http://<address of the machine>:8765` in a browser. Enter the code and choose a password. Without the code, nobody
+   else on your network can claim the app before you.
+
+It starts again with the machine. Your inventory is in the `data` folder next to `compose.yaml`, and stays there through
+updates and restarts.
+
+| To do this | Run this next to `compose.yaml` |
+|---|---|
+| Update | `docker compose pull && docker compose up -d` |
+| Stop | `docker compose down` |
+| Reset a forgotten password | `docker compose exec inventory inventory --reset-password`, which prints a new code |
+
+**To bring an inventory from another computer:** close the app there and run `docker compose down` on the server. Copy
+`inventory-v2.sqlite3` from the [data folder](#your-data) into `data`, and start the server again. Your password and
+supplier keys come along.
+
+**To open it under a name** instead of a number, such as `http://nas:8765`, add the name to `compose.yaml` as shown there.
+Other names are refused, because websites could use them to reach the app through your browser.
+
+Do not make the port reachable from the internet. The connection is not encrypted. If you have a proxy that adds HTTPS,
+the app works behind it, after you add its name to `compose.yaml`.
+
+On a server, everyone who signs in can change the settings, with the supplier keys and the reset. The app cannot spot KiCad
+zips in your Downloads folder there, so you add them by hand.
+
+### With Python
+
+With Python 3.12 or newer, [Node.js](https://nodejs.org) 22.12 or newer and [uv](https://docs.astral.sh/uv/) or
+[pipx](https://pipx.pypa.io/), run this in a copy of the source code:
+
+```sh
+uv tool install .    # or: pipx install .
+component-inventory
+```
+
+## Use
+
+The app opens in your browser. Keep its own window open while you use it, and press Ctrl+C there to stop. The first time,
+you choose a password. After that you stay signed in on that browser until you sign out or do
+not use it for 30 days.
+
+| Option | What it does |
+|---|---|
+| `--data-dir FOLDER` | Keeps the inventory in another folder |
+| `--port NUMBER` | Uses a fixed port instead of a free one |
+| `--no-browser` | Does not open the browser |
+| `--reset-password` | Forgets the password, so that you can choose a new one. Your parts stay |
+| `--server` | Runs for other devices on a machine of its own, like the Docker image, on port 8765 |
+| `--host-name NAME` | With `--server`: also answers under this name |
+
+### Your data
+
+Everything is in one folder, also shown under **Settings**. Copy it to make a backup.
+
+- Windows: `%LOCALAPPDATA%\component-inventory`
+- Linux: `~/.local/share/component-inventory`
+
+#### From an earlier build
+
+The inventory is in the file `inventory-v2.sqlite3`. Builds from before there was a password used `inventory.sqlite3`. If
+that file is there at the first start, the app copies it and leaves the old file as it was. From then on the two are
+separate: a change in one does not appear in the other. You sign in to DigiKey again to create lists, because only one of them can use that sign-in.
+
+### Password
+
+One password protects the inventory. Nothing can be seen or changed without it, on this computer or on another device.
+Under **Settings** you can change it and sign out all other devices.
+
+If you forget it, close the app and start it once with `--reset-password`. That needs access to the computer itself,
+which the password does not replace: the data folder is not encrypted, so anyone who can open your files can read it.
+
+### Other devices
+
+At first, only the computer that runs the app can open it. **Settings > Open on other devices** opens it to your local
+network, for example for your phone, and shows the address to enter there. The address ends in `:8765` unless another
+program uses that port. If Windows asks, allow access on private networks.
+
+On another device you need your password. The connection is not encrypted, though, so someone who can record the traffic of your
+network could read the password and your data. Only use it on a network you trust. Your supplier keys, the password and
+the reset can only be changed on the computer that runs the app. The app refuses connections from the internet.
+
+<img src="docs/screenshots/phone.png" alt="The parts list on a phone" width="260">
+
+### DigiKey
+
+Order numbers, part details and datasheet links come from DigiKey's official API, which needs your own free key.
+**Settings** explains how to get one. The key is stored unencrypted in your data folder, so do not share that folder.
+Without a key, you can still import order PDFs.
+
+### Mouser
+
+Mouser is off until you turn it on in **Settings**. Its official API needs your own keys, and there are two:
+
+- The **Search API** key is for part details and prices.
+- The key for **Cart, Order and Order History** is for creating carts and importing orders by number. You can leave it out.
+
+**Settings** explains where to get both. They are stored like DigiKey's key. Mouser allows 1,000 requests a day.
+
+DigiKey and Mouser can each be turned on or off. When both are connected, you choose which one to use each time. Mouser
+differs in a few ways:
+
+- Orders can be imported by number only, not from a PDF.
+- The search from a stock matrix looks for words, because Mouser's API has no filters. The app checks the descriptions
+  it finds and tells you when one leaves something out.
+- Prices are in the currency of your Mouser account.
+
+### Parts list
+
+The search box looks for every word you type. Values can be written in any common way: `100nF`, `0.1uF` and `100 nF` find
+the same capacitors, and `4k7`, `4.7k` and `4700` the same resistors.
+
+Click a part to see its details and change its stock. Tick parts on the left to change their location, category or
+minimum stock together, add them to a list, or delete them. Stock is only changed in a part's details.
+
+A part's **Minimum stock** is optional. Below it, the part is marked and shown under **Running low**.
+
+### Refill
+
+Tick **Refill** next to the parts you want more of, or add everything that runs low, then open **Refill list** to set
+quantities and see prices. With both suppliers connected, you see both prices and choose where to buy each part. The app
+starts with the cheapest supplier that has enough in stock. A supplier that has none of a part is not offered for it. The
+part stays on your list.
+
+- **Create list** saves a list under myLists in your DigiKey account. Lists need the **MyLists** API in your
+  DigiKey app and one sign-in, both explained in **Settings**.
+- **Create cart** makes a new cart with your key for carts and orders.
+
+Neither places an order.
+
+![The refill list, with the prices of DigiKey and Mouser](docs/screenshots/refill.png)
+
+### KiCad
+
+Open a part and drop in its symbol, footprint and STEP file, or a zip from Ultra Librarian, SnapMagic or Component
+Search Engine. Under **Get KiCad files from**, choose DigiKey, Mouser or Component Search Engine to open the part there
+in your browser, where you can look for such a zip. The app then offers to add it from your Downloads folder.
+
+![A part's details, with its stock, specifications, datasheet and KiCad files](docs/screenshots/part-details.png)
+
+Tick **Library** next to the parts you want, then open **KiCad library** and give the library a name. The
+result needs KiCad 9 or newer.
+
+![The parts selected for a KiCad library](docs/screenshots/kicad-library.png)
+
+## Privacy
+
+The app runs on your own computer, and your inventory is stored there. Other devices on your network can only open it if
+you allow that, and need your password. It has no tracking and does not check for updates. Opening it contacts no website.
+Its only cookie keeps you signed in.
+
+It contacts DigiKey or Mouser only when you use a feature that needs them: connecting in Settings, looking up a part,
+importing an order, searching from a stock matrix, opening the refill list, creating a DigiKey list or a Mouser cart, or
+getting KiCad files or a missing datasheet link. It sends your key and only what that feature needs, such as part
+numbers, an order number, or the quantities for a list or cart. A Mouser cart also gets your own part numbers as
+references. With both suppliers connected, the refill list asks both for prices. Everything else goes only to the one you
+choose. A supplier that is turned off or has no key is never contacted, but some buttons open the website of one that is
+turned on in your browser. Component Search Engine is only ever opened in your browser, with the part number to look for.
+
+Datasheets are downloaded from the address in their link, often the manufacturer's website. After an import this happens
+in the background, unless you untick the box.
+
+While a part is open after you choose a website under **Get KiCad files from**, the app looks for new KiCad zips in your
+Downloads folder.
+
+## Develop
+
+You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) 22.12 or newer.
+
+```sh
+uv sync
+cd web && npm ci && npm run build && cd ..
+uv run component-inventory --data-dir ./dev-data
+```
+
+To see changes to the interface at once, start the app with `--port 5000` and run `npm run dev` in `web/`.
+`uv run python web/e2e/server.py 5000` starts it with made-up parts, suppliers and the password “made-up password”.
+
+Run all of these before a change is done:
+
+```sh
+uv run python -m unittest discover -s tests
+uv run ruff check . && uv run ruff format --check .
+cd web
+npm run lint
+npm test
+npm run build
+npm run e2e
+```
+
+The last one uses every page in Microsoft Edge, with made-up data. Set `BROWSER_CHANNEL=chrome` to use Chrome instead.
+
+Build the downloads for the system you are on, in `dist/`:
+
+```sh
+uv run --python 3.12.16 --managed-python --group build python packaging/build.py
+```
+
+This builds the interface too. Use the newest Python 3.12 here and in `release.yml`, because the downloads include its OpenSSL. If uv does not know that
+version, update uv. The license texts of the libraries that come with Python are in `packaging/licenses/`.
+
+The app has two parts:
+
+- `src/component_inventory` is the program, in Python with Flask and SQLite. `api/` answers the interface with JSON, the
+  other modules do the work, and `auth.py` guards every request. `database.py` upgrades the database at the start.
+- `web/` is the interface, in TypeScript with React, Tailwind CSS and [shadcn/ui](https://ui.shadcn.com). `src/pages/`
+  holds the pages. It is built into `src/component_inventory/static`, which is not in Git.
+
+[AGENT.md](AGENT.md) has the rules for tests, the changelog and version numbers. Coding agents must follow them, and they
+are a good guide for people too.
+
+Build and check the Docker image, on a computer with Docker and with port 8765 free:
+
+```sh
+docker build -t ghcr.io/yuki-cpp/electronic_components_inventory .
+python3 packaging/docker/check.py
+```
+
+### Release
+
+Only the maintainer creates and publishes releases. GitHub Actions adds the downloads and offers the Docker image.
+
+1. Set the version as described in [AGENT.md](AGENT.md), and get that change onto `main`.
+2. On GitHub, draft a release with a new tag such as `v1.0.0` on `main`, and write its notes. Nothing runs while it is a
+   draft.
+3. Publish it. GitHub Actions checks that the tag matches the version, tests the app, builds both downloads and adds them
+   to that release. It also offers the Docker image of that version. This takes a few minutes, and the release has no
+   downloads until it is done.
+4. Only after the very first release: GitHub keeps a new image private. Open it under **Packages** in your profile, then
+   **Package settings > Change visibility**, and make it public.
+
+If the run fails, the release stays published without all of its downloads. The **Actions** tab shows why:
+
+- **A passing problem**, such as a network error: choose **Re-run all jobs**. Files from the first attempt are replaced.
+- **A wrong tag or a problem in the code:** delete the release and its tag, fix the problem on `main`, and release again.
+
+Keep GitHub's "release immutability" setting off, because it blocks adding files to a published release.
+
+## License
+
+[MIT](LICENSE). The downloads include other open-source libraries and the Geist font. Their licenses are in
+`THIRD-PARTY-LICENSES.txt`.
+
+This project is not affiliated with DigiKey, Mouser, KiCad, Ultra Librarian, SnapMagic, SamacSys or Component Search
+Engine.
