@@ -118,6 +118,7 @@ test('values in the dropdown lists are added, found and removed', async ({ page,
 test('the settings save, connect and disconnect', async ({ page, open, expected }) => {
   expected.errors.push(/40\d/)
   await open('/settings')
+  await page.getByRole('tab', { name: 'Suppliers' }).click()
   const mouser = page.getByRole('region', { name: 'Mouser' })
   await mouser.getByRole('switch').click()
   await expect(mouser).toContainText('Your keys are kept')
@@ -129,6 +130,7 @@ test('the settings save, connect and disconnect', async ({ page, open, expected 
   const digikey = page.getByRole('region', { name: 'DigiKey' })
   await digikey.getByLabel(/country/).selectOption({ index: 3 })
   await expect(digikey).toContainText('Signed in')
+  await page.getByRole('tab', { name: 'Access' }).click()
   const network = page.getByRole('region', { name: 'Open on other devices' })
   await network.getByRole('switch').click()
   await expect(network).toContainText('private networks')
@@ -192,6 +194,7 @@ test('another device sees no keys, password or reset', async ({ page, open }) =>
   }
   await open('/settings')
   await expect(page.getByRole('region', { name: 'Recently deleted parts' })).toBeVisible()
+  await expect(page.getByRole('tab')).toHaveText(['Data', 'Appearance'])
   for (const name of ['Password', 'Open on other devices', 'DigiKey', 'Mouser', 'Your data', 'Reset the inventory']) {
     await expect(page.getByRole('region', { name, exact: true })).toHaveCount(0)
   }
@@ -206,7 +209,7 @@ test('missing datasheets download in the background', async ({ browser }) => {
   const [app, stop] = await startApp()
   const page = await browser.newPage()
   await signIn(page, app)
-  await page.goto(app.url + '/settings')
+  await page.goto(app.url + '/settings#datasheets')
   const section = page.getByRole('region', { name: 'Datasheets' })
   await section.getByRole('button', { name: 'Download missing ones, using DigiKey' }).click()
   await expect(section).toContainText('Every part has a saved datasheet PDF', { timeout: 20_000 })
@@ -216,7 +219,7 @@ test('missing datasheets download in the background', async ({ browser }) => {
 
 const PATHS = [
   '/parts', '/parts?selected=STM32F103C8T6', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill',
-  '/library', '/import', '/settings', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
+  '/library', '/import', '/settings', '/settings#suppliers', '/settings#inventory', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
 ]
 for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 768], ['large screen', 1920, 1080], ['wide screen', 2560, 1300]] as const) {
   test(`no page is wider than a ${name}`, async ({ page, open }) => {

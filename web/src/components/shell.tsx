@@ -50,7 +50,7 @@ import { request } from '@/lib/api'
 import { useStored } from '@/lib/hooks'
 import { showProblem, useApp } from '@/lib/queries'
 import { isPlainKey, SEARCH_ID } from '@/lib/keys'
-import { useTheme, type Theme } from '@/lib/theme'
+import { THEMES, useTheme, type Theme } from '@/lib/theme'
 
 interface Item {
   to: string
@@ -208,15 +208,11 @@ function NavigationItem({ to, label, icon: Icon, badge }: Item) {
   )
 }
 
-const THEMES: { value: Theme; label: string; icon: LucideIcon }[] = [
-  { value: 'system', label: 'Like this device', icon: MonitorIcon },
-  { value: 'light', label: 'Light', icon: SunIcon },
-  { value: 'dark', label: 'Dark', icon: MoonIcon },
-]
+const THEME_ICONS: Record<Theme, LucideIcon> = { system: MonitorIcon, light: SunIcon, dark: MoonIcon }
 
 function ThemeMenu() {
   const { theme, setTheme } = useTheme()
-  const Icon = THEMES.find((option) => option.value === theme)!.icon
+  const Icon = THEME_ICONS[theme]
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

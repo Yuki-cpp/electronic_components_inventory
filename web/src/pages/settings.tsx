@@ -1,19 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
-import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Page, PageHeader, Problem } from '@/components/common'
+import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Page, PageHeader, Problem, Segmented } from '@/components/common'
 import { LabeledField } from '@/components/part-fields'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Switch } from '@/components/ui/switch'
 import { request } from '@/lib/api'
 import { useApp, useChange, useRestore, useSession } from '@/lib/queries'
 import { count, joinNames } from '@/lib/text'
+import { THEMES, useTheme } from '@/lib/theme'
 import type { DatasheetJob, DeletedPart, Settings } from '@/lib/types'
 
 interface Reply {
@@ -29,9 +31,21 @@ const report = ({ message, problem }: Reply) => {
 const send = (path: string, method: string, body?: unknown) =>
   request<Reply>(`settings/${path}`, { method, ...(body !== undefined && { body }) })
 
+// Other pages lead to a single setting, so each tab knows what is in it.
+const TABS = [
+  { key: 'access', label: 'Access', settings: ['password', 'network'], isManaged: true },
+  { key: 'suppliers', label: 'Suppliers', settings: ['digikey', 'digikey-lists', 'mouser'], isManaged: true },
+  { key: 'inventory', label: 'Data', settings: ['lists', 'datasheets', 'deleted', 'data', 'reset'] },
+  { key: 'appearance', label: 'Appearance', settings: ['theme'] },
+]
+
 export function SettingsPage() {
   const { can_manage, is_server } = useApp()
   const { hash } = useLocation()
+  const navigate = useNavigate()
+  const wanted = hash.slice(1)
+  const tabs = TABS.filter((tab) => can_manage || !tab.isManaged)
+  const tab = tabs.find(({ key, settings }) => key === wanted || settings.includes(wanted)) ?? tabs[0]
   const { data, error } = useQuery({
     queryKey: ['settings'],
     queryFn: () => request<Settings>('settings'),
@@ -51,28 +65,48 @@ export function SettingsPage() {
       )}
       <Problem error={error} />
       {can_manage && !data && !error && <LoadingRows label="Loading the settings" />}
-      {data && (
-        <>
-          <Password />
-          {is_server ? (
-            <ServerNetwork />
-          ) : (
-            // A new key shows a saved choice the way the app understood it.
-            <Network key={`${data.network.address} ${data.network.clients}`} network={data.network} />
+      <Tabs value={tab.key} onValueChange={(key) => navigate(`#${key}`, { replace: true })} className="gap-6">
+        <div className="max-w-full overflow-x-auto">
+          <TabsList aria-label="Settings" className="pointer-coarse:h-11!">
+            {tabs.map(({ key, label }) => (
+              <TabsTrigger key={key} value={key}>
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+        {data && (
+          <>
+            <TabsContent value="access" className="space-y-6">
+              <Password />
+              {is_server ? (
+                <ServerNetwork />
+              ) : (
+                // A new key shows a saved choice the way the app understood it.
+                <Network key={`${data.network.address} ${data.network.clients}`} network={data.network} />
+              )}
+            </TabsContent>
+            <TabsContent value="suppliers" className="space-y-6">
+              <Digikey digikey={data.digikey} />
+              <Mouser mouser={data.mouser} />
+            </TabsContent>
+          </>
+        )}
+        <TabsContent value="inventory" className="space-y-6">
+          <Lists />
+          <Datasheets />
+          <Deleted />
+          {data && (
+            <>
+              <DataFolder folder={data.data_folder} copiedFrom={data.copied_from} />
+              <Reset word={data.reset_word} />
+            </>
           )}
-          <Digikey digikey={data.digikey} />
-          <Mouser mouser={data.mouser} />
-        </>
-      )}
-      <Lists />
-      <Datasheets />
-      <Deleted />
-      {data && (
-        <>
-          <DataFolder folder={data.data_folder} copiedFrom={data.copied_from} />
-          <Reset word={data.reset_word} />
-        </>
-      )}
+        </TabsContent>
+        <TabsContent value="appearance">
+          <Appearance />
+        </TabsContent>
+      </Tabs>
     </Page>
   )
 }
@@ -103,6 +137,15 @@ function Setting({
         {children && <CardContent className="space-y-5 text-sm">{children}</CardContent>}
       </Card>
     </section>
+  )
+}
+
+function Appearance() {
+  const { theme, setTheme } = useTheme()
+  return (
+    <Setting id="theme" title="Appearance" text="This is only for the browser you use now.">
+      <Segmented label="Appearance" value={theme} options={THEMES} onChange={setTheme} />
+    </Setting>
   )
 }
 

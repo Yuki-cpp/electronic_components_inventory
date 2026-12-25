@@ -37,6 +37,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Delete is in a menu, away from Edit.
 - **Parts list on a phone:** each part takes two lines, so more of them fit, and Running low is always in view.
 - **Stock matrix:** only sizes and ratings you have get a column. Low stock is marked, and more stock has a darker color.
+- **Settings:** the settings are in tabs.
 
 ### Fixed
 
