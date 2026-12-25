@@ -253,3 +253,15 @@ test('saving a part returns to the same list, and leaving a changed one asks fir
   await question.getByRole('button', { name: 'Leave without saving' }).click()
   await expect(details(page)).toContainText('RC0603FR-074K7L')
 })
+
+test('a phone shows parts in two lines and running low at once', async ({ page, open }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open('/parts')
+  await expect(page.getByRole('group', { name: 'Stock' }).getByRole('button', { name: /Running low/ })).toBeInViewport({ ratio: 1 })
+  const part = page.getByRole('listitem').filter({ hasText: 'RC0603FR-071KL' })
+  await expect(part).toContainText('36 of 50')
+  await expect(part).toContainText('Drawer B1')
+  expect((await part.boundingBox())!.height).toBeLessThan(62)
+  await part.getByRole('button').click()
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'RC0603FR-071KL' })).toBeVisible()
+})

@@ -136,15 +136,17 @@ export function PartsPage() {
             <SlidersHorizontalIcon /> Filter by specs
           </Button>
           {(counts.low > 0 || isLow) && (
-            <Segmented
-              label="Stock"
-              value={isLow ? 'low' : ''}
-              options={[
-                { value: '', label: 'Any stock' },
-                { value: 'low', label: `Running low (${counts.low})` },
-              ]}
-              onChange={(stock) => change({ stock })}
-            />
+            <div className="max-md:order-first">
+              <Segmented
+                label="Stock"
+                value={isLow ? 'low' : ''}
+                options={[
+                  { value: '', label: 'Any stock' },
+                  { value: 'low', label: `Running low (${counts.low})` },
+                ]}
+                onChange={(stock) => change({ stock })}
+              />
+            </div>
           )}
           <Segmented label="KiCad files" value={query.kicad ?? ''} options={KICAD} onChange={(kicad) => change({ kicad })} />
         </div>
@@ -406,13 +408,13 @@ function PartTable({ parts, columns, picked, pick, selected, open, sort, onSort 
   )
 }
 
-/** The list on a phone. The ticks for the refill list and the library are in the details. */
-function PartCards({ parts, picked, pick, open }: ListProps) {
+/** The list on a phone, with two lines for each part. Everything else is in the details. */
+function PartCards({ parts, picked, pick, selected, open }: ListProps) {
   return (
     <ul className="divide-y rounded-lg border">
       {parts.map((part) => (
-        <li key={part.id} className="flex items-stretch">
-          <label className="flex w-11 shrink-0 items-start justify-center pt-4">
+        <li key={part.id} data-state={part.id === selected ? 'selected' : undefined} className="flex items-stretch">
+          <label className="flex w-11 shrink-0 items-center justify-center">
             <Checkbox
               aria-label={`Select ${part.id}`}
               checked={picked.has(part.id)}
@@ -422,25 +424,16 @@ function PartCards({ parts, picked, pick, open }: ListProps) {
           <button
             type="button"
             onClick={() => open(part.id)}
-            className="flex min-w-0 flex-1 items-start justify-between gap-3 py-3 pr-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2 pr-3 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
-            <span className="min-w-0 space-y-1">
-              <span className="block font-medium wrap-anywhere">{part.id}</span>
-              <span className="block truncate text-sm text-muted-foreground">{part.description}</span>
-              {part.specs.length > 0 && (
-                <span className="block text-xs text-muted-foreground">{part.specs.map(([, text]) => text).join(' · ')}</span>
-              )}
-              <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                <KicadFlags part={part} />
-                {part.in_refill && <Badge variant="outline">Refill</Badge>}
-              </span>
+            <span className="truncate">
+              <ValueAndSpecs part={part} />
             </span>
-            <span className="shrink-0 text-right">
-              <span className="block text-lg leading-tight">
-                <StockNumber quantity={part.quantity} isLow={part.is_low} minimum={part.minimum_quantity} />
-              </span>
-              <span className="block max-w-28 truncate text-xs text-muted-foreground">{part.location}</span>
+            <span className="text-right">
+              <StockNumber quantity={part.quantity} isLow={part.is_low} minimum={part.minimum_quantity} />
             </span>
+            <span className="truncate text-xs text-muted-foreground">{part.id}</span>
+            <span className="max-w-28 truncate text-right text-xs text-muted-foreground">{part.location}</span>
           </button>
         </li>
       ))}
