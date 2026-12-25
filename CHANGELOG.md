@@ -25,6 +25,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   "Add what runs low" leaves them out, so that you do not buy them twice. You can remove the mark in a part's details.
 - **Move through parts:** the list stays usable beside a part's details. Go to the previous or next part with the buttons
   or the left and right arrow keys, and press "/" on any page to search.
+- **Add similar parts faster:** copy a part, or choose "Save and add another" to keep the type, category, location and size.
+  If you leave the description empty, it is filled in from the specifications.
 
 ### Changed
 

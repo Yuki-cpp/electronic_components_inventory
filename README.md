@@ -199,6 +199,8 @@ of pieces, so later changes stay. Changes from before the app had this list are 
 
 A part's **Minimum stock** is optional. Below it, the part is marked and shown under **Running low**.
 
+To add a part like one you have, open its **⋯** menu and choose **Copy this part**.
+
 ### Refill
 
 Tick **Refill** next to the parts you want more of, or add everything that runs low, then open **Refill list** to set

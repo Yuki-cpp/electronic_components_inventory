@@ -80,6 +80,62 @@ export function readForm(form: RawForm, defaults: Record<string, string> = {}): 
   return { values, customFields }
 }
 
+const amount = (text: string | undefined, unit: string) => {
+  const [, number, prefix = ''] = /^(\d*\.?\d+)([kKmM]?)$/.exec(text?.trim() ?? '') ?? []
+  if (!number) return ''
+  // Large plain numbers read better as k or M, such as 4700 as 4.7 k.
+  const [size, letter] = !prefix && +number >= 1e6 ? [1e6, 'M'] : !prefix && +number >= 1e3 ? [1e3, 'k'] : [1, prefix]
+  return `${+(+number / +size).toPrecision(12)} ${letter === 'K' ? 'k' : letter}${unit}`
+}
+
+/** Describes a part by its specifications, such as "Resistor 10 kΩ ±1% 0.1 W 0603", or returns '' without any. */
+export function describeValues(values: Record<string, string>) {
+  const fields = SPEC_FIELDS[values.component_type] ?? []
+  const has = (name: string) => fields.some((field) => field.name === name)
+  const get = (name: string, unit: string) => (has(name) ? amount(values[name], unit) : '')
+  const text = (name: string) => (has(name) ? (values[name]?.trim() ?? '') : '')
+  const micro = (unit = '') => unit.replace('u', 'μ')
+  const tolerance = text('tolerance_percent')
+  const specs = [
+    get('resistance_ohm', 'Ω'),
+    get('capacitance', micro(values.capacitance_unit)),
+    get('inductance', micro(values.inductance_unit)),
+    get('voltage_v', 'V'),
+    get('current_a', 'A'),
+    text('capacitor_type'),
+    tolerance && `±${tolerance}%`,
+    get('power_w', 'W'),
+    text('size_code'),
+  ].filter(Boolean)
+  const kind = text('led_color') || text('diode_type')
+  const nouns: Record<string, string> = {
+    Resistors: 'Resistor',
+    Capacitors: 'Capacitor',
+    Inductors: 'Inductor',
+    LEDs: 'LED',
+    Diodes: kind ? 'diode' : 'Diode',
+  }
+  if (!specs.length && !kind) return ''
+  return [kind, nouns[values.component_type], ...specs].filter(Boolean).join(' ')
+}
+
+/** The form for a part like another one. What belongs to only one part number is left out. */
+export function copyForm(form: RawForm): PartValues {
+  const fields = Array.isArray(form.custom_fields) ? form.custom_fields : []
+  return readForm(
+    {
+      ...form,
+      id: '',
+      quantity: '',
+      datasheet_url: '',
+      // The other types get a new one from their specifications.
+      description: form.component_type === 'Others' ? form.description : '',
+      custom_fields: fields.filter(({ name }) => !/(part number|mpn|description)$/i.test(name.trim())),
+    },
+    { quantity: '1' },
+  )
+}
+
 const COMMON = ['component_type', 'id', 'description', 'quantity', 'minimum_quantity', 'category', 'location']
 
 /** Returns what to send: the common fields, the fields of the chosen type, and the custom fields that have a name. */
@@ -91,6 +147,7 @@ export function writeForm({ values, customFields }: PartValues) {
   }
   return {
     ...Object.fromEntries(names.map((name) => [name, values[name] ?? ''])),
+    description: values.description?.trim() || describeValues(values),
     custom_fields: customFields.filter((field) => field.name.trim() || field.value.trim()),
   }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError, apiUrl, errorMessages, onSignedOut, request } from './api'
 import { readDrop } from './dropped-files'
-import { readForm, writeForm } from './part-form'
+import { copyForm, describeValues, readForm, writeForm } from './part-form'
 import { sortParts } from './sort'
 import { backToPart, count, joinNames, partUrl, safeUrl } from './text'
 import type { ListedPart } from './types'
@@ -118,6 +118,40 @@ it('reads dropped folders with everything inside them', async () => {
   ]
   const files = await readDrop({ items } as unknown as DataTransfer)
   expect(files.map(({ name }) => name)).toEqual(['a.kicad_sym', 'b.step', 'c.zip'])
+})
+
+describe('descriptions from specifications', () => {
+  const describeForm = (raw: Record<string, string>) => describeValues(readForm(raw).values)
+
+  it('writes values the usual way', () => {
+    const resistor = { component_type: 'Resistors', tolerance_percent: '1', power_w: '0.1', size_code: '0603' }
+    expect(describeForm({ ...resistor, resistance_ohm: '4700' })).toBe('Resistor 4.7 kΩ ±1% 0.1 W 0603')
+    expect(describeForm({ ...resistor, resistance_ohm: '4.7K' })).toBe('Resistor 4.7 kΩ ±1% 0.1 W 0603')
+    expect(describeForm({ ...resistor, resistance_ohm: '0' })).toContain('0 Ω')
+    expect(describeForm({ component_type: 'Capacitors', capacitance: '1', capacitance_unit: 'uF' })).toContain('1 μF')
+    expect(describeForm({ component_type: 'Diodes', diode_type: 'Schottky' })).toMatch(/^Schottky diode/)
+  })
+
+  it('has none without specifications, and keeps a written one', () => {
+    expect(describeForm({ component_type: 'Resistors' })).toBe('')
+    expect(describeForm({ component_type: 'Others', size_code: '0603' })).toBe('')
+    const form = readForm({ component_type: 'LEDs', led_color: 'Red', description: 'Mine' })
+    expect(writeForm(form).description).toBe('Mine')
+  })
+
+  it('copies a part without what belongs to one part number', () => {
+    const custom_fields = [
+      { name: 'DigiKey Part Number', value: '1' },
+      { name: 'Series', value: 'RC' },
+    ]
+    const copy = copyForm({
+      component_type: 'Resistors', id: 'R1', quantity: '80', description: 'RES 1K', resistance_ohm: '1000',
+      location: 'A1', datasheet_url: 'https://example.com/r1.pdf', custom_fields,
+    })
+    expect(copy.values).toMatchObject({ id: '', quantity: '1', datasheet_url: '', location: 'A1', resistance_ohm: '1000' })
+    expect(copy.values.description).toBe('')
+    expect(copy.customFields.map(({ name }) => name)).toEqual(['Series'])
+  })
 })
 
 it('returns to a list as it was', () => {

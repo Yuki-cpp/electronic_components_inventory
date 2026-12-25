@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { request } from '@/lib/api'
-import { readForm, writeForm, type PartValues } from '@/lib/part-form'
+import { copyForm, describeValues, readForm, writeForm, type PartValues } from '@/lib/part-form'
 import { useApp, useChange, usePart } from '@/lib/queries'
 import { backToPart, count, joinNames, partUrl } from '@/lib/text'
 import type { Lookup, Part } from '@/lib/types'
@@ -26,11 +26,15 @@ function useBack(fallback: string) {
 }
 
 export function NewPartPage() {
+  // Coming here again, such as for the next part, starts over.
+  return <NewPart key={useLocation().key} />
+}
+
+function NewPart() {
   const { ready, enabled, can_manage } = useApp()
   const [parameters] = useSearchParams()
-  const location = useLocation()
   // Another page can fill in fields, or name a part to look up.
-  const { part_number: wanted = '', supplier = '', ...prefill } = Object.fromEntries(parameters)
+  const { part_number: wanted = '', supplier = '', copy = '', ...prefill } = Object.fromEntries(parameters)
   const [asked, setAsked] = useState({ part_number: wanted, supplier })
   const lookup = useQuery({
     queryKey: ['lookup', asked],
@@ -39,16 +43,26 @@ export function NewPartPage() {
     staleTime: Infinity,
     retry: false,
   })
+  const original = usePart(copy)
   const found = asked.part_number ? lookup.data?.form : null
   const form = found
     ? readForm(found, { quantity: '1' })
-    : readForm({}, { component_type: 'Resistors', quantity: '1', ...prefill })
-  const isLoading = !!asked.part_number && lookup.isLoading
+    : original.data
+      ? copyForm(original.data.form)
+      : readForm({}, { component_type: 'Resistors', quantity: '1', ...prefill })
+  const isLoading = (!!asked.part_number && lookup.isLoading) || (!!copy && original.isLoading)
   return (
     <Page className="max-w-4xl">
-      <PageHeader title="Add a part" text="Fill it in from its part number, or by hand." />
+      <PageHeader
+        title="Add a part"
+        text={
+          original.data
+            ? `This starts as a copy of ${copy}. Change what is different, and enter the new part number.`
+            : 'Fill it in from its part number, or by hand.'
+        }
+      />
       {ready.length > 0 ? (
-        <LookupForm initial={asked} isBusy={isLoading} onLookUp={setAsked} />
+        <LookupForm initial={asked} isBusy={lookup.isLoading} onLookUp={setAsked} />
       ) : (
         enabled.length > 0 && (
           <p className="text-sm text-muted-foreground">
@@ -61,13 +75,14 @@ export function NewPartPage() {
           </p>
         )
       )}
+      <Problem error={original.error} />
       {asked.part_number && <Problem error={lookup.error} />}
       {asked.part_number && lookup.data?.existing && <AlreadyThere part={lookup.data.existing} />}
       {isLoading ? (
         <LoadingRows label="Looking up the part" />
       ) : (
         <PartForm
-          key={`${location.key}-${found ? asked.part_number : ''}`}
+          key={found ? asked.part_number : ''}
           initial={form}
           isNew
           supplier={found ? asked.supplier : undefined}
@@ -161,16 +176,18 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
   const { suggestions } = useApp()
   const navigate = useNavigate()
   const back = useBack('/parts')
+  const isNext: unknown = useLocation().state?.isNext
   const [first] = useState(() => JSON.stringify(writeForm(initial)))
   const isDone = useRef(false)
   const [form, setForm] = useState(initial)
   const [wantsDatasheet, setWantsDatasheet] = useState(true)
   const { values } = form
+  const described = describeValues(values)
   const change = (changes: Record<string, string>) =>
     setForm((old) => ({ ...old, values: { ...old.values, ...changes } }))
 
   const save = useChange(
-    () => {
+    (_wantsNext: boolean) => {
       const body = { ...writeForm(form), ...(supplier !== undefined && { supplier, download_datasheet: wantsDatasheet }) }
       return isNew
         ? request<{ message: string; id: string }>('parts', { method: 'POST', body })
@@ -178,11 +195,18 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
     },
     {
       quiet: true,
-      onSuccess: ({ message, id }) => {
+      onSuccess: ({ message, id }, wantsNext) => {
         toast.success(message)
         isDone.current = true
-        // Back to the same list with its filters. After a change of the ID, the old address of the details leads nowhere.
-        void navigate(backToPart(back, id))
+        if (wantsNext) {
+          const kept = ['component_type', 'category', 'location', 'size_code'].filter((name) => values[name])
+          const next = new URLSearchParams(kept.map((name) => [name, values[name]]))
+          window.scrollTo(0, 0)
+          void navigate(`/parts/new?${next}`, { replace: true, state: { back, isNext: true } })
+        } else {
+          // Back to the same list with its filters. After a change of the ID, the old address of the details leads nowhere.
+          void navigate(backToPart(back, id))
+        }
       },
       gone: ({ id }) => (id === oldId ? undefined : oldId),
     },
@@ -197,7 +221,7 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault()
-        save.mutate()
+        save.mutate(((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'next')
       }}
     >
       <LeaveGuard isChanged={JSON.stringify(writeForm(form)) !== first} isDone={isDone} />
@@ -210,10 +234,24 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
             {(id) => <TypeSelect id={id} value={values.component_type} onChange={(component_type) => change({ component_type })} />}
           </LabeledField>
           <LabeledField label="Part ID / MPN">
-            {text('id', { required: true, maxLength: 120, placeholder: 'e.g. CRCW060360R4FKEA' })}
+            {text('id', { required: true, autoFocus: isNext === true, maxLength: 120, placeholder: 'e.g. CRCW060360R4FKEA' })}
           </LabeledField>
           <LabeledField label="Description" className="sm:col-span-2">
-            {text('description', { required: true, maxLength: 200, placeholder: 'e.g. RES SMD 60.4 OHM 1% 1/8W 0603' })}
+            {(id) => (
+              <>
+                {text('description', {
+                  required: !described,
+                  maxLength: 200,
+                  placeholder: described || 'e.g. RES SMD 60.4 OHM 1% 1/8W 0603',
+                  'aria-describedby': `${id}-hint`,
+                })(id)}
+                {values.component_type !== 'Others' && (
+                  <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+                    Leave it empty to fill it in from the specifications.
+                  </p>
+                )}
+              </>
+            )}
           </LabeledField>
           <LabeledField label={isNew ? 'Quantity to add' : 'Quantity in stock'}>
             {text('quantity', { type: 'number', min: 0, step: 1, required: true })}
@@ -266,10 +304,15 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
         </label>
       )}
       <Problem error={save.error} />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <BusyButton type="submit" busy={save.isPending}>
           {isNew ? 'Add to inventory' : 'Save changes'}
         </BusyButton>
+        {isNew && (
+          <BusyButton type="submit" value="next" variant="outline" busy={save.isPending}>
+            Save and add another
+          </BusyButton>
+        )}
         <Button asChild variant="ghost">
           <Link to={back}>Cancel</Link>
         </Button>

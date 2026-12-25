@@ -3,6 +3,7 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  CopyIcon,
   EllipsisIcon,
   FileTextIcon,
   MapPinIcon,
@@ -353,6 +354,7 @@ function Stock({ part, last }: { part: Part; last?: StockChange }) {
 
 /** What is needed less often. Delete is not right beside Edit. */
 function MoreActions({ part, onDeleted }: { part: Part; onDeleted: () => void }) {
+  const { pathname, search } = useLocation()
   const [isAsking, setIsAsking] = useState(false)
   const restore = useRestore()
   const remove = useChange(
@@ -374,6 +376,11 @@ function MoreActions({ part, onDeleted }: { part: Part; onDeleted: () => void })
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem asChild className="pointer-coarse:py-3">
+            <Link to={`/parts/new?${new URLSearchParams({ copy: part.id })}`} state={{ back: pathname + search }}>
+              <CopyIcon /> Copy this part
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" className="pointer-coarse:py-3" onSelect={() => setIsAsking(true)}>
             <Trash2Icon /> Delete part
           </DropdownMenuItem>
