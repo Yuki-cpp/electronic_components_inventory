@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { MinusIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { ChevronDownIcon, MinusIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
@@ -9,8 +9,10 @@ import { DatasheetSection, KicadSection, useFiles } from '@/components/part-file
 import { ListTick } from '@/components/part-marks'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { request } from '@/lib/api'
+import { useStored } from '@/lib/hooks'
 import { useChange, usePart, useRestore } from '@/lib/queries'
 import { safeUrl } from '@/lib/text'
 import type { Part } from '@/lib/types'
@@ -57,34 +59,48 @@ function Details({ part, onClose }: { part: Part; onClose: () => void }) {
           <ListTick id={ids.library} part={part} list="library" /> In the KiCad library
         </label>
       </div>
-      <Section title="Specifications">
-        <Definitions
-          rows={[
-            ['Category', part.category_text || '—'],
-            ['Storage location', part.location || '—'],
-            ...part.specs,
-          ]}
-        />
-      </Section>
-      <DatasheetSection part={part} files={files} />
-      <KicadSection part={part} files={files} />
-      <Section title="Custom fields">
-        {part.custom_fields.length ? (
-          <Definitions rows={part.custom_fields.map((field) => [field.name, field.value])} />
-        ) : (
-          <p className="text-sm text-muted-foreground">None.</p>
-        )}
-      </Section>
+      <div className="divide-y border-y">
+        <Section title="Specifications">
+          <Definitions
+            rows={[
+              ['Category', part.category_text || '—'],
+              ['Storage location', part.location || '—'],
+              ...part.specs,
+            ]}
+          />
+        </Section>
+        <DatasheetSection part={part} files={files} />
+        <KicadSection part={part} files={files} />
+        <Section title="Custom fields">
+          {part.custom_fields.length ? (
+            <Definitions rows={part.custom_fields.map((field) => [field.name, field.value])} />
+          ) : (
+            <p className="text-sm text-muted-foreground">None.</p>
+          )}
+        </Section>
+      </div>
     </>
   )
 }
 
+/** Folds down to its title. A folded section stays folded for every part, and nothing in it is loaded. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
+  const [isOpen, setIsOpen] = useStored(`section-open-${title}`, true)
   return (
-    <section className="space-y-3 border-t pt-5" aria-label={title}>
-      <h3 className="text-sm font-semibold">{title}</h3>
-      {children}
-    </section>
+    <Collapsible asChild open={isOpen} onOpenChange={setIsOpen}>
+      <section aria-label={title}>
+        <h3 className="text-sm font-semibold">
+          <CollapsibleTrigger className="group flex min-h-11 w-full items-center justify-between gap-2 rounded text-left outline-none hover:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            {title}
+            <ChevronDownIcon
+              className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=closed]:-rotate-90 motion-reduce:transition-none"
+              aria-hidden
+            />
+          </CollapsibleTrigger>
+        </h3>
+        <CollapsibleContent className="space-y-3 pt-2 pb-6">{children}</CollapsibleContent>
+      </section>
+    </Collapsible>
   )
 }
 

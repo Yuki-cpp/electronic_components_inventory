@@ -187,6 +187,7 @@ the same capacitors, and `4k7`, `4.7k` and `4700` the same resistors.
 
 Click a part to see its details and change its stock. Tick parts on the left to change their location, category or
 minimum stock together, add them to a list, or delete them. Stock is only changed in a part's details.
+Click the title of a section in the details to fold it away. It stays folded for every part until you open it again.
 
 A part's **Minimum stock** is optional. Below it, the part is marked and shown under **Running low**.
 

@@ -26,6 +26,24 @@ test('nothing for the previews is loaded until they come into view, and the 3D v
   expect(asked.some((path) => path.endsWith('.wasm'))).toBe(true)
 })
 
+test('a folded section loads no previews', async ({ page, open }) => {
+  await open('/parts?selected=SS14')
+  await kicad(page).getByRole('button', { name: 'KiCad files', exact: true }).click()
+  const asked: string[] = []
+  page.on('request', (request) => {
+    if (heavy.test(request.url())) asked.push(new URL(request.url()).pathname)
+  })
+  await open(CHIP)
+  const heading = kicad(page).getByRole('button', { name: 'KiCad files', exact: true })
+  await heading.scrollIntoViewIfNeeded()
+  await expect(heading).toBeInViewport()
+  await page.waitForLoadState('networkidle')
+  expect(asked).toEqual([])
+  await heading.click()
+  await kicad(page).getByText('Get KiCad files from').scrollIntoViewIfNeeded()
+  await expect(page.getByRole('img', { name: 'Symbol of STM32F103C8T6' })).toBeVisible()
+})
+
 test('the symbol, footprint and 3D model show, and can be enlarged', async ({ page, open }) => {
   await open(CHIP)
   await kicad(page).scrollIntoViewIfNeeded()

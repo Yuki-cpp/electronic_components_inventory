@@ -17,6 +17,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Choose who can connect:** when you open the app to other devices, you can choose which address of your computer it
   listens on, and which range of devices may connect, such as 192.168.1.0/24. Settings offers the networks your computer is
   on. If the chosen address is gone, the app stays closed to other devices and Settings says so.
+- **Foldable sections:** in a part's details, click a section's title to fold it away or open it again. What you fold stays
+  folded for every part, on that device.
 
 ## [1.0.0]
 

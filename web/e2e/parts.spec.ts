@@ -60,6 +60,33 @@ test('stock changes in the details', async ({ page, open }) => {
   await expect(stock.getByText('1', { exact: true })).toBeVisible()
 })
 
+test('sections of the details fold to their title, and stay folded for other parts', async ({ page, open }) => {
+  await open('/parts?selected=SS14')
+  for (const title of ['Specifications', 'Datasheet', 'KiCad files', 'Custom fields']) {
+    const section = details(page).getByRole('region', { name: title })
+    const heading = section.getByRole('button', { name: title, exact: true })
+    await expect(heading).toHaveAttribute('aria-expanded', 'true')
+    await heading.click()
+    await expect(heading).toHaveAttribute('aria-expanded', 'false')
+    expect((await section.innerText()).trim()).toBe(title)
+  }
+  await open('/parts?selected=1N4007')
+  const specs = details(page).getByRole('region', { name: 'Specifications' })
+  await expect(specs).toBeVisible()
+  await expect(specs).not.toContainText('Storage location')
+  await expect(details(page).getByRole('region', { name: 'Stock' })).toBeVisible()
+  // With the keyboard, only this one opens again.
+  await specs.getByRole('button', { name: 'Specifications' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(specs).toContainText('Storage location')
+  await page.keyboard.press('Space')
+  await expect(specs).not.toContainText('Storage location')
+  await page.keyboard.press('Space')
+  await page.reload()
+  await expect(specs).toContainText('Storage location')
+  await expect(details(page).getByRole('button', { name: 'Datasheet', exact: true })).toHaveAttribute('aria-expanded', 'false')
+})
+
 test('a part is added, edited, renamed, deleted and brought back', async ({ page, open, expected }) => {
   expected.errors.push(/400/)
   await addPart(page, open, 'EDIT-1', async () => {
