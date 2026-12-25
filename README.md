@@ -199,7 +199,8 @@ of pieces, so later changes stay. Changes from before the app had this list are 
 
 A part's **Minimum stock** is optional. Below it, the part is marked and shown under **Running low**.
 
-**Storage locations** in the menu shows what is in each drawer or box.
+**Spreadsheet** saves the parts shown, with their filters, as a CSV file. **Storage locations** in the menu shows what is in
+each drawer or box.
 
 To add a part like one you have, open its **⋯** menu and choose **Copy this part**.
 

@@ -1,15 +1,24 @@
 """Listing, adding, changing, deleting and restoring parts."""
 
+import csv
+import io
 import json
 
-from flask import Blueprint, request
+from flask import Blueprint, Response, request
 
 from ..categories import normalize_category, show_category, split_category
 from ..database import get_db
 from ..datasheets import start_datasheet_downloads
 from ..forms import MAX_STOCK, component_form_data, read_minimum, validate_component_form, whole_number
 from ..orders import enrich_order_item
-from ..part_list import build_active_filters, build_category_tree, build_part_table, category_path, in_group
+from ..part_list import (
+    build_active_filters,
+    build_category_tree,
+    build_export,
+    build_part_table,
+    category_path,
+    in_group,
+)
 from ..parts import (
     MAX_DELETED_PARTS,
     add_related_data,
@@ -48,6 +57,28 @@ def list_parts():
         'errors': errors,
         'suggestion': suggest_search(filters) if filters.get('q') and not (found or errors) else '',
     }
+
+
+@bp.get('/parts/export')
+def export_parts():
+    """Return the listed parts as a spreadsheet."""
+    filters = request.args.to_dict()
+    found, errors = find_components(filters)
+    if errors:
+        raise ApiError(*errors)
+    group = split_category(filters.get('group', ''))
+    # Where numbers have a decimal comma, spreadsheets expect a semicolon between the columns.
+    separator = ';' if filters.get('separator') == ';' else ','
+    text = io.StringIO(newline='')
+    csv.writer(text, delimiter=separator).writerows(
+        build_export([component for component in found if in_group(component, group)])
+    )
+    # Excel only reads "Ω" and "μ" right when the file starts with this mark.
+    return Response(
+        text.getvalue().encode('utf-8-sig'),
+        mimetype='text/csv',
+        headers={'Content-Disposition': 'attachment; filename=parts.csv'},
+    )
 
 
 def describe_part(component):

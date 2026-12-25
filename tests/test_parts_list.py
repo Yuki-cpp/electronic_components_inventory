@@ -1,5 +1,7 @@
 """Searching by value, minimum stock, and changing parts from the list."""
 
+import csv
+import io
 import unittest
 
 from helpers import CAPACITOR, RESISTOR, AppTestCase
@@ -107,6 +109,27 @@ class PartsListTests(AppTestCase):
         self.add('X', description='A board')
         parts = sorted(self.get('parts')['parts'], key=lambda part: part['value_key'])
         self.assertEqual([part['id'] for part in parts], ['X', 'C2', 'C1', 'R2', 'R3', 'R1'])
+
+    def export(self, **query):
+        response = self.client.get('/api/parts/export', query_string=query)
+        self.assertEqual(response.mimetype, 'text/csv')
+        self.assertIn('parts.csv', response.headers['Content-Disposition'])
+        text = response.get_data().decode('utf-8-sig')
+        return list(csv.reader(io.StringIO(text), delimiter=query.get('separator', ',')))
+
+    def test_listed_parts_are_downloaded_as_a_spreadsheet(self):
+        self.add_resistor('R10', '10k', location='Box; 2', minimum_quantity='5', category='Resistors › Chip')
+        self.add('=1+1', description='-5V, "reg"')
+        titles, *rows = self.export()
+        self.assertEqual(len(rows), 2)
+        parts = {row[0]: dict(zip(titles, row, strict=True)) for row in rows}
+        self.assertEqual(parts["'=1+1"]['Description'], '\'-5V, "reg"')
+        resistor = parts['R10']
+        self.assertEqual((resistor['Resistance'], resistor['Stock'], resistor['Minimum stock']), ('10 kΩ', '1', '5'))
+        self.assertEqual((resistor['Location'], resistor['Category']), ('Box; 2', 'Resistors › Chip'))
+        self.assertEqual([row[0] for row in self.export(q='10k', separator=';')[1:]], ['R10'])
+        self.assertEqual([row[0] for row in self.export(group='Resistors - Chip')[1:]], ['R10'])
+        self.refused('GET', 'parts/export', resistance_ohm='x')
 
     def test_parts_below_their_minimum_are_marked_and_listed(self):
         self.add('LOW', 4, minimum_quantity='5')

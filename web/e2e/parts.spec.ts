@@ -331,6 +331,18 @@ test('a typing mistake in the search gets a suggestion', async ({ page, open }) 
   await expect(row(page, 'SS14')).toBeVisible()
 })
 
+test('the list downloads with its filters', async ({ page, open }) => {
+  const { readFile } = await import('node:fs/promises')
+  await open('/parts?component_type=Diodes')
+  const download = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Spreadsheet' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('parts.csv')
+  const text = await readFile(await file.path(), 'utf-8')
+  expect(text).toContain('BZT52C5V1')
+  expect(text).not.toContain('RC0603FR-071KL')
+})
+
 test('a phone shows parts in two lines and running low at once', async ({ page, open }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open('/parts')

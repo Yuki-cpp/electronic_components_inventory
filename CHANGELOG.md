@@ -28,6 +28,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or the left and right arrow keys, and press "/" on any page to search.
 - **Add similar parts faster:** copy a part, or choose "Save and add another" to keep the type, category, location and size.
   If you leave the description empty, it is filled in from the specifications.
+- **Download the list:** save the parts list as a CSV file for a spreadsheet, with the filters you have set.
 - **Search suggestions:** if a search finds nothing because of a typing mistake, the app offers what you may have meant.
 
 ### Changed

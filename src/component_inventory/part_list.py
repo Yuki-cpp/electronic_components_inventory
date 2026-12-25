@@ -1,7 +1,7 @@
 """How the parts list is grouped, filtered and laid out."""
 
 from .categories import SEPARATOR, category_key, show_category, split_category
-from .specs import list_specs
+from .specs import describe_specs, list_specs
 
 KICAD_FILTERS = {'': 'All', 'missing': 'Missing KiCad files', 'complete': 'KiCad complete'}
 
@@ -73,6 +73,35 @@ def build_part_table(components):
         return category_path(component)[-1] if kind == 'Others' else kind.removesuffix('s')
 
     return ['Type'], [(component, [(type_name(component),) * 2]) for component in components]
+
+
+def build_export(components):
+    """Return the rows of a spreadsheet with these parts. The first one has the titles."""
+    specs = [dict(describe_specs(component)) for component in components]
+    labels = list(dict.fromkeys(label for part in specs for label in part))
+    titles = ['Part number', 'Description', 'Type', 'Category', 'Location', 'Stock', 'Minimum stock', *labels]
+    rows = [[*titles, 'Datasheet link']]
+    for component, part in zip(components, specs, strict=True):
+        texts = (
+            component['id'],
+            component['description'],
+            component['component_type'],
+            show_category(component['category']),
+            component['location'],
+            component['quantity'],
+            component['minimum_quantity'],
+            *(part.get(label) for label in labels),
+            component['datasheet_url'],
+        )
+        rows.append([plain_cell(text) for text in texts])
+    return rows
+
+
+def plain_cell(value):
+    """Keep a spreadsheet from running a text as a formula. Descriptions can come from a supplier."""
+    if isinstance(value, str) and value.startswith(('=', '+', '-', '@', '\t', '\r')):
+        return f"'{value}"
+    return '' if value is None else value
 
 
 def build_active_filters(filters):

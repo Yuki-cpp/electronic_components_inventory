@@ -2,6 +2,7 @@ import { cn } from 'cn'
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  DownloadIcon,
   FolderTreeIcon,
   PackageSearchIcon,
   PlusIcon,
@@ -23,6 +24,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { apiUrl } from '@/lib/api'
 import { useDebounced, useMedia, useStored, useTitle } from '@/lib/hooks'
 import { isPlainKey, SEARCH_ID } from '@/lib/keys'
 import { useApp, usePartList } from '@/lib/queries'
@@ -30,6 +32,8 @@ import { sortParts, type Sort } from '@/lib/sort'
 import type { ListedPart } from '@/lib/types'
 
 const PAGE = 200
+// Spreadsheets of such countries expect another separator between the columns.
+const DECIMAL_COMMA = new Intl.NumberFormat().format(1.5).includes(',')
 const KICAD = [
   { value: '', label: 'Any files' },
   { value: 'missing', label: 'KiCad missing' },
@@ -182,6 +186,17 @@ export function PartsPage() {
             </div>
           )}
           <Segmented label="KiCad files" value={query.kicad ?? ''} options={KICAD} onChange={(kicad) => change({ kicad })} />
+          {parts.length > 0 && (
+            <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10 md:ml-auto">
+              <a
+                href={apiUrl('parts/export', { ...query, separator: DECIMAL_COMMA ? ';' : ',' })}
+                download="parts.csv"
+                title="Download these parts as a CSV file for Excel or another spreadsheet"
+              >
+                <DownloadIcon /> Spreadsheet
+              </a>
+            </Button>
+          )}
         </div>
 
         {areFiltersOpen && <SpecFilters query={query} onApply={(next) => setParameters(next)} />}
