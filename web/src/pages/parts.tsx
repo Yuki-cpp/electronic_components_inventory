@@ -16,7 +16,7 @@ import { BulkBar } from '@/components/bulk-bar'
 import { CategoryTree } from '@/components/category-tree'
 import { Empty, LoadingRows, Page, Problem, Segmented, Spinner, StockNumber } from '@/components/common'
 import { PartDetails } from '@/components/part-details'
-import { DatasheetLink, KicadFlags, ListTick, ValueAndSpecs } from '@/components/part-marks'
+import { DatasheetLink, KicadFlags, ListTick, OrderMark, ValueAndSpecs } from '@/components/part-marks'
 import { SpecFilters } from '@/components/spec-filters'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -429,7 +429,10 @@ function PartTable({ parts, columns, picked, pick, selected, open, isCompact, so
                 </td>
               ))}
               <td className="px-2 text-right whitespace-nowrap">
-                <StockNumber quantity={part.quantity} isLow={part.is_low} minimum={part.minimum_quantity} />
+                <span className="inline-flex items-center gap-2 align-middle">
+                  <OrderMark part={part} />
+                  <StockNumber quantity={part.quantity} isLow={part.is_low} minimum={part.minimum_quantity} />
+                </span>
               </td>
               <td className="max-w-40 truncate px-2" title={part.location ?? undefined}>
                 {part.location}
@@ -480,7 +483,8 @@ function PartCards({ parts, picked, pick, selected, open }: ListProps) {
             <span className="truncate">
               <ValueAndSpecs part={part} />
             </span>
-            <span className="text-right">
+            <span className="flex items-center justify-end gap-2">
+              <OrderMark part={part} />
               <StockNumber quantity={part.quantity} isLow={part.is_low} minimum={part.minimum_quantity} />
             </span>
             <span className="truncate text-xs text-muted-foreground">{part.id}</span>

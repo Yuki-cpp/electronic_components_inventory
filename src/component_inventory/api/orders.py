@@ -239,6 +239,7 @@ def save_import(restocks, additions):
                 raise sqlite3.IntegrityError('The part to restock no longer exists.')
             stock = db.execute('SELECT quantity FROM components WHERE id = ?', (component_id,)).fetchone()['quantity']
             record_change(db, component_id, quantity, stock, 'order')
+            db.execute('DELETE FROM order_marks WHERE component_id = ?', (component_id,))
         for component, custom_fields in additions:
             insert_component(db, component, custom_fields)
             record_change(db, component['id'], component['quantity'], component['quantity'], 'added')

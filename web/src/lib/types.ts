@@ -96,6 +96,8 @@ export interface Part {
   is_low: boolean
   in_refill: boolean
   in_library: boolean
+  /** Bought with a DigiKey list or a Mouser cart, and not imported yet. */
+  on_order: { quantity: number; supplier: SupplierKey; ordered_at: string } | null
   /** Sorts parts by type and value. */
   value_key: string
   datasheet_url: string | null

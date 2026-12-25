@@ -10,6 +10,7 @@ import {
   PencilIcon,
   PlusIcon,
   Trash2Icon,
+  TruckIcon,
   Undo2Icon,
   XIcon,
 } from 'lucide-react'
@@ -33,7 +34,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { apiUrl, request } from '@/lib/api'
 import { useStored } from '@/lib/hooks'
-import { useChange, usePart, useRestore } from '@/lib/queries'
+import { useApp, useChange, usePart, useRestore } from '@/lib/queries'
 import { safeUrl } from '@/lib/text'
 import type { Part, PartDetails as Loaded, StockChange } from '@/lib/types'
 
@@ -185,6 +186,29 @@ function OpenDatasheet({ part }: { part: Part }) {
   )
 }
 
+function OnOrder({ part }: { part: Part }) {
+  const { suppliers } = useApp()
+  const forget = useChange(() => request<{ message: string }>('part/order', { method: 'DELETE', query: { id: part.id } }), {
+    onSuccess: ({ message }) => void toast.success(message),
+  })
+  if (!part.on_order) return null
+  const { quantity, supplier, ordered_at } = part.on_order
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <TruckIcon className="size-4 shrink-0 text-success" aria-hidden />
+      <p className="min-w-0 flex-1">
+        {quantity.toLocaleString('en-US')} on order at {suppliers.find(({ key }) => key === supplier)?.name ?? supplier}
+        <span className="block text-xs text-muted-foreground">
+          Since {showTime(ordered_at)}, until you import the order
+        </span>
+      </p>
+      <BusyButton variant="ghost" size="sm" className="pointer-coarse:h-10" busy={forget.isPending} onClick={() => forget.mutate()}>
+        Remove mark
+      </BusyButton>
+    </div>
+  )
+}
+
 function LastChange({ id, change }: { id: string; change?: StockChange }) {
   const undo = useUndo(id)
   if (!change?.can_undo) return null
@@ -243,6 +267,7 @@ function Stock({ part, last }: { part: Part; last?: StockChange }) {
           <span className="wrap-anywhere">{part.location || 'No storage location'}</span>
         </p>
       </div>
+      <OnOrder part={part} />
       <div className="flex items-center justify-between gap-4">
         <Button
           variant="outline"

@@ -104,6 +104,13 @@ def init_db():
             note TEXT NOT NULL DEFAULT '',
             is_undone INTEGER NOT NULL DEFAULT 0
         );
+        -- Parts on a DigiKey list or in a Mouser cart that have not arrived yet.
+        CREATE TABLE IF NOT EXISTS order_marks (
+            component_id TEXT PRIMARY KEY REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            quantity INTEGER NOT NULL,
+            supplier TEXT NOT NULL,
+            ordered_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             renewed_at REAL NOT NULL,

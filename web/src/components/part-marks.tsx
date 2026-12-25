@@ -1,4 +1,5 @@
 import { cn } from 'cn'
+import { TruckIcon } from 'lucide-react'
 
 import { Checkbox } from '@/components/ui/checkbox'
 import { apiUrl, request } from '@/lib/api'
@@ -17,6 +18,17 @@ export function ValueAndSpecs({ part }: { part: Part }) {
       <b className="font-semibold">{value[1]}</b>
       {others.length > 0 && <span className="text-muted-foreground"> {others.map(([, text]) => text).join(' · ')}</span>}
     </>
+  )
+}
+
+export function OrderMark({ part }: { part: Part }) {
+  if (!part.on_order) return null
+  const text = `${part.on_order.quantity.toLocaleString('en-US')} on order`
+  return (
+    <span title={text} className="inline-flex text-success">
+      <TruckIcon className="size-4" aria-hidden />
+      <span className="sr-only">{text}</span>
+    </span>
   )
 }
 

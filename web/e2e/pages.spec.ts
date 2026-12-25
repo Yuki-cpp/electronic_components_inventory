@@ -231,7 +231,7 @@ for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180],
   })
 }
 
-test('clearing the refill list can be undone', async ({ browser }) => {
+test('clearing the refill list and buying from it can be taken back', async ({ browser }) => {
   // Has its own app, because it empties the list that other tests use.
   const [app, stop] = await startApp()
   const page = await browser.newPage()
@@ -244,6 +244,16 @@ test('clearing the refill list can be undone', async ({ browser }) => {
   await expect(items).toHaveCount(0)
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(items).toHaveCount(total)
+  await expect(page.getByText('Getting prices from')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Everything at DigiKey' }).click()
+  await page.getByRole('button', { name: /Create list with/ }).click()
+  await expect(page.getByRole('link', { name: 'Open it on DigiKey' })).toBeVisible()
+  // What was bought is marked until its order is imported.
+  await page.goto(app.url + '/parts?selected=RC0603FR-071KL')
+  const details = page.getByRole('complementary', { name: 'Part details' })
+  await expect(details).toContainText('on order at DigiKey')
+  await details.getByRole('button', { name: 'Remove mark' }).click()
+  await expect(details).not.toContainText('on order')
   await page.close()
   await stop()
 })

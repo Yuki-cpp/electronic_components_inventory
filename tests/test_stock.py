@@ -1,4 +1,4 @@
-"""The history of a part's stock, and undoing changes."""
+"""The history of a part's stock, parts on order, and undoing changes."""
 
 import sqlite3
 import unittest
@@ -6,9 +6,10 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
+from fake_digikey import FakeDigiKey, product
 from helpers import AppTestCase
 
-from component_inventory import stock_history
+from component_inventory import stock_history, web
 
 
 class HistoryTests(AppTestCase):
@@ -102,6 +103,54 @@ class HistoryTests(AppTestCase):
         # It was deleted before there was a history.
         self.post('deleted/restore', {'ids': ['1']})
         self.assertEqual(self.changes('GONE'), [])
+
+
+class OrderTests(AppTestCase):
+    def setUp(self):
+        super().setUp()
+        patcher = patch.object(web, 'urlopen', FakeDigiKey(product('A'), product('B')))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.call('PUT', 'settings/digikey', data={'client_id': 'ID', 'client_secret': 'very-secret'})
+        self.post('settings/account', {'callback': 'https://localhost'})
+        self.post('settings/account/finish', {'address': 'https://localhost/?code=CODE'})
+        for part_id in ('A', 'B'):
+            self.add_part(part_id, quantity=1, minimum_quantity=5)
+
+    def buy(self, *part_ids):
+        for part_id in part_ids:
+            self.post('refill/items', {'component_id': part_id})
+        return self.post('refill/list', {'name': 'Q'})
+
+    def test_parts_on_a_new_list_are_marked_until_they_arrive(self):
+        self.assertIsNone(self.part('A')['on_order'])
+        self.buy('A')
+        mark = self.part('A')['on_order']
+        self.assertEqual(mark['supplier'], 'digikey')
+        self.assertGreater(mark['quantity'], 0)
+        # It still runs low, but is not bought a second time.
+        self.assertEqual(self.listed(stock='low'), ['A', 'B'])
+        reply = self.post('refill/low', {'below': 'minimum'})
+        self.assertEqual(reply['message'], 'Added 1 part below their minimum stock. Left out 1 part on order.')
+        self.assertEqual([item['part_number'] for item in self.get('refill')['items']], ['B'])
+        self.assertIn('on the list or on order', self.post('refill/low', {'below': 'minimum'})['message'])
+        self.buy('A')
+        self.assertEqual(self.part('A')['on_order']['quantity'], 2 * mark['quantity'])
+        self.assertIn('no longer marked', self.delete('part/order', id='A')['message'])
+        self.assertIsNone(self.part('A')['on_order'])
+        self.assertIsNotNone(self.part('B')['on_order'])
+
+    def test_deleted_part_keeps_its_mark(self):
+        self.buy('A')
+        mark = self.part('A')['on_order']
+        self.post('deleted/restore', {'ids': self.delete('part', id='A')['deleted']})
+        self.assertEqual(self.part('A')['on_order'], mark)
+
+    def test_parts_that_were_not_bought_are_not_marked(self):
+        self.post('refill/items', {'part_number': 'UNKNOWN', 'digikey_number': 'X'})
+        self.buy('A')
+        self.assertIsNone(self.part('B')['on_order'])
+        self.assertEqual(len(self.rows('SELECT * FROM order_marks')), 1)
 
 
 class ClearedListTests(AppTestCase):

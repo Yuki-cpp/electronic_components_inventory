@@ -210,7 +210,8 @@ part stays on your list.
   DigiKey app and one sign-in, both explained in **Settings**.
 - **Create cart** makes a new cart with your key for carts and orders.
 
-Neither places an order.
+Neither places an order. The parts are marked as on order until you import the order, and adding everything that runs low
+leaves them out meanwhile. If you do not order them after all, choose **Remove mark** in the part's details.
 
 ![The refill list, with the prices of DigiKey and Mouser](docs/screenshots/refill.png)
 

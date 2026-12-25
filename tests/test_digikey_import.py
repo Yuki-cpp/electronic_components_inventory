@@ -4,6 +4,7 @@ import io
 import re
 import sqlite3
 import unittest
+from contextlib import closing
 from unittest.mock import patch
 
 from helpers import RESISTOR, AppTestCase
@@ -320,6 +321,9 @@ class DigiKeyImportRouteTests(AppTestCase):
             **{**RESISTOR, 'resistance_ohm': '60.4', 'power_w': '0.125'},
             custom_fields=[{'name': 'Manufacturer Part Number', 'value': 'CRCW060360R4FKEA'}],
         )
+        with closing(sqlite3.connect(self.database)) as db:
+            db.execute("INSERT INTO order_marks VALUES ('CRCW060360R4FKEA', 50, 'digikey', '2026-01-01T00:00:00Z')")
+            db.commit()
         restock, new = self.post_order(parse_sales_order_text(SAMPLE_ORDER_TEXT))['rows']
         self.assertEqual((restock['action'], restock['target_id']), ('update', 'CRCW060360R4FKEA'))
         self.assertEqual((new['action'], new['form']['id']), ('new', 'GRM155R71H104KE14J'))
@@ -340,6 +344,7 @@ class DigiKeyImportRouteTests(AppTestCase):
             [(change['reason'], change['delta'], change['quantity']) for change in histories],
             [('order', 50, 52), ('added', 1500, 1500)],
         )
+        self.assertIsNone(parts[restock['target_id']]['on_order'])
         self.assertIn(
             {'name': 'DigiKey Part Number', 'value': '490-13342-1-ND'}, parts[new['form']['id']]['custom_fields']
         )

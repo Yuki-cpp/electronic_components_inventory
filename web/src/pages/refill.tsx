@@ -247,6 +247,7 @@ function Item({
           <p className="text-muted-foreground wrap-anywhere">{item.part_number}</p>
           <p className={cn('text-xs', item.component?.quantity === 0 ? 'text-destructive' : 'text-muted-foreground')}>
             {item.component ? `${item.component.quantity.toLocaleString('en-US')} in stock` : 'New part'}
+            {item.component?.on_order && `, ${item.component.on_order.quantity.toLocaleString('en-US')} already on order`}
           </p>
         </div>
         <Button
@@ -464,8 +465,8 @@ function Buy({
               ? 'To create a list, sign in to your DigiKey account once.'
               : 'To create a cart, add the Mouser key for carts and orders.'
             : isList
-              ? 'This saves a list under myLists in your DigiKey account, where you can change, order or delete it. It does not order anything.'
-              : "This makes a new cart with your Mouser account's key. It does not order anything."}
+              ? 'This saves a list under myLists in your DigiKey account, where you can change, order or delete it. It does not order anything. The parts are marked as on order here until you import the order.'
+              : "This makes a new cart with your Mouser account's key. It does not order anything. The parts are marked as on order here until you import the order."}
         </CardDescription>
       </CardHeader>
       <CardContent className="mt-auto space-y-4">

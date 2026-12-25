@@ -193,6 +193,16 @@ def undo_stock_change():
     return {'message': 'The change was undone.', 'quantity': quantity}
 
 
+@bp.delete('/part/order')
+def remove_order_mark():
+    """Forget that a part is on order, such as when the order was never placed."""
+    component_id = require_part()['id']
+    db = get_db()
+    db.execute('DELETE FROM order_marks WHERE component_id = ?', (component_id,))
+    db.commit()
+    return {'message': f'{component_id} is no longer marked as on order.'}
+
+
 @bp.delete('/part')
 def delete_component():
     component_id = require_part()['id']

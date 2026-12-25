@@ -23,6 +23,7 @@ PART_TABLES = (
     ('component_datasheet', 'component_id'),
     ('library_items', 'component_id'),
     ('stock_changes', 'component_id'),
+    ('order_marks', 'component_id'),
 )
 # Many of Mouser's KiCad files come from here. The terms of its owner, Supplyframe, forbid automated searches and
 # letting others use an account, so the app only opens this page for the user.
@@ -159,6 +160,7 @@ def add_related_data(components):
     cad = get_cad_filenames(custom_fields)
     with_datasheet = {row[0] for row in db.execute('SELECT component_id FROM component_datasheet')}
     in_refill = {row[0] for row in db.execute('SELECT component_id FROM refill_items')}
+    on_order = {row['component_id']: dict(row) for row in db.execute('SELECT * FROM order_marks')}
     in_library = {row[0] for row in db.execute('SELECT component_id FROM library_items')}
     for component in components:
         component_id = component['id']
@@ -168,6 +170,7 @@ def add_related_data(components):
             is_low=is_low(component),
             in_library=component_id in in_library,
             in_refill=component_id in in_refill,
+            on_order=on_order.get(component_id),
             has_datasheet=component_id in with_datasheet,
             search_urls={
                 'digikey': digikey.search_url(component_id),

@@ -1,7 +1,7 @@
 """The refill list: choose quantities, see the suppliers' prices, and create a DigiKey list or a Mouser cart."""
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 
 from flask import Blueprint, request
 
@@ -21,6 +21,7 @@ from ..refill import (
     price_items,
     price_summary,
 )
+from ..stock_history import write_time
 from ..suppliers import NEEDS_ORDER_KEY, SUPPLIERS, connect, ready_suppliers
 from ..web import NoAnswerError, SupplierError
 from .common import ApiError, body, count_parts, text_field, text_list
@@ -143,12 +144,17 @@ def add_low_stock():
         components = [component for component in find_components({})[0] if component['minimum_quantity'] is None]
         low = [component for component in components if component['quantity'] <= limit]
         texts = (f'with {limit} or fewer in stock', f'No part without a minimum has {limit} or fewer in stock.')
-    added = sum(add_component(component) for component in low)
+    waiting = [component for component in low if component['on_order']]
+    added = sum(add_component(component) for component in low if not component['on_order'])
     get_db().commit()
     if added:
         message = f'Added {count_parts(added)} {texts[0]}.'
+        if waiting:
+            message += f' Left out {count_parts(len(waiting))} on order.'
     else:
-        message = f'All parts {texts[0]} are already on the list.' if low else texts[1]
+        message = (
+            f'All parts {texts[0]} are already on the list{" or on order" if waiting else ""}.' if low else texts[1]
+        )
     return {'message': message, 'added': added}
 
 
@@ -201,8 +207,20 @@ def lines_to_buy(rows):
     return [(row['offer']['number'], row['item']['part_number'], row['offer']['quantity']) for row in rows]
 
 
-def remove_bought(rows):
+def remove_bought(rows, supplier_key):
+    """Take what was bought off the list, and mark those parts as on order until their order is imported."""
     db = get_db()
+    now = write_time(datetime.now(UTC))
+    db.executemany(
+        'INSERT INTO order_marks (component_id, quantity, supplier, ordered_at) VALUES (?, ?, ?, ?) '
+        'ON CONFLICT (component_id) DO UPDATE SET '
+        'quantity = quantity + excluded.quantity, supplier = excluded.supplier, ordered_at = excluded.ordered_at',
+        [
+            (row['item']['component']['id'], row['offer']['quantity'], supplier_key, now)
+            for row in rows
+            if row['item']['component']
+        ],
+    )
     db.executemany('DELETE FROM refill_items WHERE id = ?', [(row['item']['id'],) for row in rows])
     db.commit()
     return count_parts(len(rows))
@@ -232,7 +250,7 @@ def make_list():
             status=502,
             link=link,
         ) from None
-    return {'message': f'The list “{name}” with {remove_bought(rows)} was created.', 'link': link}
+    return {'message': f'The list “{name}” with {remove_bought(rows, "digikey")} was created.', 'link': link}
 
 
 @bp.post('/cart')
@@ -257,6 +275,6 @@ def make_cart():
         text = f'A Mouser cart was created, but there was a problem: {problem} Check it before you create another one.'
         raise ApiError(f'{text} Your refill list was kept. The cart key is {cart_key}.', status=502, link=link)
     return {
-        'message': f'A Mouser cart with {remove_bought(rows)} was created. Its key is {cart_key}.',
+        'message': f'A Mouser cart with {remove_bought(rows, "mouser")} was created. Its key is {cart_key}.',
         'link': link,
     }
