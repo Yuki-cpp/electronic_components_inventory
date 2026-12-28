@@ -69,6 +69,10 @@ test('an order PDF is reviewed and imported', async ({ page, open, app }) => {
   await page.getByRole('button', { name: 'Import 1 line' }).click()
   await expect(page.getByRole('heading', { name: /^Parts/ })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'CRCW060360R4FKEA' })).toContainText('Bag 5')
+  // The boxes for the datasheet and for the KiCad files are ticked at first.
+  const status = page.getByRole('status').filter({ hasText: 'KiCad files found for 0 parts, 1 not found.' })
+  await expect(status).toContainText('CRCW060360R4FKEA', { timeout: 20_000 })
+  await status.getByRole('button', { name: 'Close' }).click()
 })
 
 test('a Mouser order restocks a part', async ({ page, open }) => {

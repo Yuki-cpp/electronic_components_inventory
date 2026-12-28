@@ -89,7 +89,7 @@ class DatasheetTests(AppTestCase):
                 self.assertEqual(self.fetch(400)['files']['datasheet_url'], 'https://example.com/a.pdf')
                 self.delete('part', id='P/1')
 
-    def import_order(self, count=1, **changes):
+    def import_order(self, count=1, options=None, **changes):
         items = [
             {
                 'line_number': number,
@@ -111,16 +111,23 @@ class DatasheetTests(AppTestCase):
             {**row['form'], 'component_type': 'Others', 'quantity': 5, 'action': 'new', **changes}
             for row in review['rows']
         ]
-        self.post('orders/commit', {'token': token, 'lines': lines, 'download_datasheets': True})
+        self.post('orders/commit', {'token': token, 'lines': lines, 'download_datasheets': True, **(options or {})})
         return review
 
     def wait_for_downloads(self):
         for _attempt in range(200):
-            job = self.get('datasheets')['job']
+            job = self.overview()['datasheet_job']
             if not job['running']:
                 return job
             time.sleep(0.02)
         self.fail('The downloads did not finish.')
+
+    def test_import_can_fetch_kicad_files(self):
+        self.online(pdf=PDF)
+        with patch('component_inventory.api.orders.start_fetching_missing') as start:
+            self.import_order(count=2, options={'fetch_cad_files': True})
+        start.assert_called_once_with(['P-0', 'P-1'])
+        self.wait_for_downloads()
 
     def test_import_takes_details_from_digikey_and_downloads_datasheets(self):
         internet = self.online(

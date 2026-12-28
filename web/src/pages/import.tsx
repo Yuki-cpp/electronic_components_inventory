@@ -213,6 +213,7 @@ function ReviewForm({ token, review }: { token: string; review: Review }) {
   const [lines, setLines] = useState(() => review.rows.map(readLine))
   const [location, setLocation] = useState('')
   const [wantsDatasheets, setWantsDatasheets] = useState(supplier.is_ready)
+  const [wantsCadFiles, setWantsCadFiles] = useState(true)
   const change = useCallback(
     (index: number, update: (line: Line) => Line) =>
       setLines((old) => old.map((line, at) => (at === index ? update(line) : line))),
@@ -226,6 +227,7 @@ function ReviewForm({ token, review }: { token: string; review: Review }) {
           token,
           lines: lines.map(({ action, targetId, form }) => ({ ...writeForm(form), action, target_id: targetId })),
           download_datasheets: supplier.is_ready && wantsDatasheets,
+          fetch_cad_files: wantsCadFiles,
         },
       }),
     {
@@ -330,6 +332,10 @@ function ReviewForm({ token, review }: { token: string; review: Review }) {
               Download datasheets afterwards
             </label>
           )}
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={wantsCadFiles} onCheckedChange={(checked) => setWantsCadFiles(checked === true)} />
+            Fetch KiCad files afterwards
+          </label>
           <p className="text-sm text-muted-foreground" role="status">
             {added} new, {restocked} restocked, {lines.length - added - restocked} skipped
           </p>

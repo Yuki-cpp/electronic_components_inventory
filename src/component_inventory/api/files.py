@@ -7,10 +7,9 @@ import math
 from flask import Blueprint, current_app, request, send_file
 
 from .. import cad_sources, kicad, kicad_preview
-from ..cad_search import find_cad_files
+from ..cad_search import fetch_cad_files, parts_without_footprint, start_fetching
 from ..database import get_db, use_symbol_datasheet
 from ..datasheets import (
-    datasheet_job_status,
     download_datasheet,
     find_component_product,
     save_datasheet,
@@ -76,24 +75,11 @@ def add_files():
 def fetch_files():
     """Look for the part's KiCad files on the websites that allow it, and add what they have as sources."""
     component = require_part()
-    component_id = component['id']
-    results = find_cad_files(component)
-    db = get_db()
-    # The search takes a while, and the part may be gone by now.
-    if not db.execute('SELECT 1 FROM components WHERE id = ?', (component_id,)).fetchone():
-        raise ApiError(NOT_FOUND, status=404)
-    sites = []
-    for name, found, problem in results:
-        added = [source['source'] for source in found if cad_sources.save_fetched(component_id, source)]
-        for source in found:
-            if 'symbol' in source['files']:
-                use_symbol_datasheet(db, component_id, source['files']['symbol'][1])
-        sites.append(
-            {'name': name, 'found': [source['source'] for source in found], 'added': added, 'problem': problem}
-        )
-    cad_sources.use_any_source(component_id)
-    db.commit()
-    return {'sites': sites, **file_state(component_id)}
+    try:
+        sites = fetch_cad_files(component)
+    except SupplierError as error:
+        raise ApiError(str(error), status=404) from None
+    return {'sites': sites, **file_state(component['id'])}
 
 
 @bp.put('/part/source')
@@ -335,10 +321,9 @@ def remove_datasheet():
 
 @bp.get('/datasheets')
 def datasheet_status():
-    """Tell how the downloads are going, and which parts have no datasheet yet."""
+    """Tell how many parts have no datasheet yet."""
     missing = [part for part in find_components({})[0] if not part['has_datasheet']]
     return {
-        'job': datasheet_job_status(),
         'missing': len(missing),
         'with_link': sum(1 for part in missing if part['datasheet_url']),
     }
@@ -356,9 +341,32 @@ def download_missing_datasheets():
 @bp.post('/datasheets/seen')
 def mark_datasheets_seen():
     """The user has read how the downloads ended, so no page has to show it again."""
-    job = current_app.extensions['datasheet_job']
-    with job['lock']:
-        job['seen'] = not job['running']
+    current_app.extensions['datasheet_job'].mark_seen()
+    return {}
+
+
+@bp.get('/cad-files')
+def missing_cad_files():
+    return {'missing': len(parts_without_footprint())}
+
+
+@bp.post('/cad-files')
+def fetch_many_files():
+    """Fetch KiCad files in the background, for the given parts or for all that lack a footprint."""
+    ids = body().get('ids')
+    if ids is None:
+        ids = parts_without_footprint()
+    elif not (isinstance(ids, list) and all(isinstance(component_id, str) for component_id in ids)):
+        raise ApiError('Choose parts from the list.')
+    count = start_fetching(ids)
+    if not count:
+        raise ApiError('There are no KiCad files to fetch.')
+    return {'message': f'Looking for the KiCad files of {count} part{"" if count == 1 else "s"}.'}
+
+
+@bp.post('/cad-files/seen')
+def mark_cad_files_seen():
+    current_app.extensions['cad_job'].mark_seen()
     return {}
 
 

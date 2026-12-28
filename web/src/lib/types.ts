@@ -64,7 +64,8 @@ export interface Supplier {
   can_create: boolean
 }
 
-export interface DatasheetJob {
+/** Work on many parts that goes on in the background. */
+export interface Job {
   running: boolean
   seen: boolean
   total: number
@@ -92,7 +93,8 @@ export interface Overview {
   /** Whether Settings has an address for the Find button. */
   can_find: boolean
   suggestions: Record<ListName, string[]>
-  datasheet_job: DatasheetJob
+  datasheet_job: Job
+  cad_job: Job
 }
 
 export interface CustomField {

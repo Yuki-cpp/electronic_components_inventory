@@ -1,10 +1,10 @@
 """Finding datasheets at the suppliers and downloading them, one by one or in the background."""
 
 import sqlite3
-from threading import Lock, Thread
 
 from flask import current_app
 
+from .background import Job
 from .database import get_db
 from .parts import get_component, part_numbers
 from .suppliers import connect, ready_suppliers
@@ -55,12 +55,6 @@ def save_datasheet(db, component_id, content, from_link=False):
     db.commit()
 
 
-def new_datasheet_job():
-    """Return the state of the background download. 'seen' tells whether a page showed how it ended."""
-    state = {'running': False, 'seen': True, 'total': 0, 'saved': [], 'failed': []}
-    return {'lock': Lock(), 'queue': [], 'suppliers': {}, **state}
-
-
 def start_datasheet_downloads(component_ids, supplier_key=''):
     """Download datasheets in the background for the parts that lack one. Return how many were added.
 
@@ -68,65 +62,20 @@ def start_datasheet_downloads(component_ids, supplier_key=''):
     """
     connected = bool(ready_suppliers())
     wanted = [
-        component
+        component['id']
         for component in (get_component(component_id) for component_id in dict.fromkeys(component_ids))
         if component and not component['has_datasheet'] and (connected or component['datasheet_url'])
     ]
-    job = current_app.extensions['datasheet_job']
-    with job['lock']:
-        added = [component['id'] for component in wanted if component['id'] not in job['queue']]
-        if not added:
-            return 0
-        if not job['running']:
-            job.update(total=0, saved=[], failed=[])
-        job['queue'].extend(added)
-        job['suppliers'].update(dict.fromkeys(added, supplier_key))
-        job['total'] += len(added)
-        job['seen'] = False
-        if not job['running']:
-            job['running'] = True
-            Thread(target=run_datasheet_job, args=(current_app._get_current_object(),), daemon=True).start()
-    return len(added)
+    return current_app.extensions['datasheet_job'].start(wanted, supplier_key)
 
 
-def run_datasheet_job(app):
-    job = app.extensions['datasheet_job']
-    while True:
-        with job['lock']:
-            if not job['queue']:
-                job['running'] = False
-                return
-            component_id = job['queue'][0]
-            supplier_key = job['suppliers'].get(component_id, '')
-        error = None
-        try:
-            with app.app_context():
-                component = get_component(component_id)
-                if component is None:
-                    error = 'The part no longer exists.'
-                elif not component['has_datasheet']:
-                    download_datasheet(component, supplier_key)
-        except SupplierError as problem:
-            error = str(problem)
-        except Exception:
-            # One bad part must not stop the others, nor leave the progress message running forever.
-            app.logger.exception('Datasheet download failed for %s', component_id)
-            error = 'The datasheet could not be saved.'
-        with job['lock']:
-            job['suppliers'].pop(job['queue'].pop(0), None)
-            if error:
-                job['failed'].append({'id': component_id, 'error': error})
-            else:
-                job['saved'].append(component_id)
+def new_datasheet_job():
+    return Job(download_missing_datasheet, 'The datasheet could not be saved.')
 
 
-def datasheet_job_status():
-    job = current_app.extensions['datasheet_job']
-    with job['lock']:
-        return {
-            'running': job['running'],
-            'seen': job['seen'],
-            'total': job['total'],
-            'saved': list(job['saved']),
-            'failed': list(job['failed']),
-        }
+def download_missing_datasheet(component_id, supplier_key):
+    component = get_component(component_id)
+    if component is None:
+        raise SupplierError('The part no longer exists.')
+    if not component['has_datasheet']:
+        download_datasheet(component, supplier_key)

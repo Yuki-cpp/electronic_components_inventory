@@ -7,12 +7,32 @@ import { Button } from '@/components/ui/button'
 import { request } from '@/lib/api'
 import { refreshData, useApp, useChange } from '@/lib/queries'
 import { count } from '@/lib/text'
+import type { Job } from '@/lib/types'
 
-/** Tells how the datasheet downloads are going, on every page, until the result was read. */
-export function DatasheetJobStatus() {
-  const { datasheet_job: job } = useApp()
-  const dismiss = useChange(() => request('datasheets/seen', { method: 'POST', body: {} }))
-  // The downloads change parts without a click, so what is on the screen has to follow them.
+/** Tells how the work in the background is going, on every page, until the result was read. */
+export function JobStatus() {
+  const { datasheet_job, cad_job } = useApp()
+  return (
+    <>
+      <OneJob
+        job={datasheet_job}
+        path="datasheets"
+        doing="Downloading datasheets"
+        result={({ saved }) => `${count(saved.length, 'datasheet')} saved`}
+      />
+      <OneJob
+        job={cad_job}
+        path="cad-files"
+        doing="Fetching KiCad files"
+        result={({ saved }) => `KiCad files found for ${count(saved.length, 'part')}`}
+      />
+    </>
+  )
+}
+
+function OneJob({ job, path, doing, result }: { job: Job; path: string; doing: string; result: (job: Job) => string }) {
+  const dismiss = useChange(() => request(`${path}/seen`, { method: 'POST', body: {} }))
+  // The work changes parts without a click, so what is on the screen has to follow them.
   const client = useQueryClient()
   const progress = `${job.running} ${job.saved.length}`
   const shown = useRef(progress)
@@ -35,8 +55,8 @@ export function DatasheetJobStatus() {
       <div className="min-w-0 flex-1">
         <p>
           {job.running
-            ? `Downloading datasheets: ${done} of ${job.total} done. You can keep using the app.`
-            : `${count(job.saved.length, 'datasheet')} saved${job.failed.length ? `, ${job.failed.length} not found` : ''}.`}
+            ? `${doing}: ${done} of ${job.total} done. You can keep using the app.`
+            : `${result(job)}${job.failed.length ? `, ${job.failed.length} not found` : ''}.`}
         </p>
         {!job.running && job.failed.length > 0 && (
           <ul className="mt-1 max-h-40 overflow-y-auto text-muted-foreground">

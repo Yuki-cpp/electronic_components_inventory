@@ -6,6 +6,7 @@ import sqlite3
 from flask import Blueprint, request
 from pypdf.errors import PdfReadError
 
+from ..cad_search import start_fetching_missing
 from ..database import get_db
 from ..datasheets import start_datasheet_downloads
 from ..forms import validate_component_form
@@ -158,14 +159,14 @@ def commit_import():
             ) from None
         delete_import_review(token)
 
+    imported = [
+        *(component_id for component_id, _quantity in restocks),
+        *(component['id'] for component, _ in additions),
+    ]
     if is_yes(form.get('download_datasheets')):
-        start_datasheet_downloads(
-            [
-                *(component_id for component_id, _quantity in restocks),
-                *(component['id'] for component, _ in additions),
-            ],
-            lines[0]['supplier'],
-        )
+        start_datasheet_downloads(imported, lines[0]['supplier'])
+    if is_yes(form.get('fetch_cad_files')):
+        start_fetching_missing(imported)
     count = len(restocks) + len(additions)
     return {'message': f'Imported {count} {lines[0]["supplier_name"]} order line{"" if count == 1 else "s"}.'}
 

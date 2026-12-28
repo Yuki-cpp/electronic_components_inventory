@@ -4,6 +4,7 @@ import io
 import json
 import re
 import sqlite3
+import time
 import unittest
 import zipfile
 from contextlib import closing
@@ -11,7 +12,7 @@ from email.message import Message
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from fake_cad_sites import MODEL_ID, FakeCadSites, easyeda_component
+from fake_cad_sites import HOSTS, MODEL_ID, FakeCadSites, easyeda_component
 from helpers import AppTestCase
 from test_kicad import STEP, footprint, library, make_zip, symbol
 
@@ -255,6 +256,62 @@ class FetchTests(SourceTestCase):
         self.sites.failing = {}
         self.sites.components['C1234'] = {'dataStr': 5, 'packageDetail': 7}
         self.assertIn('cannot be used', self.fetch()['EasyEDA']['problem'])
+
+    def wait_for_job(self):
+        for _attempt in range(500):
+            job = self.overview()['cad_job']
+            if not job['running']:
+                return job
+            time.sleep(0.02)
+        self.fail('The search did not finish.')
+
+    def test_every_part_without_a_footprint_is_looked_up(self):
+        self.add_part('UNKNOWN')
+        self.add_part('DRAWN')
+        self.add_part('ONLY-SYMBOL')
+        self.call('POST', 'part/files', files={'files': [(io.BytesIO(footprint('D')), 'd.kicad_mod')]}, id='DRAWN')
+        symbols = {'files': [(io.BytesIO(library(symbol('S'))), 's.kicad_sym')]}
+        self.call('POST', 'part/files', files=symbols, id='ONLY-SYMBOL')
+        self.assertEqual(self.get('cad-files'), {'missing': 3})
+        self.post('cad-files')
+        job = self.wait_for_job()
+        self.assertEqual((job['total'], job['saved'], job['seen']), (3, [PART], False))
+        self.assertEqual({failure['id'] for failure in job['failed']}, {'UNKNOWN', 'ONLY-SYMBOL'})
+        self.assertIn('exactly this part number', job['failed'][0]['error'])
+        self.assertFalse([url for url in self.sites.asked if 'DRAWN' in url])
+        self.assertEqual(self.get('cad-files'), {'missing': 2})
+        self.post('cad-files/seen')
+        self.assertTrue(self.overview()['cad_job']['seen'])
+
+    def test_chosen_parts_are_looked_up_even_if_they_have_files(self):
+        self.upload(('a.kicad_mod', footprint('A')))
+        self.assertIn('no KiCad files to fetch', self.post('cad-files', status=400)['error'])
+        self.post('cad-files', {'ids': [PART, PART]})
+        job = self.wait_for_job()
+        self.assertEqual((job['total'], job['saved']), (1, [PART]))
+        self.assertEqual(self.sources()[1], 'My files')
+        for ids in ('CHIP-8', [5]):
+            self.post('cad-files', {'ids': ids}, status=400)
+
+    def test_websites_that_do_not_answer_are_left_alone(self):
+        for number in range(6):
+            self.add_part(f'P{number}')
+        self.sites.failing = {host: OSError('no route') for host in HOSTS}
+        self.post('cad-files')
+        job = self.wait_for_job()
+        self.assertEqual((job['total'], job['saved'], len(job['failed'])), (7, [], 7))
+        self.assertEqual([('Not tried' in failure['error']) for failure in job['failed']], [False] * 3 + [True] * 4)
+        # Once they answer again, the same button goes on with what is missing.
+        self.sites.failing = {}
+        self.post('cad-files')
+        self.assertEqual(self.wait_for_job()['saved'], [PART])
+
+    def test_a_new_part_can_get_its_files_right_away(self):
+        self.delete('part', id=PART)
+        form = {'id': PART, 'description': 'Chip', 'component_type': 'Others', 'quantity': 1}
+        self.post('parts', {**form, 'fetch_cad_files': True})
+        self.assertEqual(self.wait_for_job()['saved'], [PART])
+        self.assertEqual(self.sources()[1], 'PartReel: CERN')
 
     def test_addresses_outside_the_website_are_not_followed(self):
         page = 'partreel.com/api/v1/parts/cern_chip.json'

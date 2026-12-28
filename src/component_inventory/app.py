@@ -9,6 +9,7 @@ from werkzeug.exceptions import HTTPException
 from . import auth, frontend
 from .api import catalog, choices, files, find, library, matrix, orders, overview, parts, refill, session, settings
 from .api.common import ApiError
+from .cad_search import new_cad_job
 from .database import close_db, init_db
 from .datasheets import new_datasheet_job
 from .import_review import new_review_cache
@@ -47,6 +48,7 @@ def create_app(config=None):
     app.extensions['products'] = {}
     app.extensions['digikey_filters'] = {}
     app.extensions['datasheet_job'] = new_datasheet_job()
+    app.extensions['cad_job'] = new_cad_job()
     app.extensions['partreel_list'] = new_list()
     app.extensions['network'] = NetworkAccess(app)
 

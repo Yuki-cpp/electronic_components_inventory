@@ -10,7 +10,7 @@ import { createQueryClient } from '@/lib/queries'
 
 import { Combobox } from './combobox'
 import { OutLink, Problem, StockNumber } from './common'
-import { DatasheetJobStatus } from './datasheet-job'
+import { JobStatus } from './job-status'
 
 describe('the field with values in use', () => {
   function Location({ onSubmit }: { onSubmit: () => void }) {
@@ -92,12 +92,16 @@ it('loads the parts again when datasheets have arrived', () => {
   vi.stubGlobal('fetch', () => new Promise(() => {}))
   const client = createQueryClient()
   const show = (running: boolean, saved: string[]) =>
-    client.setQueryData(['overview'], { suppliers: [], datasheet_job: { running, seen: false, total: 2, saved, failed: [] } })
+    client.setQueryData(['overview'], {
+      suppliers: [],
+      datasheet_job: { running, seen: false, total: 2, saved, failed: [] },
+      cad_job: { running: false, seen: true, total: 0, saved: [], failed: [] },
+    })
   show(true, [])
   client.setQueryData(['parts', {}], { parts: [] })
   render(
     <QueryClientProvider client={client}>
-      <DatasheetJobStatus />
+      <JobStatus />
     </QueryClientProvider>,
   )
   expect(screen.getByRole('status')).toHaveTextContent('0 of 2 done')

@@ -18,7 +18,7 @@ import {
 import { useEffect, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 
-import { DatasheetJobStatus } from '@/components/datasheet-job'
+import { JobStatus } from '@/components/job-status'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import {
@@ -94,7 +94,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </Link>
           </Button>
         </header>
-        <DatasheetJobStatus />
+        <JobStatus />
         {children}
       </SidebarInset>
     </SidebarProvider>

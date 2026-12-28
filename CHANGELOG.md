@@ -10,6 +10,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Fetch KiCad files:** in a part's details, "Fetch from PartReel and EasyEDA" looks for the symbol, footprint and 3D model
   of exactly that part number and adds what it finds. EasyEDA's drawings are converted to KiCad. To fetch files for many
   parts, tick them in the list and choose "Fetch KiCad files". Adding your own files works as before.
+- **Fetch missing KiCad files:** Settings > Data has a button that looks for the files of every part without a footprint. After
+  an order import, or when you add a part from a supplier, the app can do it for the new parts. Untick "Fetch KiCad files
+  afterwards" if you do not want that. It goes on in the background, like the datasheet downloads.
 - **Files from several sources:** a part can have KiCad files from more than one place, such as EasyEDA and Ultra Librarian.
   Choose in its details which one the previews and the KiCad library use. A symbol, footprint and 3D model always come from
   the same source. The files you already have are under "My files".

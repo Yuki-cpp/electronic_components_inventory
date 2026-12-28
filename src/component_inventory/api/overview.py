@@ -1,12 +1,11 @@
 """What every page needs: counts, suppliers, and the values to choose from."""
 
-from flask import Blueprint
+from flask import Blueprint, current_app
 
 from .. import __version__, kicad
 from ..cad_sources import KNOWN_NAMES
 from ..choices import get_suggestions
 from ..database import get_db, get_setting
-from ..datasheets import datasheet_job_status
 from ..matrix import MATRIX_VIEWS
 from ..network import is_server, may_manage
 from ..parts import IS_LOW
@@ -42,7 +41,8 @@ def show_overview():
         'cad_source_names': KNOWN_NAMES,
         'can_find': bool(get_setting('find_url')),
         'suggestions': get_suggestions(),
-        'datasheet_job': datasheet_job_status(),
+        'datasheet_job': current_app.extensions['datasheet_job'].status(),
+        'cad_job': current_app.extensions['cad_job'].status(),
     }
 
 

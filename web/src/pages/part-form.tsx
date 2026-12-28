@@ -181,6 +181,7 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
   const isDone = useRef(false)
   const [form, setForm] = useState(initial)
   const [wantsDatasheet, setWantsDatasheet] = useState(true)
+  const [wantsCadFiles, setWantsCadFiles] = useState(true)
   const { values } = form
   const described = describeValues(values)
   const change = (changes: Record<string, string>) =>
@@ -188,7 +189,8 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
 
   const save = useChange(
     (_wantsNext: boolean) => {
-      const body = { ...writeForm(form), ...(supplier !== undefined && { supplier, download_datasheet: wantsDatasheet }) }
+      const afterwards = { supplier, download_datasheet: wantsDatasheet, fetch_cad_files: wantsCadFiles }
+      const body = { ...writeForm(form), ...(supplier !== undefined && afterwards) }
       return isNew
         ? request<{ message: string; id: string }>('parts', { method: 'POST', body })
         : request<{ message: string; id: string }>('part', { method: 'PUT', query: { id: oldId }, body })
@@ -298,10 +300,16 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
         </CardContent>
       </Card>
       {supplier !== undefined && (
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={wantsDatasheet} onCheckedChange={(checked) => setWantsDatasheet(checked === true)} />
-          Download the datasheet afterwards
-        </label>
+        <div className="flex flex-wrap gap-x-5 gap-y-3 text-sm">
+          <label className="flex items-center gap-2">
+            <Checkbox checked={wantsDatasheet} onCheckedChange={(checked) => setWantsDatasheet(checked === true)} />
+            Download the datasheet afterwards
+          </label>
+          <label className="flex items-center gap-2">
+            <Checkbox checked={wantsCadFiles} onCheckedChange={(checked) => setWantsCadFiles(checked === true)} />
+            Fetch KiCad files afterwards
+          </label>
+        </div>
       )}
       <Problem error={save.error} />
       <div className="flex flex-wrap gap-2">

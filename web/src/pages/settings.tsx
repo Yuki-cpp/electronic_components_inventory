@@ -16,7 +16,7 @@ import { request } from '@/lib/api'
 import { useApp, useChange, useRestore, useSession } from '@/lib/queries'
 import { count, joinNames } from '@/lib/text'
 import { THEMES, useTheme } from '@/lib/theme'
-import type { DatasheetJob, DeletedPart, Settings } from '@/lib/types'
+import type { DeletedPart, Settings } from '@/lib/types'
 
 interface Reply {
   message: string
@@ -35,7 +35,7 @@ const send = (path: string, method: string, body?: unknown) =>
 const TABS = [
   { key: 'access', label: 'Access', settings: ['password', 'network'], isManaged: true },
   { key: 'suppliers', label: 'Suppliers', settings: ['digikey', 'digikey-lists', 'mouser'], isManaged: true },
-  { key: 'inventory', label: 'Data', settings: ['lists', 'datasheets', 'deleted', 'data', 'reset'] },
+  { key: 'inventory', label: 'Data', settings: ['lists', 'datasheets', 'kicad-files', 'deleted', 'data', 'reset'] },
   { key: 'appearance', label: 'Appearance', settings: ['theme'] },
   { key: 'find-button', label: 'Find', settings: ['find'], isManaged: true },
 ]
@@ -99,6 +99,7 @@ export function SettingsPage() {
         <TabsContent value="inventory" className="space-y-6">
           <Lists />
           <Datasheets />
+          <KicadFiles />
           <Deleted />
           {data && (
             <>
@@ -816,7 +817,7 @@ function Datasheets() {
   const { ready, enabled, datasheet_job: job } = useApp()
   const { data } = useQuery({
     queryKey: ['datasheets', job.running],
-    queryFn: () => request<{ job: DatasheetJob; missing: number; with_link: number }>('datasheets'),
+    queryFn: () => request<{ missing: number; with_link: number }>('datasheets'),
     // A short download can end before the count from its start counts as old.
     staleTime: 0,
   })
@@ -859,6 +860,35 @@ function Datasheets() {
             </BusyButton>
           ))}
         </div>
+      )}
+    </Setting>
+  )
+}
+
+function KicadFiles() {
+  const { cad_job: job } = useApp()
+  const { data } = useQuery({
+    queryKey: ['cad-files', job.running],
+    queryFn: () => request<{ missing: number }>('cad-files'),
+    staleTime: 0,
+  })
+  const start = useChange(() => request<Reply>('cad-files', { method: 'POST', body: {} }), { onSuccess: report })
+  return (
+    <Setting
+      id="kicad-files"
+      title="KiCad files"
+      text={
+        !data
+          ? 'Counting…'
+          : data.missing
+            ? `${count(data.missing, 'part')} without a footprint. PartReel and EasyEDA are asked for exactly their part numbers.`
+            : 'Every part has a footprint.'
+      }
+    >
+      {!!data?.missing && (
+        <BusyButton variant="outline" busy={start.isPending} disabled={job.running} onClick={() => start.mutate()}>
+          Fetch missing KiCad files
+        </BusyButton>
       )}
     </Setting>
   )

@@ -6,6 +6,7 @@ import json
 
 from flask import Blueprint, Response, request
 
+from ..cad_search import start_fetching_missing
 from ..categories import normalize_category, show_category, split_category
 from ..database import get_db
 from ..datasheets import start_datasheet_downloads
@@ -163,6 +164,8 @@ def create_component():
     db.commit()
     if is_yes(form.get('download_datasheet')):
         start_datasheet_downloads([component['id']], text_field(form, 'supplier'))
+    if is_yes(form.get('fetch_cad_files')):
+        start_fetching_missing([component['id']])
     return {'message': f'{component["id"]} was added.', 'id': component['id']}, 201
 
 

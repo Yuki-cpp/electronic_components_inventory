@@ -248,7 +248,9 @@ locations, it has only the `location`. The address can be a device on your netwo
 Open a part and choose **Fetch from PartReel and EasyEDA** to look for its symbol, footprint and 3D model. Only files for
 exactly its part number are added: the custom field `Manufacturer Part Number` if it has one, or else its ID. With a custom
 field `LCSC Part Number`, such as `C8734`, EasyEDA is asked for that part. To fetch files for many parts, tick them in the
-list and choose **Fetch KiCad files**.
+list and choose **Fetch KiCad files**. **Settings > Data > Fetch missing KiCad files** looks for every part that has no
+footprint yet. When you import an order or add a part from a supplier, **Fetch KiCad files afterwards** does it for the new
+parts. Untick it if you do not want that. This goes on in the background, one part after the other.
 
 - [PartReel](https://partreel.com/) is an open registry that includes the libraries of CERN, Antmicro and others. Each of
   these is a source of its own, and the details show its license.
@@ -295,7 +297,7 @@ choose. A supplier that is turned off or has no key is never contacted, but some
 turned on in your browser. Component Search Engine is only ever opened in your browser, with the part number to look for.
 
 When you choose to fetch KiCad files, the app contacts PartReel, JLCSearch and EasyEDA. It sends them no more than the part
-number or the numbers they gave for it.
+number or the numbers they gave for it. After an import this happens in the background, unless you untick the box.
 
 The address you enter for the Find button is contacted only when you press that button or try it in Settings.
 

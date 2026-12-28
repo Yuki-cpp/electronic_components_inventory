@@ -31,8 +31,8 @@ export const useOverview = () =>
   useQuery({
     queryKey: ['overview'],
     queryFn: () => request<Overview>('overview'),
-    // Follows the datasheet downloads while they run.
-    refetchInterval: (query) => (query.state.data?.datasheet_job.running ? 2_000 : false),
+    // Follows the work in the background while it runs.
+    refetchInterval: ({ state: { data } }) => (data?.datasheet_job.running || data?.cad_job.running ? 2_000 : false),
   })
 
 /** The overview is loaded before any page is shown, so pages can rely on it. */

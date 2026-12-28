@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
-import { fetchForParts } from '@/lib/cad-sites'
 import { useApp, useChange, useRestore } from '@/lib/queries'
 import { count } from '@/lib/text'
 
@@ -28,13 +27,11 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
   const [action, setAction] = useState<keyof typeof ACTIONS>('location')
   const [value, setValue] = useState('')
   const [isAsking, setIsAsking] = useState(false)
-  const [done, setDone] = useState(0)
   const restore = useRestore()
-  const fetchFiles = useChange(() => fetchForParts(ids, setDone), {
-    onSuccess: ({ withFiles, asked, problems }) => {
-      const text = `KiCad files found for ${withFiles} of ${count(asked, 'part')}.`
-      if (problems.length) toast.warning(text, { description: problems.join(' '), duration: 15_000 })
-      else toast.success(text)
+  // It takes a while, so it goes on in the background, and every page shows how far it is.
+  const fetchFiles = useChange(() => request<{ message: string }>('cad-files', { method: 'POST', body: { ids } }), {
+    onSuccess: ({ message }) => {
+      toast.success(message)
       onDone()
     },
   })
@@ -58,22 +55,18 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
       onSubmit={(event) => {
         event.preventDefault()
         if (action === 'delete') setIsAsking(true)
-        else if (action === 'fetch') {
-          setDone(0)
-          fetchFiles.mutate()
-        }
+        else if (action === 'fetch') fetchFiles.mutate()
         else apply.mutate()
       }}
       className="sticky bottom-3 z-10 mx-auto flex w-full max-w-4xl flex-wrap items-center gap-2 rounded-xl border bg-popover p-3 shadow-lg"
     >
       <strong role="status" className="px-1 text-sm font-medium whitespace-nowrap">
-        {fetchFiles.isPending ? `${done} of ${count(ids.length, 'part')} done` : `${count(ids.length, 'part')} selected`}
+        {count(ids.length, 'part')} selected
       </strong>
       <div className="min-w-52 flex-1 sm:flex-none">
         <NativeSelect
           aria-label="What to do with the selected parts"
           value={action}
-          disabled={fetchFiles.isPending}
           onChange={(event) => {
             setAction(event.target.value as keyof typeof ACTIONS)
             setValue('')
