@@ -5,6 +5,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
 ### Added
 
 - **KiCad previews:** a part's details show its symbol, footprint and 3D model. Enlarge a preview to zoom in, or turn the
@@ -16,7 +18,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   same numbers as in KiCad. The KiCad library you download uses your placement.
 - **Choose who can connect:** when you open the app to other devices, you can choose which address of your computer it
   listens on, and which range of devices may connect, such as 192.168.1.0/24. Settings offers the networks your computer is
-  on. If the chosen address is gone, the app stays closed to other devices and Settings says so.
+  on. If the chosen address is gone, the app stays closed to other devices and Settings says so. With Docker, choose the
+  address in `compose.yaml` instead.
 - **Foldable sections:** in a part's details, click a section's title to fold it away or open it again. What you fold stays
   folded for every part, on that device.
 - **Stock history:** a part's details list when its stock changed and by how much. You can add a note, such as the project
@@ -48,7 +51,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Saving a part returns to the same list, with its search and filters. Leaving a part you changed asks first, and clearing
   the refill list can be undone.
 - On the computer that runs the app, the appearance, the sorting of the parts list and the folded menu are no longer
-  forgotten each time you start it.
+  forgotten each time you start it. For this, the app now always opens at http://127.0.0.1:8764, unless another program
+  uses that port.
 
 ## [1.0.0]
 
