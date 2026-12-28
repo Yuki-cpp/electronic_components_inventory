@@ -166,10 +166,17 @@ export interface StockChange {
   can_undo: boolean
 }
 
+export interface Substitute extends Part {
+  /** The specifications that one of the two parts does not have, so that they could not be compared. */
+  unchecked: string[]
+}
+
 export interface PartDetails {
   part: Part
   /** The latest ones, newest first. */
   changes: StockChange[]
+  /** What can replace the part while it is out of stock or below its minimum, best first. */
+  substitutes: Substitute[]
   form: RawForm
 }
 

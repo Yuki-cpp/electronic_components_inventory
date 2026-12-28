@@ -24,6 +24,7 @@ import { FindButton } from '@/components/find-button'
 import { DatasheetSection, KicadSection, useFiles } from '@/components/part-files'
 import { ListTick } from '@/components/part-marks'
 import { showDelta, showTime, StockHistory, useUndo } from '@/components/stock-history'
+import { Substitutes } from '@/components/substitutes'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -38,7 +39,7 @@ import { apiUrl, request } from '@/lib/api'
 import { useStored } from '@/lib/hooks'
 import { useApp, useChange, usePart, useRestore } from '@/lib/queries'
 import { safeUrl } from '@/lib/text'
-import type { Part, PartDetails as Loaded, StockChange } from '@/lib/types'
+import type { Part, PartDetails as Loaded, StockChange, Substitute } from '@/lib/types'
 
 interface Steps {
   /** The parts before and after this one in the list. */
@@ -81,12 +82,19 @@ export function PartDetails({ id, onClose, previous, next, onStep }: { id: strin
           </Button>
         </div>
       </div>
-      {data ? <Details key={id} part={data.part} changes={data.changes} onClose={onClose} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
+      {data ? <Details key={id} part={data.part} changes={data.changes} substitutes={data.substitutes} onClose={onClose} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
     </div>
   )
 }
 
-function Details({ part, changes, onClose }: { part: Part; changes: StockChange[]; onClose: () => void }) {
+interface DetailsProps {
+  part: Part
+  changes: StockChange[]
+  substitutes: Substitute[]
+  onClose: () => void
+}
+
+function Details({ part, changes, substitutes, onClose }: DetailsProps) {
   const { pathname, search } = useLocation()
   const files = useFiles(part)
   const ids = { refill: useId(), library: useId() }
@@ -97,6 +105,7 @@ function Details({ part, changes, onClose }: { part: Part; changes: StockChange[
         <p className="text-sm text-muted-foreground wrap-anywhere">{part.description}</p>
       </div>
       <Stock part={part} last={changes[0]} />
+      <Substitutes parts={substitutes} />
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
           <Link to={`/parts/edit?${new URLSearchParams({ id: part.id })}`} state={{ back: pathname + search }}>

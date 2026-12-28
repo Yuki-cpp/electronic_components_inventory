@@ -35,6 +35,7 @@ from ..parts import (
 )
 from ..refill import add_component
 from ..stock_history import MAX_NOTE, change_stock, list_changes, record_change, undo_change
+from ..substitutes import find_substitutes
 from ..suppliers import connect
 from .common import ApiError, body, count_parts, is_yes, text_field, text_list
 
@@ -103,6 +104,7 @@ def show_part():
         'part': describe_part(add_related_data([component])[0]),
         'form': form,
         'changes': list_changes(component['id']),
+        'substitutes': [describe_part(other) for other in find_substitutes(component)],
     }
 
 

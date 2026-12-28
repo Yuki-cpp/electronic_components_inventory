@@ -215,6 +215,11 @@ of pieces, so later changes stay. Changes from before the app had this list are 
 
 A part's **Minimum stock** is optional. Below it, the part is marked and shown under **Running low**.
 
+When a resistor, capacitor, inductor, LED or diode runs out or low, its details list **Substitutes in stock**: parts you own
+with the same value and size, and with ratings and a tolerance that are at least as good. A ceramic capacitor can also be
+replaced by one with a more stable dielectric, such as X5R by X7R. If a rating is not filled in for one of the two parts,
+the list tells you to check it. Always compare the datasheets where other properties matter to your circuit.
+
 **Spreadsheet** saves the parts shown, with their filters, as a CSV file. **Storage locations** in the menu shows what is in
 each drawer or box.
 
