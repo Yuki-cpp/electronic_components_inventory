@@ -1,8 +1,7 @@
 name: Test
 
+# Also runs for each push to main, from unstable.yml, and for each release, from release.yml.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_call:
 

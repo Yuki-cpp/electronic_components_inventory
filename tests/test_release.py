@@ -36,6 +36,15 @@ class ReleaseTests(unittest.TestCase):
                 self.assertLessEqual(set(changes), allowed)
                 self.assertEqual(len(changes), text.count('--method'))
 
+    @unittest.skipUnless((ROOT / '.github').is_dir(), 'The source package has no workflows.')
+    def test_main_only_changes_the_unstable_image(self):
+        unstable = (ROOT / '.github/workflows/unstable.yml').read_text(encoding='utf-8')
+        self.assertIn('on:\n  push:\n    branches: [main]\n\n', unstable)
+        self.assertIn('  image:\n    needs: test\n', unstable)
+        self.assertEqual(re.findall(r'--tag "(.+?)"', unstable), ['$IMAGE:unstable'])
+        release = (ROOT / '.github/workflows/release.yml').read_text(encoding='utf-8')
+        self.assertEqual(re.findall(r'--tag "(.+?)"', release), ['$IMAGE:${TAG#v}', '$IMAGE:latest'])
+
 
 if __name__ == '__main__':
     unittest.main()

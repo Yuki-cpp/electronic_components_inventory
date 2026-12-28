@@ -9,6 +9,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Wider details:** beside the list, drag the left edge of a part's details to make them wider or narrower. The width is
   kept on that device. Double-click the edge to go back to the usual width.
+- **Unstable Docker image:** use the tag `unstable` instead of `latest` to try what is not released yet. It is built from
+  each change that passes the tests. The README shows how to run it next to your usual one.
 
 ## [1.1.0] - 2026-12-28
 

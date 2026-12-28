@@ -1,0 +1,40 @@
+name: Unstable
+
+# Tests each push to main, and offers it as the "unstable" image for Docker. Only a release changes "latest".
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One at a time, so that an older commit never replaces a newer one. If several are waiting, only the newest one runs.
+concurrency:
+  group: unstable
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      # Lets this computer build for the processor of a Raspberry Pi and many network drives, too.
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - run: docker buildx create --use
+      - run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # The label tells which commit an image was built from.
+      - run: >-
+          docker buildx build --push --platform linux/amd64,linux/arm64
+          --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag "$IMAGE:unstable" .
+        env:
+          IMAGE: ghcr.io/yuki-cpp/electronic_components_inventory

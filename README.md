@@ -89,6 +89,21 @@ the app works behind it, after you add its name to `compose.yaml`.
 On a server, everyone who signs in can change the settings, with the supplier keys and the reset. The app cannot spot KiCad
 zips in your Downloads folder there, so you add them by hand.
 
+**To try what is not released yet,** use the image `unstable`. It is built from the newest code on `main` that passes the
+tests, and can have more mistakes than a release. Run it next to your usual one, with an inventory of its own:
+
+1. Make a second folder, such as `inventory-unstable`, and put a copy of `compose.yaml` in it.
+2. In that copy, change `:latest` to `:unstable`, and `"8765:8765"` to `"8766:8765"`.
+3. Start it there with `docker compose up -d`, and open it on port 8766. Update it there like the usual one.
+
+To try it with your parts, bring a copy of your inventory as described above. Do not let it use the `data` folder of your
+usual one: it may upgrade the inventory in a way that the released version cannot read. It shows the version number of the
+last release. This shows the commit it was built from:
+
+```sh
+docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/yuki-cpp/electronic_components_inventory:unstable
+```
+
 ### With Python
 
 With Python 3.12 or newer, [Node.js](https://nodejs.org) 22.12 or newer and [uv](https://docs.astral.sh/uv/) or
@@ -323,6 +338,8 @@ Build and check the Docker image, on a computer with Docker and with port 8765 f
 docker build -t ghcr.io/yuki-cpp/electronic_components_inventory .
 python3 packaging/docker/check.py
 ```
+
+Each push to `main` is tested too. If it passes, GitHub Actions offers it as the Docker image `unstable`.
 
 ### Release
 
