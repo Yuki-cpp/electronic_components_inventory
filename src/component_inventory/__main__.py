@@ -11,6 +11,8 @@ from pathlib import Path
 
 from . import __version__, auth
 from .app import create_app
+from .backups import FOLDER_NAME, BackupError
+from .database import NewerInventoryError
 from .network import ALL_ADDRESSES, NETWORK_PORT, is_wanted, saved_choice, write_clients
 from .paths import DATABASE_NAME, carry_over, data_folder, find_old_database
 from .server import WebServer
@@ -26,7 +28,7 @@ def main(arguments=None):
     if options.server:
         run_server(folder, options)
         return
-    app = create_app({'DATABASE': str(folder / DATABASE_NAME)})
+    app = open_inventory(folder)
     if options.reset_password:
         with app.app_context():
             auth.forget_password()
@@ -49,6 +51,19 @@ def main(arguments=None):
         app.extensions['network'].close()
 
 
+def open_inventory(folder, **config):
+    """Return the app for the inventory in this folder, or explain why it cannot be opened."""
+    try:
+        return create_app({'DATABASE': str(folder / DATABASE_NAME), **config})
+    except NewerInventoryError:
+        sys.exit(
+            f'A newer version of the app changed the inventory in {folder}, and this version cannot read it. Use the '
+            f'newer version. The inventory from before that upgrade is in the folder {FOLDER_NAME} there.'
+        )
+    except BackupError as error:
+        sys.exit(f'The inventory was not upgraded, because it could not be backed up first. {error}')
+
+
 def listen_locally(port, app):
     """Return a server for this computer on the wanted port, or else on the usual one or any free one."""
     for number in [port] if port else [LOCAL_PORT, 0]:
@@ -61,9 +76,7 @@ def listen_locally(port, app):
 
 def run_server(folder, options):
     """Serve the app to a network from a machine of its own, without a browser there."""
-    app = create_app(
-        {'DATABASE': str(folder / DATABASE_NAME), 'IS_SERVER': True, 'HOST_NAMES': read_names(options.host_name)}
-    )
+    app = open_inventory(folder, IS_SERVER=True, HOST_NAMES=read_names(options.host_name))
     with app.app_context():
         if options.reset_password:
             auth.forget_password()

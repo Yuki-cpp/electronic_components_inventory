@@ -72,9 +72,8 @@ updates and restarts.
 | Stop | `docker compose down` |
 | Reset a forgotten password | `docker compose exec inventory inventory --reset-password`, which prints a new code |
 
-**To bring an inventory from another computer:** close the app there and run `docker compose down` on the server. Copy
-`inventory-v2.sqlite3` from the [data folder](#your-data) into `data`, and start the server again. Your password and
-supplier keys come along.
+**To bring an inventory from another computer:** choose **Settings > Data > Save a backup** there, and restore that file in the
+same place on the server. Your supplier keys come along. The server keeps its own password.
 
 **To open it under a name** instead of a number, such as `http://nas:8765`, add the name to `compose.yaml` as shown there.
 Other names are refused, because websites could use them to reach the app through your browser.
@@ -131,10 +130,26 @@ not use it for 30 days.
 
 ### Your data
 
-Everything is in one folder, also shown under **Settings**. Copy it to make a backup.
+Everything is in one folder, also shown under **Settings**.
 
 - Windows: `%LOCALAPPDATA%\component-inventory`
 - Linux: `~/.local/share/component-inventory`
+
+#### Backup and restore
+
+**Settings > Data > Save a backup** saves one file with everything: parts, stock, KiCad files, datasheets, lists and settings.
+**Restore a backup** replaces the inventory with such a file, also on another computer or from an older version of the app.
+Your password, the devices that are signed in and the network access stay as they are.
+
+A backup is not encrypted and holds your supplier keys, so keep it private. It does not hold your password or the DigiKey
+sign-in for lists.
+
+The app also makes backups itself, in the folder `backups` in the data folder: before a new version upgrades your
+inventory, and before you restore a backup. It keeps the last three of each, and **Settings** lists them. They are complete
+copies on the same disk, so save one elsewhere now and then.
+
+To go back to an older version of the app, close it and replace `inventory-v2.sqlite3` in the data folder with a copy of the
+backup from before the upgrade.
 
 #### From an earlier build
 

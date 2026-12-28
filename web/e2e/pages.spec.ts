@@ -199,7 +199,7 @@ test('another device sees no keys, password or reset', async ({ page, open }) =>
   await open('/settings')
   await expect(page.getByRole('region', { name: 'Recently deleted parts' })).toBeVisible()
   await expect(page.getByRole('tab')).toHaveText(['Data', 'Appearance'])
-  for (const name of ['Password', 'Open on other devices', 'DigiKey', 'Mouser', 'Your data', 'Reset the inventory']) {
+  for (const name of ['Password', 'Open on other devices', 'DigiKey', 'Mouser', 'Backup and restore', 'Your data', 'Reset the inventory']) {
     await expect(page.getByRole('region', { name, exact: true })).toHaveCount(0)
   }
   await open('/parts?selected=STM32F103C8T6')
@@ -217,6 +217,47 @@ test('missing datasheets download in the background', async ({ browser }) => {
   const section = page.getByRole('region', { name: 'Datasheets' })
   await section.getByRole('button', { name: 'Download missing ones, using DigiKey' }).click()
   await expect(section).toContainText('Every part has a saved datasheet PDF', { timeout: 20_000 })
+  await page.close()
+  await stop()
+})
+
+test('a backup is saved and restored, and the inventory from before is kept', async ({ browser }) => {
+  // Has its own app, because it replaces the whole inventory.
+  const [app, stop] = await startApp()
+  const page = await browser.newPage()
+  await signIn(page, app)
+  await page.goto(app.url + '/settings#backups')
+  const section = page.getByRole('region', { name: 'Backup and restore' })
+  await expect(section).toContainText('There are none yet')
+  const saving = page.waitForEvent('download')
+  await section.getByRole('button', { name: 'Save a backup' }).click()
+  const download = await saving
+  expect(download.suggestedFilename()).toMatch(/^component-inventory-\d{4}-\d\d-\d\d\.sqlite3$/)
+  const file = await download.path()
+
+  await page.goto(app.url + '/parts?selected=SS14')
+  const details = page.getByRole('complementary', { name: 'Part details' })
+  await details.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: 'Delete part' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete part' }).click()
+  await expect(details).toHaveCount(0)
+
+  await page.goto(app.url + '/settings#backups')
+  const dialog = page.getByRole('alertdialog')
+  // A file that is no backup says so and changes nothing.
+  await section.getByLabel('Backup to restore').setInputFiles(`${app.folder}/samples/datasheet.pdf`)
+  await dialog.getByRole('button', { name: 'Replace and restore' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('not a backup of this app')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await section.getByLabel('Backup to restore').setInputFiles(file)
+  await dialog.getByRole('button', { name: 'Replace and restore' }).click()
+  await expect(page.getByText('The backup with 20 parts was restored.')).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+
+  await section.getByRole('button', { name: /^Restore the backup of/ }).click()
+  await dialog.getByRole('button', { name: 'Replace and restore' }).click()
+  await expect(page.getByText('The backup with 19 parts was restored.')).toBeVisible()
+  await expect(section.getByRole('button', { name: /^Restore the backup of/ })).toHaveCount(2)
   await page.close()
   await stop()
 })

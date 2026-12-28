@@ -6,7 +6,10 @@ from threading import Thread
 from cheroot.errors import MaxSizeExceeded
 from cheroot.wsgi import Server
 
-MAX_REQUEST = 65 * 1024 * 1024
+# Only a backup may be this large. The app itself refuses anything else over a few MB.
+MAX_REQUEST = 4 * 1024 * 1024 * 1024
+# How much of a refused request is still read. It is more than any file but a backup.
+MAX_UNREAD = 65 * 1024 * 1024
 
 
 def read_to_the_end(app):
@@ -19,8 +22,9 @@ def read_to_the_end(app):
     def answer(environ, start_response):
         response = app(environ, start_response)
         with suppress(OSError, ValueError, MaxSizeExceeded):
-            while environ['wsgi.input'].read(64 * 1024):
-                pass
+            unread = MAX_UNREAD
+            while unread > 0 and (data := environ['wsgi.input'].read(64 * 1024)):
+                unread -= len(data)
         return response
 
     return answer

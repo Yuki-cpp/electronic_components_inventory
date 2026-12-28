@@ -1,6 +1,13 @@
 export const count = (number: number, noun: string, plural = `${noun}s`) =>
   `${number.toLocaleString('en-US')} ${number === 1 ? noun : plural}`
 
+/** The size of a file, such as 3.4 MB. */
+export function fileSize(bytes: number) {
+  const megabytes = bytes / 1024 / 1024
+  if (megabytes < 0.1) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${megabytes.toLocaleString('en-US', { maximumFractionDigits: megabytes < 10 ? 1 : 0 })} MB`
+}
+
 export function joinNames(names: string[], word = 'and') {
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} ${word} ${names.at(-1)}`
 }

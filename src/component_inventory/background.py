@@ -81,6 +81,12 @@ class Job:
                     self.failed.extend({'id': waiting, 'error': skipped} for waiting, _option in self.queue)
                     self.queue.clear()
 
+    def cancel(self):
+        """Give up on the parts that are still waiting. The one that is being worked on is finished."""
+        with self.lock:
+            self.total -= len(self.queue[1:])
+            del self.queue[1:]
+
     def mark_seen(self):
         with self.lock:
             self.seen = not self.running

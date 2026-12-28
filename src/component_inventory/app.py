@@ -7,10 +7,12 @@ from platformdirs import user_downloads_dir
 from werkzeug.exceptions import HTTPException
 
 from . import auth, frontend
+from .api import backups as backups_api
 from .api import catalog, choices, files, find, library, matrix, orders, overview, parts, refill, session, settings
 from .api.common import ApiError
+from .backups import back_up_before_upgrade
 from .cad_search import new_cad_job
-from .database import close_db, init_db
+from .database import close_db, get_db, init_db
 from .datasheets import new_datasheet_job
 from .import_review import new_review_cache
 from .network import ALL_ADDRESSES, NETWORK_PORT, NetworkAccess, is_allowed_request
@@ -55,7 +57,8 @@ def create_app(config=None):
     Path(app.config['DATABASE']).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     app.teardown_appcontext(close_db)
     with app.app_context():
-        init_db()
+        back_up_before_upgrade()
+        init_db(get_db())
 
     # The order matters: strangers must not even learn whether a password is right.
     app.before_request(refuse_strangers)
@@ -74,6 +77,7 @@ def create_app(config=None):
         choices,
         find,
         settings,
+        backups_api,
         frontend,
     ):
         app.register_blueprint(part.bp)
@@ -131,9 +135,11 @@ def explain_http_error(error):
     if not is_api_request():
         return error
     if error.code == 413:
-        limit = {'files.add_files': files.MAX_CAD_UPLOAD, 'orders.upload_order': orders.MAX_UPLOAD}.get(
-            request.endpoint, orders.MAX_ORDER_PDF
-        )
+        limit = {
+            'files.add_files': files.MAX_CAD_UPLOAD,
+            'orders.upload_order': orders.MAX_UPLOAD,
+            'backups.restore_upload': backups_api.MAX_BACKUP,
+        }.get(request.endpoint, orders.MAX_ORDER_PDF)
         what = 'PDFs' if request.endpoint == 'orders.upload_order' else 'files'
         return ApiError(f'The {what} must be smaller than {limit // (1024 * 1024)} MB in total.', status=413).reply()
     texts = {404: 'That does not exist.', 500: 'Something went wrong in the app.'}

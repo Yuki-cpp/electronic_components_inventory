@@ -7,6 +7,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Backup and restore:** Settings > Data saves everything as one file, and restores such a file. Use it to be safe, or to move
+  to another computer or a server. Your password and the network access stay as they are when you restore.
+- **Automatic backups:** before a new version upgrades your inventory, the app saves a copy of it. It does the same before you
+  restore a backup, so that you can go back. The last three of each are listed in Settings > Data.
 - **Fetch KiCad files:** in a part's details, "Fetch from PartReel and EasyEDA" looks for the symbol, footprint and 3D model
   of exactly that part number and adds what it finds. EasyEDA's drawings are converted to KiCad. To fetch files for many
   parts, tick them in the list and choose "Fetch KiCad files". Adding your own files works as before.

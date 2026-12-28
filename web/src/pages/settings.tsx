@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
@@ -12,11 +12,11 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Switch } from '@/components/ui/switch'
-import { request } from '@/lib/api'
+import { downloadFile, errorMessages, request } from '@/lib/api'
 import { useApp, useChange, useRestore, useSession } from '@/lib/queries'
-import { count, joinNames } from '@/lib/text'
+import { count, fileSize, joinNames } from '@/lib/text'
 import { THEMES, useTheme } from '@/lib/theme'
-import type { DeletedPart, Settings } from '@/lib/types'
+import type { Backup, DeletedPart, Settings } from '@/lib/types'
 
 interface Reply {
   message: string
@@ -35,7 +35,7 @@ const send = (path: string, method: string, body?: unknown) =>
 const TABS = [
   { key: 'access', label: 'Access', settings: ['password', 'network'], isManaged: true },
   { key: 'suppliers', label: 'Suppliers', settings: ['digikey', 'digikey-lists', 'mouser'], isManaged: true },
-  { key: 'inventory', label: 'Data', settings: ['lists', 'datasheets', 'kicad-files', 'deleted', 'data', 'reset'] },
+  { key: 'inventory', label: 'Data', settings: ['lists', 'datasheets', 'kicad-files', 'deleted', 'backups', 'data', 'reset'] },
   { key: 'appearance', label: 'Appearance', settings: ['theme'] },
   { key: 'find-button', label: 'Find', settings: ['find'], isManaged: true },
 ]
@@ -103,6 +103,7 @@ export function SettingsPage() {
           <Deleted />
           {data && (
             <>
+              <Backups />
               <DataFolder folder={data.data_folder} copiedFrom={data.copied_from} />
               <Reset word={data.reset_word} />
             </>
@@ -932,13 +933,134 @@ function Deleted() {
   )
 }
 
+const REASONS = { 'before-upgrade': 'Before an upgrade', 'before-restore': 'Before a backup was restored' }
+
+function Backups() {
+  const client = useQueryClient()
+  const chooser = useRef<HTMLInputElement>(null)
+  // A file the user chose, or a backup that the app made.
+  const [wanted, setWanted] = useState<File | Backup>()
+  const { data, error } = useQuery({
+    queryKey: ['backups'],
+    queryFn: () => request<{ backups: Backup[]; max_kept: number }>('settings/backups'),
+  })
+  const save = useChange(() => downloadFile('settings/backups/save', {}), {
+    onSuccess: (name) => void toast.success(`Saved ${name}.`),
+  })
+  const restore = useChange(
+    (source: File | Backup) =>
+      source instanceof File
+        ? send('backups/upload', 'POST', source)
+        : send('backups/restore', 'POST', { name: source.name }),
+    {
+      quiet: true,
+      onSuccess: (reply) => {
+        report(reply)
+        setWanted(undefined)
+        // Previews and prices can belong to parts that are different now.
+        return client.invalidateQueries()
+      },
+    },
+  )
+  const ask = (source: File | Backup) => {
+    restore.reset()
+    setWanted(source)
+  }
+  const when = ({ saved_at }: Backup) => new Date(saved_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+  return (
+    <Setting
+      id="backups"
+      title="Backup and restore"
+      text="A backup is one file with everything: parts, stock, KiCad files, datasheets, lists and settings. Use it to be safe, or to move to another computer."
+    >
+      <div className="flex flex-wrap gap-2">
+        <BusyButton busy={save.isPending} onClick={() => save.mutate()}>
+          Save a backup
+        </BusyButton>
+        <Button variant="outline" onClick={() => chooser.current?.click()}>
+          Restore a backup…
+        </Button>
+        <input
+          ref={chooser}
+          type="file"
+          hidden
+          aria-label="Backup to restore"
+          accept=".sqlite3"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            // So that the same file can be chosen again.
+            event.target.value = ''
+            if (file) ask(file)
+          }}
+        />
+      </div>
+      <Note>
+        A backup holds your supplier keys, so keep it private. It does not hold your password or your DigiKey sign-in for lists.
+      </Note>
+      <Problem error={error} />
+      {data && (
+        <div className="space-y-3 border-t pt-5">
+          <h3 className="font-medium">Automatic backups</h3>
+          <p className="text-muted-foreground">
+            The app makes one before a new version upgrades your inventory, and before you restore a backup. It keeps the last{' '}
+            {data.max_kept} of each, in the folder below. {!data.backups.length && 'There are none yet.'}
+          </p>
+          {!!data.backups.length && (
+            <ul className="divide-y rounded-lg border">
+              {data.backups.map((backup) => (
+                <li key={backup.name} className="flex items-center gap-4 p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{when(backup)}</p>
+                    <p className="text-muted-foreground">
+                      {REASONS[backup.reason]}, {fileSize(backup.size)}
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Restore the backup of ${when(backup)}`}
+                    onClick={() => ask(backup)}
+                  >
+                    Restore
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={!!wanted}
+        title="Replace the whole inventory?"
+        text={
+          <>
+            Everything you have now is replaced by{' '}
+            {wanted instanceof File ? <b className="wrap-anywhere">{wanted.name}</b> : wanted && `the backup of ${when(wanted)}`}.
+            The app first makes a backup of what you have now, so you can go back. Your password and the network access stay as
+            they are.
+            {restore.error ? (
+              <span role="alert" className="mt-3 block text-destructive">
+                {errorMessages(restore.error).join(' ')}
+              </span>
+            ) : null}
+          </>
+        }
+        action="Replace and restore"
+        busy={restore.isPending}
+        onConfirm={() => wanted && restore.mutate(wanted)}
+        onClose={() => !restore.isPending && setWanted(undefined)}
+      />
+    </Setting>
+  )
+}
+
 function DataFolder({ folder, copiedFrom }: { folder: string; copiedFrom: string }) {
   const { is_server } = useApp()
   return (
     <Setting id="data" title="Your data" text={
         is_server
           ? 'The app keeps everything in this folder on the server. In a container, it is the folder you connected to it.'
-          : 'Copy this folder to back it up or to move it to another computer.'
+          : 'The app keeps everything in this folder, with the backups it makes itself.'
       }>
       <p>
         <code className="rounded bg-muted px-2 py-1 font-mono text-sm wrap-anywhere">{folder}</code>

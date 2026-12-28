@@ -5,7 +5,7 @@ import { readDrop } from './dropped-files'
 import { groupByLocation } from './locations'
 import { copyForm, describeValues, readForm, writeForm } from './part-form'
 import { sortParts } from './sort'
-import { backToPart, count, joinNames, partUrl, safeUrl } from './text'
+import { backToPart, count, fileSize, joinNames, partUrl, safeUrl } from './text'
 import type { ListedPart } from './types'
 
 const part = (id: string, more: Partial<ListedPart> = {}) =>
@@ -165,4 +165,8 @@ it('groups parts by location in natural order', () => {
 it('returns to a list as it was', () => {
   expect(backToPart('/parts?q=10k&selected=old', 'R 1')).toBe('/parts?q=10k&selected=R+1')
   expect(backToPart('/matrix?type=LEDs', 'R1')).toBe('/matrix?type=LEDs')
+})
+
+it('writes file sizes short', () => {
+  expect([300, 60_000, 3_600_000, 1_300_000_000].map(fileSize)).toEqual(['1 KB', '59 KB', '3.4 MB', '1,240 MB'])
 })

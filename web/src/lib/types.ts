@@ -340,6 +340,13 @@ export interface ChoiceList {
   max_length: number
 }
 
+export interface Backup {
+  name: string
+  reason: 'before-upgrade' | 'before-restore'
+  saved_at: string
+  size: number
+}
+
 export interface Settings {
   digikey: {
     is_on: boolean

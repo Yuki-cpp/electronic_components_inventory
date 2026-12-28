@@ -48,7 +48,8 @@ export async function requestFile(path: string, { method = 'GET', query, body, s
   const headers: Record<string, string> = {}
   if (method !== 'GET') headers['X-Inventory'] = '1'
   let content: BodyInit | undefined
-  if (body instanceof FormData) {
+  if (body instanceof FormData || body instanceof Blob) {
+    // A file is sent as it is, without loading it into memory.
     content = body
   } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'

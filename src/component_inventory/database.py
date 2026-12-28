@@ -3,13 +3,19 @@
 import re
 import secrets
 import sqlite3
+from contextlib import closing
+from functools import cache
 
 from flask import current_app, g
 
-from . import kicad
+from . import __version__, kicad
 from .categories import normalize_category
 from .specs import LED_COLORS
 
+# Raise this when older versions of the app could no longer use the inventory. They then refuse to, and damage nothing.
+DATABASE_FORMAT = 1
+# Which version of the app used the inventory last.
+VERSION_SETTING = 'app_version'
 # The source of files that the user added without saying where they are from.
 MY_FILES = 'My files'
 CAD_TABLES = {
@@ -33,11 +39,20 @@ CAD_TABLES = {
 }
 
 
+class NewerInventoryError(Exception):
+    """The inventory was changed by a newer version of the app in a way that this one does not know."""
+
+
+def connect(path):
+    db = sqlite3.connect(path)
+    db.row_factory = sqlite3.Row
+    db.execute('PRAGMA foreign_keys = ON')
+    return db
+
+
 def get_db():
     if 'db' not in g:
-        g.db = sqlite3.connect(current_app.config['DATABASE'])
-        g.db.row_factory = sqlite3.Row
-        g.db.execute('PRAGMA foreign_keys = ON')
+        g.db = connect(current_app.config['DATABASE'])
     return g.db
 
 
@@ -47,8 +62,42 @@ def close_db(_error=None):
         db.close()
 
 
-def init_db():
-    db = get_db()
+def describe_tables(db):
+    """Return the names of the columns of each table."""
+    tables = [row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()]
+    return {
+        table: {row['name'] for row in db.execute('SELECT name FROM pragma_table_info(?)', (table,))}
+        for table in tables
+    }
+
+
+@cache
+def current_tables():
+    with closing(connect(':memory:')) as db:
+        init_db(db)
+        return describe_tables(db)
+
+
+def check_format(db):
+    if db.execute('PRAGMA user_version').fetchone()[0] > DATABASE_FORMAT:
+        raise NewerInventoryError
+
+
+def needs_upgrade(db):
+    """Tell whether another version of the app used this inventory last, or one with other tables."""
+    check_format(db)
+    tables = describe_tables(db)
+    if 'components' not in tables:
+        return False
+    if any(columns - tables.get(table, set()) for table, columns in current_tables().items()):
+        return True
+    row = db.execute('SELECT value FROM settings WHERE name = ?', (VERSION_SETTING,)).fetchone()
+    return row is None or row['value'] != __version__
+
+
+def init_db(db):
+    """Create the tables, or upgrade those of an older version."""
+    check_format(db)
     has_choices = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'choices'").fetchone()
     db.executescript(
         """
@@ -196,6 +245,8 @@ def init_db():
     if 'source' not in {row['name'] for row in db.execute('PRAGMA table_info(component_cad)')}:
         add_cad_sources(db)
     db.execute("INSERT OR IGNORE INTO settings (name, value) VALUES ('instance_id', ?)", (secrets.token_hex(4),))
+    db.execute('INSERT OR REPLACE INTO settings (name, value) VALUES (?, ?)', (VERSION_SETTING, __version__))
+    db.execute(f'PRAGMA user_version = {DATABASE_FORMAT}')
     db.commit()
 
 
