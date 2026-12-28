@@ -5,6 +5,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Wider details:** beside the list, drag the left edge of a part's details to make them wider or narrower. The width is
+  kept on that device. Double-click the edge to go back to the usual width.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added

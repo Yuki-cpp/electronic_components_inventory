@@ -89,6 +89,47 @@ test('sections of the details fold to their title, and stay folded for other par
   await expect(details(page).getByRole('button', { name: 'Datasheet', exact: true })).toHaveAttribute('aria-expanded', 'false')
 })
 
+test('the details are made wider by dragging their edge, and stay that wide', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await open('/parts?selected=SS14')
+  const pane = page.getByRole('complementary', { name: 'Part details' })
+  const edge = pane.getByRole('separator', { name: 'Width of the details' })
+  const width = async () => Math.round((await pane.boundingBox())!.width)
+  const drag = async (by: number) => {
+    const { x, y, width: size } = (await edge.boundingBox())!
+    await page.mouse.move(x + size / 2, y + 200)
+    await page.mouse.down()
+    await page.mouse.move(x + size / 2 + by, y + 250, { steps: 5 })
+    await page.mouse.up()
+  }
+  await expect(pane.getByRole('heading', { name: 'SS14' })).toBeVisible()
+  expect(await width()).toBe(448)
+  await drag(-300)
+  await expect.poll(width).toBe(748)
+  await expect(edge).toHaveAttribute('aria-valuenow', '748')
+  await page.reload()
+  await expect.poll(width).toBe(748)
+  // The list always keeps some room, also in a smaller window.
+  await drag(-1500)
+  const list = page.getByRole('region', { name: 'Parts', exact: true })
+  expect((await list.boundingBox())!.width).toBeGreaterThan(400)
+  const widest = await width()
+  await page.setViewportSize({ width: 1250, height: 900 })
+  await expect.poll(width).toBeLessThan(600)
+  expect((await list.boundingBox())!.width).toBeGreaterThan(400)
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await expect.poll(width).toBe(widest)
+  await drag(1500)
+  await expect.poll(width).toBe(360)
+  await edge.dblclick()
+  await expect.poll(width).toBe(448)
+  // With the keyboard, the arrow keys change the width here and not the part.
+  await edge.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(width).toBe(480)
+  await expect(page).toHaveURL(/selected=SS14/)
+})
+
 test('a part is added, edited, renamed, deleted and brought back', async ({ page, open, expected }) => {
   expected.errors.push(/400/)
   await addPart(page, open, 'EDIT-1', async () => {

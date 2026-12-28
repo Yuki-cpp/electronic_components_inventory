@@ -16,6 +16,7 @@ import { Link, useLocation, useSearchParams } from 'react-router'
 import { BulkBar } from '@/components/bulk-bar'
 import { CategoryTree } from '@/components/category-tree'
 import { Empty, LoadingRows, Page, Problem, Segmented, Spinner, StockNumber } from '@/components/common'
+import { DetailsPane } from '@/components/details-pane'
 import { PartDetails } from '@/components/part-details'
 import { DatasheetLink, KicadFlags, ListTick, OrderMark, ValueAndSpecs } from '@/components/part-marks'
 import { SpecFilters } from '@/components/spec-filters'
@@ -73,7 +74,8 @@ export function PartsPage() {
   const [areFiltersOpen, setAreFiltersOpen] = useState(false)
   // Beside the list, which then shows fewer columns unless there is room for all. On small screens it opens on top.
   const isDocked = useMedia('(min-width: 1200px)')
-  const hasRoom = useMedia('(min-width: 2100px)')
+  const [detailsWidth, setDetailsWidth] = useStored<number | null>('details-width', null)
+  const hasRoom = useMedia(`(min-width: ${1652 + (detailsWidth ?? 448)}px)`)
   const isCompact = isDocked && !hasRoom && !!selected
   const hasTable = useMedia('(min-width: 768px)')
 
@@ -277,12 +279,9 @@ export function PartsPage() {
 
       {isDocked
         ? selected && (
-            <aside
-              aria-label="Part details"
-              className="sticky top-0 h-svh w-100 shrink-0 overflow-y-auto border-l bg-background min-[1600px]:w-md"
-            >
+            <DetailsPane width={detailsWidth} onResize={setDetailsWidth}>
               <PartDetails id={selected} onClose={close} previous={previous} next={next} onStep={step} />
-            </aside>
+            </DetailsPane>
           )
         : null}
       {!isDocked && (

@@ -192,7 +192,8 @@ minimum stock together, add them to a list, or delete them. Stock is only change
 Click the title of a section in the details to fold it away. It stays folded for every part until you open it again.
 
 The details open beside the list, or on top of it on a small screen. The left and right arrow keys go to the previous and
-next part, and Escape closes them.
+next part, and Escape closes them. Beside the list, drag their left edge to change the width, or double-click it for the
+usual width.
 
 **Stock history** in the details lists the last 50 changes, with your notes. **Undo** takes a change back by the same number
 of pieces, so later changes stay. Changes from before the app had this list are not in it.
