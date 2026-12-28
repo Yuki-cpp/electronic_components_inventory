@@ -243,7 +243,7 @@ test('KiCad files are added from a zip, asked about when several fit, and remove
   await addPart(page, open, 'FILES-1')
   const input = details(page).locator('input[type=file]').first()
   await input.setInputFiles(`${app.folder}/samples/two.zip`)
-  const choice = details(page).getByRole('combobox').last()
+  const choice = details(page).getByRole('combobox', { name: /Choose the one/ })
   await expect(choice).toBeVisible()
   await choice.selectOption({ index: 1 })
   await details(page).getByRole('button', { name: /Use|Add this|Continue|Choose/ }).last().click()

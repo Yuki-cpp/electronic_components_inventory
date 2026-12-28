@@ -17,7 +17,7 @@ computer.
   and datasheets
 - **Search and refill** from an empty matrix cell or your parts list, with the prices of both suppliers, and one DigiKey
   list or Mouser cart for many parts
-- **KiCad files** for each part, merged into one symbol library and one footprint library with the 3D
+- **KiCad files** for each part, fetched from PartReel and EasyEDA or added by you, merged into one symbol library and one footprint library with the 3D
   models inside, and previews of the symbol, footprint and 3D model in the part's details
 
 ![The stock matrix of resistors, by resistance and size](docs/screenshots/matrix.png)
@@ -245,15 +245,31 @@ locations, it has only the `location`. The address can be a device on your netwo
 
 ### KiCad
 
-Open a part and drop in its symbol, footprint and STEP file, or a zip from Ultra Librarian, SnapMagic or Component
+Open a part and choose **Fetch from PartReel and EasyEDA** to look for its symbol, footprint and 3D model. Only files for
+exactly its part number are added: the custom field `Manufacturer Part Number` if it has one, or else its ID. With a custom
+field `LCSC Part Number`, such as `C8734`, EasyEDA is asked for that part. To fetch files for many parts, tick them in the
+list and choose **Fetch KiCad files**.
+
+- [PartReel](https://partreel.com/) is an open registry that includes the libraries of CERN, Antmicro and others. Each of
+  these is a source of its own, and the details show its license.
+- [EasyEDA](https://easyeda.com/) has most parts that LCSC sells. The app converts its drawings to KiCad.
+  [JLCSearch](https://jlcsearch.tscircuit.com/) tells it which LCSC number a part has. EasyEDA offers no official way to
+  fetch its files, so this can stop working. Its [terms](https://easyeda.com/legal) allow personal, noncommercial use, so do
+  not pass the files on.
+
+You can also add files yourself. Drop in its symbol, footprint and STEP file, or a zip from Ultra Librarian, SnapMagic or Component
 Search Engine. Under **Get KiCad files from**, choose DigiKey, Mouser or Component Search Engine to open the part there
 in your browser, where you can look for such a zip. The app then offers to add it from your Downloads folder.
+
+A part can have files from several sources, whose style and quality differ. Choose under **Use the files from** which one the
+part uses. The symbol, footprint and 3D model always come from the same source. Your own files are sorted by the website of
+their zip if the app recognizes it. Otherwise they are under **My files**, or the name you enter.
 
 ![A part's details, with its stock, specifications, datasheet and KiCad files](docs/screenshots/part-details.png)
 
 The details then show the symbol, footprint and 3D model. Enlarge a preview to zoom in or to move it; drag a 3D model to
-turn it. This needs neither KiCad nor internet access. Previews are simplified, so check the files in KiCad before you
-order a board. 3D models over 30 MB are kept, but have no preview.
+turn it. This needs neither KiCad nor internet access. Previews are simplified and files can be wrong, so check them in
+KiCad and against the datasheet before you order a board. 3D models over 30 MB are kept, but have no preview.
 
 The 3D model stands on a piece of board with the footprint's pads. If it is in the wrong place, choose **Adjust position**
 under it. Position, rotation and scale mean the same as in KiCad, and the downloaded library uses them. Your files stay as
@@ -277,6 +293,9 @@ numbers, an order number, or the quantities for a list or cart. A Mouser cart al
 references. With both suppliers connected, the refill list asks both for prices. Everything else goes only to the one you
 choose. A supplier that is turned off or has no key is never contacted, but some buttons open the website of one that is
 turned on in your browser. Component Search Engine is only ever opened in your browser, with the part number to look for.
+
+When you choose to fetch KiCad files, the app contacts PartReel, JLCSearch and EasyEDA. It sends them no more than the part
+number or the numbers they gave for it.
 
 The address you enter for the Find button is contacted only when you press that button or try it in Settings.
 
@@ -370,5 +389,5 @@ The 3D previews use [occt-import-js](https://github.com/kovacsv/occt-import-js) 
 [Open CASCADE Technology](https://dev.opencascade.org), under the LGPL 2.1. It is an unchanged file of its own in the
 interface. To use another version, replace it in `web/package.json` and build the app again.
 
-This project is not affiliated with DigiKey, Mouser, KiCad, Ultra Librarian, SnapMagic, SamacSys or Component Search
-Engine.
+This project is not affiliated with DigiKey, Mouser, KiCad, Ultra Librarian, SnapMagic, SamacSys, Component Search
+Engine, PartReel, EasyEDA, LCSC or JLCSearch.

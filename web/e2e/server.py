@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests'))
 
+from fake_cad_sites import HOSTS, FakeCadSites  # noqa: E402
 from fake_digikey import FakeDigiKey, product  # noqa: E402
 from fake_mouser import ORDER_KEY, SEARCH_KEY, FakeMouser, part  # noqa: E402
 from made_up_cad import chip_footprint, chip_model, chip_symbol  # noqa: E402
@@ -114,10 +115,11 @@ def details(item, cheap=0.012):
 
 
 class FakeInternet:
-    """Answers for DigiKey, Mouser and every datasheet link."""
+    """Answers for DigiKey, Mouser, the websites with KiCad files and every datasheet link."""
 
     def __init__(self):
         self.urlopen = web.urlopen
+        self.cad_sites = FakeCadSites('ATMEGA328P-AU', pins=32)
         new = {'id': 'NEW-10K-0603', 'description': 'RES 10K OHM 1% 1/10W 0603'}
         items = [*PARTS, new]
         self.digikey = FakeDigiKey(
@@ -163,6 +165,8 @@ class FakeInternet:
         host = urlsplit(request.full_url).hostname
         if host == 'example.com':
             return io.BytesIO(PDF)
+        if host in HOSTS:
+            return self.cad_sites(request, timeout)
         if host == '127.0.0.1':
             # A device that a browser test plays, for the Find button.
             return self.urlopen(request, timeout=timeout)

@@ -6,7 +6,8 @@ import math
 
 from flask import Blueprint, current_app, request, send_file
 
-from .. import kicad, kicad_preview
+from .. import cad_sources, kicad, kicad_preview
+from ..cad_search import find_cad_files
 from ..database import get_db, use_symbol_datasheet
 from ..datasheets import (
     datasheet_job_status,
@@ -17,7 +18,7 @@ from ..datasheets import (
 )
 from ..downloads import MAX_CAD_UPLOAD, find_kicad_zips
 from ..network import shares_downloads
-from ..parts import find_components, get_cad_filenames
+from ..parts import find_components
 from ..suppliers import SUPPLIERS, connect, search_url
 from ..web import SupplierError, is_pdf
 from .common import ApiError, body, text_field
@@ -25,6 +26,7 @@ from .parts import NOT_FOUND, require_part
 
 bp = Blueprint('files', __name__, url_prefix='/api')
 
+NO_SOURCE = 'That part has no files from there.'
 # Larger models would take a browser too long, above all on a phone.
 MAX_MODEL_PREVIEW = 30 * 1024 * 1024
 
@@ -49,24 +51,77 @@ def add_files():
             raise kicad.KicadError('Choose at least one file.')
         datasheet = read_uploaded_datasheet(uploads)
         files = read_uploaded_cad(uploads, request.form, request.form.get('symbol_name') or component_id)
+        source = ' '.join(request.form.get('source', '').split()) or cad_sources.recognize_source(uploads)
+        if len(source) > cad_sources.MAX_NAME:
+            raise kicad.KicadError(f'The name of the source can have at most {cad_sources.MAX_NAME} characters.')
+        if files:
+            cad_sources.save_files(component_id, source, files)
+            cad_sources.use_source(component_id, source)
     except kicad.ChoiceNeeded as error:
         raise ApiError(str(error), status=409, choice={'field': error.field, 'options': error.options}) from None
     except kicad.KicadError as error:
         raise ApiError(str(error)) from None
 
-    db.executemany(
-        'INSERT OR REPLACE INTO component_cad (component_id, kind, filename, content) VALUES (?, ?, ?, ?)',
-        [(component_id, kind, filename, content) for kind, (filename, content) in files.items()],
-    )
-    if 'footprint' in files or 'model' in files:
-        forget_placement(db, component_id)
     if 'symbol' in files:
         use_symbol_datasheet(db, component_id, files['symbol'][1])
     if datasheet:
         save_datasheet(db, component_id, datasheet)
     db.commit()
     added = [kicad.KIND_LABELS[kind] for kind in kicad.KINDS if kind in files] + ['Datasheet'] * bool(datasheet)
-    return {'message': f'Added: {", ".join(added)}.', **file_state(component_id)}
+    place = f' to “{source}”' if files else ''
+    return {'message': f'Added{place}: {", ".join(added)}.', **file_state(component_id)}
+
+
+@bp.post('/part/files/fetch')
+def fetch_files():
+    """Look for the part's KiCad files on the websites that allow it, and add what they have as sources."""
+    component = require_part()
+    component_id = component['id']
+    results = find_cad_files(component)
+    db = get_db()
+    # The search takes a while, and the part may be gone by now.
+    if not db.execute('SELECT 1 FROM components WHERE id = ?', (component_id,)).fetchone():
+        raise ApiError(NOT_FOUND, status=404)
+    sites = []
+    for name, found, problem in results:
+        added = [source['source'] for source in found if cad_sources.save_fetched(component_id, source)]
+        for source in found:
+            if 'symbol' in source['files']:
+                use_symbol_datasheet(db, component_id, source['files']['symbol'][1])
+        sites.append(
+            {'name': name, 'found': [source['source'] for source in found], 'added': added, 'problem': problem}
+        )
+    cad_sources.use_any_source(component_id)
+    db.commit()
+    return {'sites': sites, **file_state(component_id)}
+
+
+@bp.put('/part/source')
+def change_source():
+    """Choose whose files the previews and the KiCad library use for a part."""
+    component_id = require_part()['id']
+    source = text_field(body(), 'source')
+    if not cad_sources.use_source(component_id, source):
+        raise ApiError(NO_SOURCE, status=404)
+    get_db().commit()
+    return {'message': f'This part now uses the files from “{source}”.', **file_state(component_id)}
+
+
+@bp.delete('/part/source')
+def remove_source():
+    component_id = require_part()['id']
+    source = read_source(component_id)
+    cad_sources.remove_source(component_id, source)
+    get_db().commit()
+    return {'message': f'The files from “{source}” were removed.', **file_state(component_id)}
+
+
+def read_source(component_id):
+    """Return the source that the address names, or else the one in use."""
+    source = request.args.get('source') or cad_sources.used_source(component_id)
+    if source is None:
+        raise ApiError(NO_SOURCE, status=404)
+    return source
 
 
 def read_download(name):
@@ -109,11 +164,11 @@ def remove_cad_file():
     kind = request.args.get('kind')
     if kind not in kicad.KINDS:
         raise ApiError('Choose which file to remove.')
-    db = get_db()
-    db.execute('DELETE FROM component_cad WHERE component_id = ? AND kind = ?', (component_id, kind))
-    if kind != 'symbol':
-        forget_placement(db, component_id)
-    db.commit()
+    source = read_source(component_id)
+    cad_sources.remove_file(component_id, source, kind)
+    if not cad_sources.read_files(component_id, source):
+        cad_sources.remove_source(component_id, source)
+    get_db().commit()
     return {'message': f'{kicad.KIND_LABELS[kind]} removed.', **file_state(component_id)}
 
 
@@ -152,7 +207,10 @@ def show_placement():
     supplied = kicad.read_placement(footprint, filename, model)
     row = (
         get_db()
-        .execute('SELECT placement FROM component_placement WHERE component_id = ?', (request.args.get('id', ''),))
+        .execute(
+            'SELECT placement FROM component_placement WHERE component_id = ? AND source = ?',
+            (request.args['id'], read_source(request.args['id'])),
+        )
         .fetchone()
     )
     return {'placement': json.loads(row['placement']) if row else supplied, 'supplied': supplied}
@@ -165,8 +223,8 @@ def change_placement():
     placement = read_placement(body())
     db = get_db()
     db.execute(
-        'INSERT OR REPLACE INTO component_placement (component_id, placement) VALUES (?, ?)',
-        (request.args['id'], json.dumps(placement)),
+        'INSERT OR REPLACE INTO component_placement (component_id, source, placement) VALUES (?, ?, ?)',
+        (request.args['id'], read_source(request.args['id']), json.dumps(placement)),
     )
     db.commit()
     return {'message': 'The placement of the 3D model was saved.'}
@@ -175,15 +233,10 @@ def change_placement():
 @bp.delete('/part/placement')
 def reset_placement():
     component_id = require_part()['id']
-    db = get_db()
-    forget_placement(db, component_id)
-    db.commit()
+    source = request.args.get('source') or cad_sources.used_source(component_id)
+    cad_sources.forget_placement(component_id, source)
+    get_db().commit()
     return {'message': "The 3D model is back where the supplier's files have it."}
-
-
-def forget_placement(db, component_id):
-    """A placement only fits the files it was made for."""
-    db.execute('DELETE FROM component_placement WHERE component_id = ?', (component_id,))
 
 
 def read_placement(form):
@@ -205,11 +258,14 @@ def read_placement(form):
 
 
 def require_cad_file(kind):
+    """Return the name and content of a file from the source that the address names, or from the one in use."""
+    component_id = request.args.get('id', '')
+    source = request.args.get('source') or cad_sources.used_source(component_id)
     row = (
         get_db()
         .execute(
-            'SELECT filename, content FROM component_cad WHERE component_id = ? AND kind = ?',
-            (request.args.get('id', ''), kind),
+            'SELECT filename, content FROM component_cad WHERE component_id = ? AND source = ? AND kind = ?',
+            (component_id, source, kind),
         )
         .fetchone()
     )
@@ -311,9 +367,11 @@ def file_state(component_id):
     db = get_db()
     row = db.execute('SELECT datasheet_url FROM components WHERE id = ?', (component_id,)).fetchone()
     saved = db.execute('SELECT 1 FROM component_datasheet WHERE component_id = ?', (component_id,)).fetchone()
+    sources = cad_sources.list_sources([component_id])[component_id]
     return {
         'files': {
-            'cad': get_cad_filenames([component_id])[component_id],
+            'cad': next((source['files'] for source in sources if source['is_used']), {}),
+            'cad_sources': sources,
             'datasheet_url': row['datasheet_url'] if row else None,
             'has_datasheet': saved is not None,
         }

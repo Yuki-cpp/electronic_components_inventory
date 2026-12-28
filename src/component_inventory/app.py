@@ -13,6 +13,7 @@ from .database import close_db, init_db
 from .datasheets import new_datasheet_job
 from .import_review import new_review_cache
 from .network import ALL_ADDRESSES, NETWORK_PORT, NetworkAccess, is_allowed_request
+from .partreel import new_list
 from .paths import DATABASE_NAME, data_folder
 from .web import SupplierError
 
@@ -46,6 +47,7 @@ def create_app(config=None):
     app.extensions['products'] = {}
     app.extensions['digikey_filters'] = {}
     app.extensions['datasheet_job'] = new_datasheet_job()
+    app.extensions['partreel_list'] = new_list()
     app.extensions['network'] = NetworkAccess(app)
 
     Path(app.config['DATABASE']).parent.mkdir(parents=True, exist_ok=True, mode=0o700)

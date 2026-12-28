@@ -177,6 +177,14 @@ def unzip(filename, data):
     return files
 
 
+def zip_names(data):
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            return archive.namelist()
+    except zipfile.BadZipFile:
+        return []
+
+
 def select_files(uploads, choices):
     """Pick one file of each kind from [(filename, data)], looking inside zips.
 
@@ -394,16 +402,21 @@ def add_footprint(footprints, part, data, model):
     return name
 
 
+def step_corners(step):
+    """Return the corners of a STEP model as (x, y, z)."""
+    points = {match[1]: match.groups()[1:] for match in STEP_POINT_RE.finditer(step)}
+    try:
+        return [tuple(map(float, points[key])) for key in STEP_CORNER_RE.findall(step) if key in points]
+    except ValueError:
+        return []
+
+
 def stands_on_y(step):
     """Tell whether a STEP model uses Y as "up", as many SnapMagic models do. KiCad uses Z.
 
     Such a model rests on Y = 0 and is centred on both X and Z. A Z-up one rests on Z = 0 instead.
     """
-    points = {match[1]: match.groups()[1:] for match in STEP_POINT_RE.finditer(step)}
-    try:
-        corners = [tuple(map(float, points[key])) for key in STEP_CORNER_RE.findall(step) if key in points]
-    except ValueError:
-        return False
+    corners = step_corners(step)
     if not corners:
         return False
     axes = zip(*corners, strict=True)

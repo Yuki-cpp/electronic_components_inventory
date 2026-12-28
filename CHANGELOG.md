@@ -7,6 +7,12 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Fetch KiCad files:** in a part's details, "Fetch from PartReel and EasyEDA" looks for the symbol, footprint and 3D model
+  of exactly that part number and adds what it finds. EasyEDA's drawings are converted to KiCad. To fetch files for many
+  parts, tick them in the list and choose "Fetch KiCad files". Adding your own files works as before.
+- **Files from several sources:** a part can have KiCad files from more than one place, such as EasyEDA and Ultra Librarian.
+  Choose in its details which one the previews and the KiCad library use. A symbol, footprint and 3D model always come from
+  the same source. The files you already have are under "My files".
 - **Wider details:** beside the list, drag the left edge of a part's details to make them wider or narrower. The width is
   kept on that device. Double-click the edge to go back to the usual width.
 - **Unstable Docker image:** use the tag `unstable` instead of `latest` to try what is not released yet. It is built from

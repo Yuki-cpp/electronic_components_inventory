@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { loadModel } from '@/lib/model'
-import { KEEP, useDrawing, usePlacement } from '@/lib/preview-queries'
+import { KEEP, useDrawing, usedSource, usePlacement } from '@/lib/preview-queries'
 import type { Part, Placement } from '@/lib/types'
 import ModelView from './model-view'
 import { Failure, Waiting } from './states'
@@ -10,9 +10,10 @@ import { Failure, Waiting } from './states'
 /** Shows the model where it was saved, or where a page that changes the placement wants it. */
 export default function ModelPreview({ part, isLarge, placement }: { part: Part; isLarge: boolean; placement?: Placement }) {
   const filename = part.cad.model ?? ''
+  const source = usedSource(part)
   const model = useQuery({
-    queryKey: ['preview', part.id, 'model', filename],
-    queryFn: ({ signal }) => loadModel(part.id, filename, signal),
+    queryKey: ['preview', part.id, 'model', source, filename],
+    queryFn: ({ signal }) => loadModel(part.id, source, filename, signal),
     // Typed arrays need no comparing.
     structuralSharing: false,
     ...KEEP,

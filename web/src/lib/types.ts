@@ -3,6 +3,19 @@
 export type SupplierKey = 'digikey' | 'mouser'
 export type FileKind = 'symbol' | 'footprint' | 'model'
 
+/** Where some of a part's KiCad files are from. The files of different sources are never mixed. */
+export interface CadSource {
+  name: string
+  /** Its files are the ones that count for the part. One source always is, if there are any. */
+  is_used: boolean
+  /** The app fetched it, rather than the user adding the files. */
+  is_fetched: boolean
+  details: string
+  license: string
+  url: string
+  files: Partial<Record<FileKind, string>>
+}
+
 export interface DrawingText {
   style: string
   /** Each piece of the text, and whether it has a bar over it. */
@@ -74,6 +87,8 @@ export interface Overview {
   units: { capacitance: string[]; inductance: string[] }
   matrix_types: string[]
   file_kinds: { key: FileKind; label: string }[]
+  /** What the user may call the place where files are from. */
+  cad_source_names: string[]
   /** Whether Settings has an address for the Find button. */
   can_find: boolean
   suggestions: Record<ListName, string[]>
@@ -104,7 +119,9 @@ export interface Part {
   value_key: string
   datasheet_url: string | null
   has_datasheet: boolean
+  /** The files of the source in use. */
   cad: Partial<Record<FileKind, string>>
+  cad_sources: CadSource[]
   specs: [string, string][]
   custom_fields: CustomField[]
   search_urls: Record<SupplierKey | 'componentsearch', string>
@@ -161,12 +178,19 @@ export interface Lookup {
 
 export interface PartFiles {
   cad: Partial<Record<FileKind, string>>
+  cad_sources: CadSource[]
   datasheet_url: string | null
   has_datasheet: boolean
 }
 
 export interface FilesReply {
   message: string
+  files: PartFiles
+}
+
+export interface FetchReply {
+  /** What each website had. 'added' leaves out the sources that were the same before. */
+  sites: { name: string; found: string[]; added: string[]; problem: string }[]
   files: PartFiles
 }
 

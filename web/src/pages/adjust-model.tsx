@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { request } from '@/lib/api'
 import { PLACEMENT_GROUPS as GROUPS, readNumber, round, stepBy } from '@/lib/placement'
-import { usePlacement } from '@/lib/preview-queries'
+import { usedSource, usePlacement } from '@/lib/preview-queries'
 import { useChange, usePart } from '@/lib/queries'
 import { partUrl } from '@/lib/text'
 import type { Part, Placement } from '@/lib/types'
@@ -60,7 +60,7 @@ function Editor({ part, saved, supplied }: { part: Part; saved: Placement; suppl
     toast.success(message)
     void navigate(partUrl(part.id))
   }
-  const query = { id: part.id }
+  const query = { id: part.id, source: usedSource(part) }
   const save = useChange(
     () => request<{ message: string }>('part/placement', { method: 'PUT', query, body: placement }),
     { onSuccess: leave },

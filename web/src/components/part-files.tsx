@@ -1,18 +1,22 @@
 /** The datasheet and the KiCad files of a part. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { ExternalLinkIcon, UploadIcon, XIcon } from 'lucide-react'
+import { ExternalLinkIcon, SearchIcon, Trash2Icon, UploadIcon, XIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type DragEvent } from 'react'
 import { toast } from 'sonner'
 
-import { BusyButton, OutLink, Problem, Spinner } from '@/components/common'
+import { Combobox } from '@/components/combobox'
+import { BusyButton, ConfirmDialog, OutLink, Problem, Spinner } from '@/components/common'
 import { LabeledField } from '@/components/part-fields'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { ApiError, apiUrl, request } from '@/lib/api'
+import { summarize } from '@/lib/cad-sites'
 import { readDrop } from '@/lib/dropped-files'
 import { showProblem, useApp, useChange } from '@/lib/queries'
-import type { FileKind, FilesReply, Part, SupplierKey } from '@/lib/types'
+import { safeUrl } from '@/lib/text'
+import type { CadSource, FetchReply, FileKind, FilesReply, Part, SupplierKey } from '@/lib/types'
 import { Section } from './part-details'
 
 // Not part of the page, so that opening a part does not wait for it.
@@ -141,9 +145,14 @@ const HINTS: Record<Source, string> = {
 const WATCH_TIME = 30 * 60 * 1000
 
 export function KicadSection({ part, files }: { part: Part; files: Files }) {
-  const { enabled, file_kinds, can_manage, is_server } = useApp()
+  const { enabled, file_kinds, can_manage, is_server, cad_source_names } = useApp()
   const [watch, setWatch] = useState<{ source: Source; since: number } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [origin, setOrigin] = useState('')
+  const used = part.cad_sources.find((source) => source.is_used)
+  // Without a name, the app recognizes the website of a zip.
+  const add = (chosen: File[], choices: Record<string, string> = {}) =>
+    files.upload({ files: chosen, choices: origin.trim() ? { ...choices, source: origin.trim() } : choices })
   const remove = useChange(
     (kind: FileKind) => request<FilesReply>('part/files', { method: 'DELETE', query: { id: part.id, kind } }),
     { onSuccess: ({ message }) => void toast.success(message) },
@@ -173,7 +182,7 @@ export function KicadSection({ part, files }: { part: Part; files: Files }) {
     setIsDragging(false)
     try {
       const dropped = await readDrop(event.dataTransfer)
-      if (dropped.length) files.upload({ files: dropped, choices: {} })
+      if (dropped.length) add(dropped)
       else toast.error('That folder holds no KiCad or STEP files.')
     } catch {
       toast.error('Those files could not be read. Try choosing them instead.')
@@ -186,8 +195,11 @@ export function KicadSection({ part, files }: { part: Part; files: Files }) {
   ]
   return (
     <Section title="KiCad files">
-      {file_kinds.some(({ key }) => part.cad[key]) && <PreviewsWhenSeen part={part} />}
-      <ul className="divide-y rounded-lg border text-sm">
+      <FetchFiles part={part} />
+      {part.cad_sources.length > 0 && <Sources part={part} />}
+      {/* Starts over with another source, so that its first picture shows. */}
+      {used && file_kinds.some(({ key }) => part.cad[key]) && <PreviewsWhenSeen key={used.name} part={part} />}
+      {used && <ul aria-label={`Files from ${used.name}`} className="divide-y rounded-lg border text-sm">
         {file_kinds.map(({ key, label }) => (
           <li key={key} className="flex min-h-10 items-center gap-3 px-3">
             <span className="w-20 shrink-0 text-muted-foreground">{label}</span>
@@ -208,7 +220,7 @@ export function KicadSection({ part, files }: { part: Part; files: Files }) {
             )}
           </li>
         ))}
-      </ul>
+      </ul>}
 
       <label
         onDragOver={(event) => {
@@ -244,11 +256,28 @@ export function KicadSection({ part, files }: { part: Part; files: Files }) {
           onChange={(event) => {
             const chosen = [...(event.target.files ?? [])]
             event.target.value = ''
-            if (chosen.length) files.upload({ files: chosen, choices: {} })
+            if (chosen.length) add(chosen)
           }}
         />
       </label>
       {files.choice && <ChoiceForm choice={files.choice} files={files} />}
+      <LabeledField label="Where your files are from" optional>
+        {(id) => (
+          <Combobox
+            id={id}
+            maxLength={60}
+            placeholder="Recognized from the zip, or “My files”"
+            value={origin}
+            onChange={setOrigin}
+            options={[
+              ...new Set([
+                ...part.cad_sources.filter((source) => !source.is_fetched).map((source) => source.name),
+                ...cad_source_names,
+              ]),
+            ]}
+          />
+        )}
+      </LabeledField>
 
       <div className="space-y-2">
         <p className="text-xs font-medium">Get KiCad files from</p>
@@ -271,12 +300,123 @@ export function KicadSection({ part, files }: { part: Part; files: Files }) {
             {...watch}
             onAdd={(download) => {
               setWatch(null)
-              files.upload({ files: [], choices: { download } })
+              add([], { download })
             }}
             onEnd={() => setWatch(null)}
           />
         ))}
     </Section>
+  )
+}
+
+/** Looks on the websites that let the app fetch files. */
+function FetchFiles({ part }: { part: Part }) {
+  const client = useQueryClient()
+  const fetchThem = useChange(
+    () => request<FetchReply>('part/files/fetch', { method: 'POST', query: { id: part.id } }),
+    { quiet: true, onSuccess: () => void client.resetQueries({ queryKey: ['preview', part.id] }) },
+  )
+  return (
+    <div className="space-y-2">
+      <BusyButton variant="outline" size="sm" className="pointer-coarse:h-10" busy={fetchThem.isPending} onClick={() => fetchThem.mutate()}>
+        <SearchIcon aria-hidden /> Fetch from PartReel and EasyEDA
+      </BusyButton>
+      <div role="status" className="text-sm">
+        {fetchThem.isPending ? (
+          <p className="text-muted-foreground">Looking for this part number. This can take a while.</p>
+        ) : (
+          fetchThem.data && (
+            <ul className="space-y-1">
+              {fetchThem.data.sites.map((site) => (
+                <li key={site.name} className={cn('wrap-anywhere', !site.added.length && 'text-muted-foreground')}>
+                  {summarize(site)}
+                </li>
+              ))}
+            </ul>
+          )
+        )}
+      </div>
+      <Problem error={fetchThem.error} />
+    </div>
+  )
+}
+
+/** Lets the user choose whose files the part uses. The files of different sources are never mixed. */
+function Sources({ part }: { part: Part }) {
+  const { file_kinds } = useApp()
+  const [doomed, setDoomed] = useState<CadSource | null>(null)
+  const use = useChange((source: string) =>
+    request<FilesReply>('part/source', { method: 'PUT', query: { id: part.id }, body: { source } }),
+  )
+  const remove = useChange(
+    (source: string) => request<FilesReply>('part/source', { method: 'DELETE', query: { id: part.id, source } }),
+    {
+      onSuccess: ({ message }) => {
+        setDoomed(null)
+        toast.success(message)
+      },
+    },
+  )
+  const used = part.cad_sources.find((source) => source.is_used)?.name
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-medium" id="cad-sources">
+        Use the files from
+      </p>
+      <RadioGroup
+        aria-labelledby="cad-sources"
+        className="gap-0 divide-y rounded-lg border text-sm"
+        value={use.isPending ? use.variables : used}
+        onValueChange={(name) => use.mutate(name)}
+      >
+        {part.cad_sources.map((source) => (
+          <div key={source.name} className="flex items-start gap-1 pr-1">
+            <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 py-2.5 pl-3">
+              <RadioGroupItem value={source.name} aria-label={source.name} className="mt-0.5" />
+              <span className="min-w-0 wrap-anywhere">
+                <span className="font-medium">{source.name}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {file_kinds
+                    .filter(({ key }) => source.files[key])
+                    .map(({ label }) => label)
+                    .join(', ')}
+                </span>
+                {(source.details || source.license) && (
+                  <span className="block text-xs text-muted-foreground">
+                    {[source.details, source.license && `license ${source.license}`].filter(Boolean).join(', ')}
+                  </span>
+                )}
+              </span>
+            </label>
+            {safeUrl(source.url) && (
+              <Button asChild variant="ghost" size="icon" className="mt-0.5 size-8 pointer-coarse:size-11">
+                <a href={source.url} target="_blank" rel="noopener noreferrer" aria-label={`Open the page of ${source.name}`}>
+                  <ExternalLinkIcon />
+                </a>
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="mt-0.5 size-8 pointer-coarse:size-11"
+              aria-label={`Remove the files from ${source.name}`}
+              onClick={() => setDoomed(source)}
+            >
+              <Trash2Icon />
+            </Button>
+          </div>
+        ))}
+      </RadioGroup>
+      <ConfirmDialog
+        open={!!doomed}
+        title={`Remove the files from ${doomed?.name}?`}
+        text={doomed?.is_fetched ? 'You can fetch them again later.' : 'The app keeps no copy of them.'}
+        action="Remove files"
+        busy={remove.isPending}
+        onConfirm={() => doomed && remove.mutate(doomed.name)}
+        onClose={() => setDoomed(null)}
+      />
+    </div>
   )
 }
 

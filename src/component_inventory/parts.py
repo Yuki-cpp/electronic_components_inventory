@@ -8,8 +8,9 @@ from difflib import get_close_matches
 from urllib.parse import quote
 
 from . import digikey, kicad, mouser
+from .cad_sources import list_sources
 from .categories import normalize_category
-from .database import get_db
+from .database import MY_FILES, get_db
 from .forms import capacitance_field, decimal_input, inductance_field
 from .specs import COMPONENT_TYPES, describe_specs, value_key
 from .units import CURRENT_SUFFIXES, RESISTANCE_SUFFIXES, decimal_text
@@ -19,6 +20,7 @@ from .values import read_value, split_search
 PART_TABLES = (
     ('components', 'id'),
     ('component_fields', 'component_id'),
+    ('cad_sources', 'component_id'),
     ('component_cad', 'component_id'),
     ('component_placement', 'component_id'),
     ('component_datasheet', 'component_id'),
@@ -182,7 +184,7 @@ def add_related_data(components):
     for row in db.execute('SELECT component_id, name, value FROM component_fields ORDER BY id'):
         if row['component_id'] in custom_fields:
             custom_fields[row['component_id']].append({'name': row['name'], 'value': row['value']})
-    cad = get_cad_filenames(custom_fields)
+    cad_sources = list_sources(custom_fields)
     with_datasheet = {row[0] for row in db.execute('SELECT component_id FROM component_datasheet')}
     in_refill = {row[0] for row in db.execute('SELECT component_id FROM refill_items')}
     on_order = {row['component_id']: dict(row) for row in db.execute('SELECT * FROM order_marks')}
@@ -191,7 +193,9 @@ def add_related_data(components):
         component_id = component['id']
         component.update(
             custom_fields=custom_fields[component_id],
-            cad=cad[component_id],
+            cad_sources=cad_sources[component_id],
+            # What counts for the part are the files of the source in use.
+            cad=next((source['files'] for source in cad_sources[component_id] if source['is_used']), {}),
             is_low=is_low(component),
             in_library=component_id in in_library,
             in_refill=component_id in in_refill,
@@ -240,15 +244,6 @@ def find_by_part_number(components, part_number):
             )
         )
     ]
-
-
-def get_cad_filenames(component_ids):
-    """Return {component_id: {kind: filename}} without loading the files themselves."""
-    filenames = {component_id: {} for component_id in component_ids}
-    for row in get_db().execute('SELECT component_id, kind, filename FROM component_cad'):
-        if row['component_id'] in filenames:
-            filenames[row['component_id']][row['kind']] = row['filename']
-    return filenames
 
 
 def insert_component(db, component, custom_fields):
@@ -302,6 +297,12 @@ def move_to_deleted(db, component_id):
 
 
 def restore_rows(db, tables):
+    if 'cad_sources' not in tables and tables.get('component_cad'):
+        # Deleted before v1.2.0, when a part had files from one source.
+        component_id = tables['component_cad'][0]['component_id']
+        tables['cad_sources'] = [{'component_id': component_id, 'source': MY_FILES, 'is_used': 1}]
+        for table in ('component_cad', 'component_placement'):
+            tables[table] = [{**row, 'source': MY_FILES} for row in tables.get(table, [])]
     for table, _column in PART_TABLES:
         for row in tables.get(table, []):
             if table == 'component_fields':

@@ -52,8 +52,11 @@ export function convert(request: ModelRequest, signal: AbortSignal, longest = LO
   })
 }
 
-export async function loadModel(id: string, filename: string, signal: AbortSignal) {
-  const [program, reply] = await Promise.all([loadProgram(signal), requestFile('part/model', { query: { id }, signal })])
+export async function loadModel(id: string, source: string, filename: string, signal: AbortSignal) {
+  const [program, reply] = await Promise.all([
+    loadProgram(signal),
+    requestFile('part/model', { query: { id, source }, signal }),
+  ])
   const step = await reply.arrayBuffer()
   try {
     return await convert({ program, step }, signal)

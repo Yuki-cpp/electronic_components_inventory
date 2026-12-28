@@ -88,14 +88,15 @@ class HistoryTests(AppTestCase):
         with closing(sqlite3.connect(self.database)) as db:
             db.executescript((Path(__file__).parent / 'version_1.sql').read_text(encoding='utf-8'))
         tables = ('components', 'component_fields', 'component_cad', 'refill_items', 'library_items', 'deleted_parts')
-        before = {table: [tuple(row.values()) for row in self.rows(f'SELECT * FROM {table}')] for table in tables}
+        before = {table: self.rows(f'SELECT * FROM {table}') for table in tables}
         for _start in range(2):
             self.restart()
         for table, rows in before.items():
             with self.subTest(table=table):
-                after = [tuple(row.values()) for row in self.rows(f'SELECT * FROM {table}')]
-                # Newer columns are added at the end.
-                self.assertEqual([row[: len(old)] for row, old in zip(after, rows, strict=True)], rows)
+                after = self.rows(f'SELECT * FROM {table}')
+                # Newer versions add columns.
+                kept = [{column: row[column] for column in old} for row, old in zip(after, rows, strict=True)]
+                self.assertEqual(kept, rows)
         self.assertEqual(self.changes('MCU'), [])
         self.change(3, part_id='MCU')
         self.undo(self.changes('MCU')[0], part_id='MCU')

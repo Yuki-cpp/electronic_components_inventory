@@ -10,6 +10,28 @@ from . import kicad
 from .categories import normalize_category
 from .specs import LED_COLORS
 
+# The source of files that the user added without saying where they are from.
+MY_FILES = 'My files'
+CAD_TABLES = {
+    'component_cad': """CREATE TABLE component_cad (
+        component_id TEXT NOT NULL,
+        source TEXT NOT NULL COLLATE NOCASE,
+        kind TEXT NOT NULL CHECK (kind IN ('symbol', 'footprint', 'model')),
+        filename TEXT NOT NULL,
+        content BLOB NOT NULL,
+        PRIMARY KEY (component_id, source, kind),
+        FOREIGN KEY (component_id, source) REFERENCES cad_sources ON DELETE CASCADE ON UPDATE CASCADE
+    )""",
+    # Where the user put the 3D model on the footprint, as JSON. Without it, the footprint's own placement counts.
+    'component_placement': """CREATE TABLE component_placement (
+        component_id TEXT NOT NULL,
+        source TEXT NOT NULL COLLATE NOCASE,
+        placement TEXT NOT NULL,
+        PRIMARY KEY (component_id, source),
+        FOREIGN KEY (component_id, source) REFERENCES cad_sources ON DELETE CASCADE ON UPDATE CASCADE
+    )""",
+}
+
 
 def get_db():
     if 'db' not in g:
@@ -49,17 +71,16 @@ def init_db():
             name TEXT NOT NULL,
             value TEXT NOT NULL
         );
-        CREATE TABLE IF NOT EXISTS component_cad (
+        -- A part can have KiCad files from several sources. They stay together, and one source is in use.
+        CREATE TABLE IF NOT EXISTS cad_sources (
             component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
-            kind TEXT NOT NULL CHECK (kind IN ('symbol', 'footprint', 'model')),
-            filename TEXT NOT NULL,
-            content BLOB NOT NULL,
-            PRIMARY KEY (component_id, kind)
-        );
-        -- Where the user put the 3D model on the footprint, as JSON. Without it, the footprint's own placement counts.
-        CREATE TABLE IF NOT EXISTS component_placement (
-            component_id TEXT PRIMARY KEY REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
-            placement TEXT NOT NULL
+            source TEXT NOT NULL COLLATE NOCASE,
+            is_used INTEGER NOT NULL DEFAULT 0,
+            is_fetched INTEGER NOT NULL DEFAULT 0,
+            details TEXT NOT NULL DEFAULT '',
+            license TEXT NOT NULL DEFAULT '',
+            url TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (component_id, source)
         );
         CREATE TABLE IF NOT EXISTS component_datasheet (
             component_id TEXT PRIMARY KEY REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -121,6 +142,8 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_stock_changes_component ON stock_changes(component_id);
         """
     )
+    for statement in CAD_TABLES.values():
+        db.execute(statement.replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS', 1))
     if not has_choices:
         # Only once, so that colors the user removes stay removed.
         db.executemany("INSERT INTO choices (list, value) VALUES ('led_colors', ?)", [(color,) for color in LED_COLORS])
@@ -170,6 +193,8 @@ def init_db():
         # Added after v1.0.0.
         if column not in refill_columns:
             db.execute(f'ALTER TABLE refill_items ADD COLUMN {column} TEXT')
+    if 'source' not in {row['name'] for row in db.execute('PRAGMA table_info(component_cad)')}:
+        add_cad_sources(db)
     db.execute("INSERT OR IGNORE INTO settings (name, value) VALUES ('instance_id', ?)", (secrets.token_hex(4),))
     db.commit()
 
@@ -200,6 +225,36 @@ def add_type_columns(db):
         raise
     finally:
         db.execute('PRAGMA foreign_keys = ON')
+
+
+def add_cad_sources(db):
+    """Upgrade from v1.1.0, where a part had one symbol, one footprint and one 3D model."""
+    db.commit()
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        db.execute(
+            'INSERT INTO cad_sources (component_id, source, is_used) '
+            'SELECT DISTINCT component_id, ?, 1 FROM component_cad',
+            (MY_FILES,),
+        )
+        for table, columns in (('component_cad', 'kind, filename, content'), ('component_placement', 'placement')):
+            schema = db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()[
+                0
+            ]
+            if 'source' in schema:
+                continue
+            db.execute(f'ALTER TABLE {table} RENAME TO old_{table}')
+            db.execute(CAD_TABLES[table])
+            db.execute(
+                f"""INSERT INTO {table} (component_id, source, {columns}) SELECT component_id, ?, {columns}
+                FROM old_{table} WHERE component_id IN (SELECT component_id FROM cad_sources)""",
+                (MY_FILES,),
+            )
+            db.execute(f'DROP TABLE old_{table}')
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
 
 
 def get_setting(name):

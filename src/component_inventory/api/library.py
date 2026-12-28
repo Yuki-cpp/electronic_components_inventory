@@ -5,7 +5,7 @@ import json
 
 from flask import Blueprint, request, send_file
 
-from .. import kicad
+from .. import cad_sources, kicad
 from ..database import get_db, get_setting, save_settings
 from ..parts import find_components
 from .common import ApiError, body, text_field
@@ -63,10 +63,12 @@ def export_library():
     save_settings(library_name=name)
     placements = {
         row['component_id']: json.loads(row['placement'])
-        for row in get_db().execute('SELECT component_id, placement FROM component_placement')
+        for row in get_db().execute(
+            'SELECT component_id, placement FROM component_placement NATURAL JOIN cad_sources WHERE is_used = 1'
+        )
     }
     parts = [
-        {**part, 'files': read_cad_files(part['id']), 'placement': placements.get(part['id'])}
+        {**part, 'files': cad_sources.read_files(part['id']), 'placement': placements.get(part['id'])}
         for part in find_library_parts()
         if can_export(part)
     ]
@@ -85,8 +87,3 @@ def find_library_parts():
 
 def can_export(part):
     return 'symbol' in part['cad'] or 'footprint' in part['cad']
-
-
-def read_cad_files(component_id):
-    rows = get_db().execute('SELECT kind, filename, content FROM component_cad WHERE component_id = ?', (component_id,))
-    return {row['kind']: (row['filename'], row['content']) for row in rows}
