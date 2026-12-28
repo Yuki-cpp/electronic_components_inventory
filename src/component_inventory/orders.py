@@ -107,7 +107,12 @@ def enrich_order_items(items, find_product=None):
     Lines without those details keep what the order says.
     """
     products, error = look_up_products(items, find_product) if find_product else ({}, None)
-    return [enrich_order_item(item, products.get(item['supplier_part_number'])) for item in items], error
+    return [enrich_order_item(item, products.get(part_key(item))) for item in items], error
+
+
+def part_key(item):
+    # The labels of Mouser do not have its own part number.
+    return item['supplier_part_number'], item['manufacturer_part_number']
 
 
 def look_up_products(items, find_product):
@@ -123,7 +128,7 @@ def look_up_products(items, find_product):
             errors.append(error)
             return None
 
-    unique = {item['supplier_part_number']: item for item in items}
+    unique = {part_key(item): item for item in items}
     with ThreadPoolExecutor(max_workers=5) as pool:
         products = dict(zip(unique, pool.map(look_up, unique.values()), strict=True))
     return products, errors[0] if errors else None

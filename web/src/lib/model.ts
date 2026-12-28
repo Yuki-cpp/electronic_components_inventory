@@ -3,6 +3,7 @@ import wasmUrl from 'occt-import-js/dist/occt-import-js.wasm?url'
 
 import { requestFile } from './api'
 import ModelWorker from './model.worker?worker'
+import { askWorker } from './worker'
 
 export interface Model {
   positions: Float32Array
@@ -27,29 +28,17 @@ async function loadProgram(signal: AbortSignal) {
   return reply.arrayBuffer()
 }
 
-/** Converts in a worker, which ends with the reply, when it takes too long, and when the user leaves. */
-export function convert(request: ModelRequest, signal: AbortSignal, longest = LONGEST) {
-  return new Promise<Model>((resolve, reject) => {
-    const worker = new ModelWorker()
-    const end = (finish: () => void) => {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', stop)
-      worker.terminate()
-      finish()
-    }
-    const fail = (text: string) => end(() => reject(new Error(text)))
-    const stop = () => end(() => reject(new DOMException('Stopped', 'AbortError')))
-    const timer = setTimeout(() => fail('it takes too long to show.'), longest)
-    signal.addEventListener('abort', stop)
-    if (signal.aborted) return stop()
-    worker.onmessage = ({ data }: MessageEvent<ModelReply>) =>
-      data.model ? end(() => resolve(data.model)) : fail(data.problem)
-    worker.onerror = (event) => {
-      event.preventDefault()
-      fail('it could not be read. It may be damaged, or too large for this device.')
-    }
-    worker.postMessage(request, [request.program, request.step])
+/** Converts in a worker, which ends when it is done, takes too long, or the user leaves. */
+export async function convert(request: ModelRequest, signal: AbortSignal, longest = LONGEST) {
+  const { model, problem } = await askWorker<ModelReply>(ModelWorker, request, {
+    move: [request.program, request.step],
+    signal,
+    longest,
+    broken: 'it could not be read. It may be damaged, or too large for this device.',
+    slow: 'it takes too long to show.',
   })
+  if (!model) throw new Error(problem)
+  return model
 }
 
 export async function loadModel(id: string, source: string, filename: string, signal: AbortSignal) {

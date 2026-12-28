@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 
 import { Combobox } from '@/components/combobox'
 import { BusyButton, Loading, LoadingRows, OutLink, Page, PageHeader, Problem } from '@/components/common'
+import { LabelScan } from '@/components/label-scan'
 import { CategoryInput, CustomFields, LabeledField, SpecFields, TypeSelect } from '@/components/part-fields'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -50,7 +51,7 @@ function ChooseOrder() {
     <Page className="max-w-3xl">
       <PageHeader
         title="Import an order"
-        text={`Enter the order number${digikey ? ' or choose DigiKey order PDFs' : ''}. Then check the details and choose which lines to add or restock.`}
+        text={`Enter the order number, scan a label${digikey ? ' or choose DigiKey order PDFs' : ''}. Then check the details and choose which lines to add or restock.`}
       />
       <Card>
         <CardHeader>
@@ -123,6 +124,7 @@ function ChooseOrder() {
           )}
         </CardContent>
       </Card>
+      {enabled.length > 0 && <LabelScan />}
       {digikey && (
         <Card>
           <CardHeader>

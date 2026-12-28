@@ -17,10 +17,11 @@ from ..import_review import (
     parse_import_quantity,
     store_import_review,
 )
+from ..labels import order_lines, read_label
 from ..orders import enrich_order_items, merge_orders, parse_sales_order_pdf
 from ..parts import find_components, insert_component, part_exists
 from ..stock_history import record_change
-from ..suppliers import SUPPLIERS, choose_supplier, connect
+from ..suppliers import SUPPLIERS, choose_supplier, connect, is_enabled
 from ..web import SupplierError
 from .common import ApiError, body, is_yes, read_form, text_field
 
@@ -91,6 +92,37 @@ def import_order_number():
     supplier = choose_supplier(text_field(form, 'supplier'), for_orders=True)
     review = {'supplier': supplier.key, 'order_number': order_number, 'files': []}
     return {'token': store_import_review(review)}
+
+
+@bp.post('/labels')
+def read_labels():
+    """Tell what the barcodes of labels say, in the same order. Nothing is looked up or saved."""
+    return {'labels': [read_label(code) for code in read_codes()]}
+
+
+@bp.post('/bags')
+def import_bags():
+    """Import only the parts on the labels, for an order that the supplier does not give."""
+    # The same code twice is most likely the same bag.
+    labels = [label for label in map(read_label, dict.fromkeys(read_codes())) if label]
+    labels = [label for label in labels if label['manufacturer_part_number']]
+    if not labels:
+        raise ApiError('Scan the label of at least one bag first.')
+    supplier = SUPPLIERS[labels[0]['supplier']]
+    if any(label['supplier'] != supplier.key for label in labels):
+        raise ApiError('Import the bags of each supplier separately.')
+    if not is_enabled(supplier.key):
+        raise ApiError(f'Turn on {supplier.name} in Settings first.')
+    return {'token': store_import_review({'items': merge_orders(order_lines(labels)), 'files': []})}
+
+
+def read_codes():
+    codes = body().get('codes')
+    if not isinstance(codes, list) or not all(isinstance(code, str) for code in codes):
+        raise ApiError('Scan a label first.')
+    if len(codes) > MAX_LINES:
+        raise ApiError(f'One import can have {MAX_LINES} labels. Import these first.')
+    return codes
 
 
 @bp.get('/review')

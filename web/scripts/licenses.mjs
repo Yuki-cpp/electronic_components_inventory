@@ -24,6 +24,10 @@ for (const folder of new Set([...listed.slice(1), ...styles])) {
     const source = 'Source code: https://github.com/kovacsv/occt-import-js'
     add(`Open CASCADE Technology, in ${name} ${version}\n${source}`, readFileSync(join(folder, 'dist/license.occt.txt'), 'utf-8').trim())
   }
+  if (name === 'zxing-wasm') {
+    // It is made from another library, whose license it leaves out.
+    add(`ZXing-C++, in ${name} ${version}`, readFileSync(join(web, 'licenses/zxing-cpp.txt'), 'utf-8').trim())
+  }
 }
 if (!existsSync(join(target, '..'))) throw new Error('Build the interface first.')
 const texts = [...namesByText].map(([text, names]) => `${names.sort().join('\n')}\n\n${text}`)

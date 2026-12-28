@@ -64,6 +64,17 @@ export interface Supplier {
   can_create: boolean
 }
 
+/** What the barcode on the label of a bag says. */
+export interface Label {
+  supplier: SupplierKey
+  supplier_name: string
+  order_number: string
+  supplier_part_number: string
+  manufacturer_part_number: string
+  manufacturer: string
+  quantity: number
+}
+
 /** Work on many parts that goes on in the background. */
 export interface Job {
   running: boolean

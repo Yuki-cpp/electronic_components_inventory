@@ -13,8 +13,8 @@ computer.
 - **Parts list** with a search that understands values such as 100nF or 4k7, a category tree, storage locations, datasheets and custom fields
 - **Stock history** with notes and undo, and a page of what is in each storage location
 - **Stock matrices** that show what you have by value and size, voltage, current or power
-- **DigiKey and Mouser import** from an order number, or from one or more DigiKey order PDFs, with part details
-  and datasheets
+- **DigiKey and Mouser import** from an order number, a photo of the label on a bag, or one or more DigiKey order PDFs,
+  with part details and datasheets
 - **Search and refill** from an empty matrix cell or your parts list, with the prices of both suppliers, and one DigiKey
   list or Mouser cart for many parts
 - **KiCad files** for each part, fetched from PartReel and EasyEDA or added by you, merged into one symbol library and one footprint library with the 3D
@@ -210,6 +210,20 @@ differs in a few ways:
 - The search from a stock matrix looks for words, because Mouser's API has no filters. The app checks the descriptions
   it finds and tells you when one leaves something out.
 - Prices are in the currency of your Mouser account.
+
+### Scan an order
+
+Open the app [on your phone](#other-devices), choose **Import an order > Scan a label** and take a photo of the square barcode
+on a DigiKey or Mouser bag. Several bags can be in one photo. Then choose:
+
+- **Get whole order** asks the supplier for the order that the bag belongs to, so one bag is enough. It needs the same keys as
+  importing by order number. For Mouser it does not work if you gave the order a purchase order number of your own, because
+  the label then has that one instead.
+- **Import only these bags** uses the part numbers and quantities on the labels, so scan each bag. It works without any key.
+  With one, the app looks up the details of the parts.
+
+You check the lines before anything is saved. The app does not remember which orders you imported, so do not import one again
+from another of its bags. The photo is read on your phone and not sent anywhere.
 
 ### Parts list
 
