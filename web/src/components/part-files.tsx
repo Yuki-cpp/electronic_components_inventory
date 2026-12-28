@@ -10,7 +10,6 @@ import { BusyButton, ConfirmDialog, OutLink, Problem, Spinner } from '@/componen
 import { LabeledField } from '@/components/part-fields'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { ApiError, apiUrl, request } from '@/lib/api'
 import { summarize } from '@/lib/cad-sites'
 import { readDrop } from '@/lib/dropped-files'
@@ -357,56 +356,47 @@ function Sources({ part }: { part: Part }) {
       },
     },
   )
-  const used = part.cad_sources.find((source) => source.is_used)?.name
+  const used = part.cad_sources.find((source) => source.is_used)
+  if (!used) return null
+  const kinds = file_kinds.filter(({ key }) => used.files[key]).map(({ label }) => label)
   return (
     <div className="space-y-2">
-      <p className="text-xs font-medium" id="cad-sources">
-        Use the files from
-      </p>
-      <RadioGroup
-        aria-labelledby="cad-sources"
-        className="gap-0 divide-y rounded-lg border text-sm"
-        value={use.isPending ? use.variables : used}
-        onValueChange={(name) => use.mutate(name)}
-      >
-        {part.cad_sources.map((source) => (
-          <div key={source.name} className="flex items-start gap-1 pr-1">
-            <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 py-2.5 pl-3">
-              <RadioGroupItem value={source.name} aria-label={source.name} className="mt-0.5" />
-              <span className="min-w-0 wrap-anywhere">
-                <span className="font-medium">{source.name}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {file_kinds
-                    .filter(({ key }) => source.files[key])
-                    .map(({ label }) => label)
-                    .join(', ')}
-                </span>
-                {(source.details || source.license) && (
-                  <span className="block text-xs text-muted-foreground">
-                    {[source.details, source.license && `license ${source.license}`].filter(Boolean).join(', ')}
-                  </span>
-                )}
-              </span>
-            </label>
-            {safeUrl(source.url) && (
-              <Button asChild variant="ghost" size="icon" className="mt-0.5 size-8 pointer-coarse:size-11">
-                <a href={source.url} target="_blank" rel="noopener noreferrer" aria-label={`Open the page of ${source.name}`}>
-                  <ExternalLinkIcon />
-                </a>
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="mt-0.5 size-8 pointer-coarse:size-11"
-              aria-label={`Remove the files from ${source.name}`}
-              onClick={() => setDoomed(source)}
-            >
-              <Trash2Icon />
-            </Button>
-          </div>
-        ))}
-      </RadioGroup>
+      <LabeledField label="Use the files from">
+        {(id) => (
+          <NativeSelect
+            id={id}
+            value={use.isPending ? use.variables : used.name}
+            onChange={(event) => use.mutate(event.target.value)}
+          >
+            {part.cad_sources.map(({ name }) => (
+              <NativeSelectOption key={name} value={name}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </LabeledField>
+      <div className="flex items-start gap-1">
+        <p className="min-w-0 flex-1 py-1.5 text-xs wrap-anywhere text-muted-foreground">
+          {[kinds.join(', '), used.details, used.license && `license ${used.license}`].filter(Boolean).join(' · ')}
+        </p>
+        {safeUrl(used.url) && (
+          <Button asChild variant="ghost" size="icon" className="size-8 pointer-coarse:size-11">
+            <a href={used.url} target="_blank" rel="noopener noreferrer" aria-label={`Open the page of ${used.name}`}>
+              <ExternalLinkIcon />
+            </a>
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8 pointer-coarse:size-11"
+          aria-label={`Remove the files from ${used.name}`}
+          onClick={() => setDoomed(used)}
+        >
+          <Trash2Icon />
+        </Button>
+      </div>
       <ConfirmDialog
         open={!!doomed}
         title={`Remove the files from ${doomed?.name}?`}

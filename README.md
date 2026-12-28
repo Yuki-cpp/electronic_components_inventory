@@ -267,6 +267,8 @@ A part can have files from several sources, whose style and quality differ. Choo
 part uses. The symbol, footprint and 3D model always come from the same source. Your own files are sorted by the website of
 their zip if the app recognizes it. Otherwise they are under **My files**, or the name you enter.
 
+![Fetched KiCad files in a part's details, with the list of sources and the 3D model](docs/screenshots/kicad-files.png)
+
 ![A part's details, with its stock, specifications, datasheet and KiCad files](docs/screenshots/part-details.png)
 
 The details then show the symbol, footprint and 3D model. Enlarge a preview to zoom in or to move it; drag a 3D model to
@@ -276,6 +278,8 @@ KiCad and against the datasheet before you order a board. 3D models over 30 MB a
 The 3D model stands on a piece of board with the footprint's pads. If it is in the wrong place, choose **Adjust position**
 under it. Position, rotation and scale mean the same as in KiCad, and the downloaded library uses them. Your files stay as
 they are. A new footprint or 3D model starts over with the supplier's placement.
+
+![The enlarged 3D model of a chip on its footprint](docs/screenshots/3d-viewer.png)
 
 Tick **Library** next to the parts you want, then open **KiCad library** and give the library a name. The
 result needs KiCad 9 or newer.
