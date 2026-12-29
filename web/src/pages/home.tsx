@@ -46,7 +46,7 @@ export function HomePage() {
           <PlusIcon /> New project
         </Button>
       </PageHeader>
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <ul aria-label="Figures" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Figure to="/projects" icon={FolderKanbanIcon} label="Projects" value={counts.projects} note={`${building.toLocaleString('en-US')} being built`} />
         <Figure to="/parts" icon={BoxesIcon} label="Parts" value={counts.parts} note="In your inventory" />
         <Figure
@@ -58,7 +58,7 @@ export function HomePage() {
           tone={counts.low ? 'warning' : undefined}
         />
         <Figure to="/refill" icon={ShoppingCartIcon} label="To buy" value={counts.refill} note="On the refill list" />
-      </dl>
+      </ul>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section aria-labelledby="home-projects" className="min-w-0 space-y-3">
           <SectionTitle id="home-projects" title={current.length ? 'Projects in work' : 'Projects'} to="/projects" more="All projects" />
@@ -140,12 +140,17 @@ function SectionTitle({ id, title, to, more }: { id: string; title: string; to: 
 
 function Figure({ to, icon: Icon, label, value, note, tone }: { to: string; icon: LucideIcon; label: string; value: number; note: string; tone?: 'warning' }) {
   return (
-    <Link to={to} className="group rounded-xl border bg-card p-4 transition-shadow hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">
-      <dt className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Icon className={tone === 'warning' && value ? 'size-4 text-warning' : 'size-4 text-primary'} aria-hidden /> {label}
-      </dt>
-      <dd className="text-2xl font-semibold tracking-tight tabular-nums">{value.toLocaleString('en-US')}</dd>
-      <dd className="text-xs text-muted-foreground">{note}</dd>
-    </Link>
+    <li>
+      <Link
+        to={to}
+        className="group block h-full rounded-xl border bg-card p-4 transition-shadow hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <span className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Icon className={tone === 'warning' && value ? 'size-4 text-warning' : 'size-4 text-primary'} aria-hidden /> {label}
+        </span>
+        <span className="block text-2xl font-semibold tracking-tight tabular-nums">{value.toLocaleString('en-US')}</span>
+        <span className="block text-xs text-muted-foreground">{note}</span>
+      </Link>
+    </li>
   )
 }

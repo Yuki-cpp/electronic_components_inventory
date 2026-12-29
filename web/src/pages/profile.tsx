@@ -169,9 +169,9 @@ function Editor({ owner, data, back }: { owner: ProfileOwner; data: ProfileReply
               }}
             />
           )}
-          <Params params={profile.params} onChange={(params) => change({ params })} />
           <Inputs inputs={profile.inputs} onChange={(inputs) => change({ inputs })} />
           <Outputs outputs={profile.outputs} inputs={profile.inputs} kinds={help.data?.output_kinds ?? []} onChange={(outputs) => change({ outputs })} />
+          <Params params={profile.params} onChange={(params) => change({ params })} />
           <Script script={profile.script} onChange={(script) => change({ script })} />
         </div>
         <TryIt owner={owner} profile={profile} />
