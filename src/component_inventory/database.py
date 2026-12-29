@@ -212,7 +212,16 @@ def init_db(db):
             part_number TEXT NOT NULL,
             description TEXT NOT NULL DEFAULT '',
             note TEXT NOT NULL DEFAULT '',
-            quantity INTEGER NOT NULL CHECK (quantity > 0)
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            -- Another project that is used as a part of this one.
+            module_id INTEGER REFERENCES projects(id) ON DELETE SET NULL
+        );
+        -- What a project gives when another one uses it as a power source, with the names of part_values.
+        CREATE TABLE IF NOT EXISTS project_values (
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            value TEXT NOT NULL,
+            PRIMARY KEY (project_id, name)
         );
         -- A photo has the type of its picture. Any other file has none.
         CREATE TABLE IF NOT EXISTS project_files (
@@ -240,7 +249,8 @@ def init_db(db):
             quantity INTEGER NOT NULL,
             change_id INTEGER NOT NULL
         );
-        -- What supplies a project: its source, which nothing feeds, and the regulators behind it.
+        -- What supplies a project: its sources, which nothing feeds, and the regulators behind them. One that a part
+        -- makes follows the datasheet values of the part, except for the columns that the user typed.
         CREATE TABLE IF NOT EXISTS project_rails (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -252,7 +262,9 @@ def init_db(db):
             efficiency_percent TEXT,
             own_current_a TEXT,
             battery_mah TEXT,
-            usable_percent TEXT
+            usable_percent TEXT,
+            line_id INTEGER REFERENCES project_parts(id) ON DELETE SET NULL,
+            typed TEXT NOT NULL DEFAULT ''
         );
         -- What one piece of a part draws, and from which rail.
         CREATE TABLE IF NOT EXISTS project_loads (
@@ -260,7 +272,9 @@ def init_db(db):
             rail_id INTEGER REFERENCES project_rails(id) ON DELETE SET NULL,
             current_a TEXT,
             sleep_current_a TEXT,
-            active_percent TEXT
+            active_percent TEXT,
+            -- The user deleted the rail that the part would make.
+            no_rail INTEGER NOT NULL DEFAULT 0
         );
         -- What the datasheet of a part says, for the calculators. An agent that filled it in is named, and until the
         -- user has checked it, it is not certain.
@@ -374,6 +388,15 @@ def init_db(db):
         # Added after v1.0.0.
         if column not in refill_columns:
             db.execute(f'ALTER TABLE refill_items ADD COLUMN {column} TEXT')
+    for table, column, definition in (
+        # Added after the first projects, but before any release.
+        ('project_parts', 'module_id', 'INTEGER REFERENCES projects(id) ON DELETE SET NULL'),
+        ('project_rails', 'line_id', 'INTEGER REFERENCES project_parts(id) ON DELETE SET NULL'),
+        ('project_rails', 'typed', "TEXT NOT NULL DEFAULT ''"),
+        ('project_loads', 'no_rail', 'INTEGER NOT NULL DEFAULT 0'),
+    ):
+        if column not in {row['name'] for row in db.execute(f'PRAGMA table_info({table})')}:
+            db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
     if 'source' not in {row['name'] for row in db.execute('PRAGMA table_info(component_cad)')}:
         add_cad_sources(db)
     db.execute("INSERT OR IGNORE INTO settings (name, value) VALUES ('instance_id', ?)", (secrets.token_hex(4),))

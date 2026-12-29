@@ -1,11 +1,13 @@
 import { cn } from 'cn'
-import { ArrowLeftIcon, CheckIcon, PencilIcon, PlusIcon, Trash2Icon, TriangleAlertIcon, ZapIcon } from 'lucide-react'
+import { ArrowLeftIcon, CheckIcon, PencilIcon, PlugZapIcon, PlusIcon, Trash2Icon, TriangleAlertIcon, ZapIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { Link, useParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { ConfirmDialog, Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
+import { AddParts } from '@/components/project-add'
 import { RailForm } from '@/components/rail-form'
+import { PartValuesForm } from '@/components/values-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -14,6 +16,7 @@ import {
   currentInput,
   isPassive,
   loadInput,
+  railsBelow,
   railTree,
   saveLoad,
   showCurrent,
@@ -24,8 +27,9 @@ import {
   type LoadInput,
   type PowerBudget,
   type Rail,
+  type Supply,
 } from '@/lib/power'
-import { useChange } from '@/lib/queries'
+import { useChange, usePartData } from '@/lib/queries'
 import { count, partUrl } from '@/lib/text'
 
 export function PowerPage() {
@@ -42,47 +46,71 @@ export function PowerPage() {
 }
 
 function Budget({ project, data }: { project: string; data: PowerBudget }) {
-  const { rails, loads, battery_hours } = data
+  const { rails, loads } = data
   // A rail to change, or 'new'.
   const [editing, setEditing] = useState<Rail | 'new' | null>(null)
-  const source = rails.find(({ kind }) => kind === 'source')
+  // The part that makes the new rail.
+  const [maker, setMaker] = useState<Load>()
+  const sources = rails.filter(({ kind }) => kind === 'source')
+  const makeRail = (load: Load) => {
+    setMaker(load)
+    setEditing('new')
+  }
   return (
     <>
       <PageHeader title="Power budget" text="What one unit draws from each supply, and how long a battery lasts. It is an estimate from what you enter.">
-        {source && (
+        {rails.length > 0 && (
           <Button className="pointer-coarse:h-11" onClick={() => setEditing('new')}>
             <PlusIcon /> Add a rail
           </Button>
         )}
       </PageHeader>
-      {source ? (
+      {rails.length ? (
         <>
-          <Figures source={source} hours={battery_hours} />
+          {sources.map((source) => (
+            <Figures key={source.id} source={source} isOnly={sources.length === 1} />
+          ))}
           <Rails project={project} rails={rails} onEdit={setEditing} />
-          <Loads project={project} rails={rails} loads={loads} />
         </>
       ) : (
         <Empty icon={ZapIcon} title="What powers it?">
-          <p className="mb-4">Start with the battery or power supply. Then add the regulators, and what each part draws.</p>
+          <p className="mb-4">
+            Add a battery, a USB port or a regulator to the parts below. With its datasheet values, it makes its supply rail by
+            itself. You can also enter a power source without a part.
+          </p>
           <Button className="pointer-coarse:h-11" onClick={() => setEditing('new')}>
             <PlusIcon /> Add the power source
           </Button>
         </Empty>
       )}
-      {editing && <RailForm project={project} rails={rails} rail={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+      <Loads project={project} rails={rails} loads={loads} onMakeRail={makeRail} />
+      {editing && (
+        <RailForm
+          project={project}
+          rails={rails}
+          loads={loads}
+          rail={editing === 'new' ? undefined : editing}
+          line={maker}
+          onClose={() => {
+            setEditing(null)
+            setMaker(undefined)
+          }}
+        />
+      )}
     </>
   )
 }
 
-function Figures({ source, hours }: { source: Rail; hours: number | null }) {
+function Figures({ source, isOnly }: { source: Rail; isOnly: boolean }) {
+  const hours = source.battery_hours
   const lasts = hours !== null ? showDuration(hours) : source.battery_mah ? 'No load yet' : 'No battery'
   const figures = [
-    ['Battery life', lasts, hours !== null && hours >= 48 ? `${Math.round(hours).toLocaleString('en-US')} hours` : ''],
+    [isOnly ? 'Battery life' : `Battery life, ${source.name}`, lasts, hours !== null && hours >= 48 ? `${Math.round(hours).toLocaleString('en-US')} hours` : ''],
     ['Everything active', showCurrent(source.current_a), `${showPower(source.power_w)} from ${source.name}`],
     ['On average', showCurrent(source.average_a), 'Counts the time asleep'],
   ]
   return (
-    <dl className="grid gap-3 sm:grid-cols-3">
+    <dl aria-label={source.name} className="grid gap-3 sm:grid-cols-3">
       {figures.map(([label, value, note]) => (
         <div key={label} className="rounded-xl border bg-muted/30 p-4">
           <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -121,12 +149,22 @@ function Rails({ project, rails, onEdit }: { project: string; rails: Rail[]; onE
               </p>
               <p className="text-xs text-muted-foreground wrap-anywhere">
                 {KINDS[rail.kind]}
+                {rail.made_by && ` ${rail.made_by}`}
                 {rail.fed_by !== null && ` from ${rails.find(({ id }) => id === rail.fed_by)?.name}`}
                 {rail.efficiency_percent && `, ${rail.efficiency_percent}% efficient`}
                 {rail.battery_mah && `, ${Number(rail.battery_mah).toLocaleString('en-US')} mAh`}
               </p>
             </div>
             <Meter rail={rail} />
+            {rail.warnings.length > 0 && (
+              <ul className="col-span-full space-y-1 text-warning">
+                {rail.warnings.map((warning) => (
+                  <li key={warning} className="flex items-start gap-1.5">
+                    <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> {warning}
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="col-start-2 row-start-1 flex md:col-start-3">
               <Button variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={`Change ${rail.name}`} onClick={() => onEdit(rail)}>
                 <PencilIcon />
@@ -149,7 +187,7 @@ function Rails({ project, rails, onEdit }: { project: string; rails: Rail[]; onE
       <ConfirmDialog
         open={!!deleting}
         title={`Delete ${deleting?.name}?`}
-        text="Its parts keep their currents, but are on no rail until you choose another one."
+        text="The parts on it keep their currents, but are on no rail until you choose another one."
         action="Delete rail"
         busy={remove.isPending}
         onConfirm={() => deleting && remove.mutate(deleting, { onSettled: () => setDeleting(null) })}
@@ -189,8 +227,8 @@ function Meter({ rail }: { rail: Rail }) {
           />
         </div>
       )}
-      {!!rail.heat_w && rail.current_a > 0 && (
-        <p className="text-xs text-muted-foreground">The regulator turns {showPower(rail.heat_w)} into heat</p>
+      {(rail.heat_w ?? 0) > 0 && rail.current_a > 0 && (
+        <p className="text-xs text-muted-foreground">The regulator turns {showPower(rail.heat_w!)} into heat</p>
       )}
     </div>
   )
@@ -198,16 +236,16 @@ function Meter({ rail }: { rail: Rail }) {
 
 const COLUMNS = 'md:grid-cols-[minmax(0,1fr)_9rem_7rem_7rem_5rem_5.5rem]'
 
-function Loads({ project, rails, loads }: { project: string; rails: Rail[]; loads: Load[] }) {
+function Loads({ project, rails, loads, onMakeRail }: { project: string; rails: Rail[]; loads: Load[]; onMakeRail: (load: Load) => void }) {
   const passive = loads.filter(isPassive)
   const others = loads.filter((load) => !isPassive(load))
-  const blank = others.filter(({ current_a }) => current_a === null).length
+  const blank = others.filter(({ current_a, supply }) => current_a === null && !supply).length
   const lost = loads.filter(({ current_a, rail_id }) => current_a !== null && rail_id === null).length
   const [isOpen, setIsOpen] = useState(() => passive.some(({ current_a }) => current_a !== null))
   const list = (items: Load[], label: string) => (
     <ul aria-label={label} className="divide-y">
       {items.map((load) => (
-        <LoadRow key={load.line_id} project={project} rails={rails} load={load} />
+        <LoadRow key={load.line_id} project={project} rails={rails} load={load} onMakeRail={() => onMakeRail(load)} />
       ))}
     </ul>
   )
@@ -220,7 +258,8 @@ function Loads({ project, rails, loads }: { project: string; rails: Rail[]; load
           its current asleep and how much of the time it is active.
         </p>
       </div>
-      {(blank > 0 || lost > 0) && (
+      <AddParts project={Number(project)} />
+      {rails.length > 0 && (blank > 0 || lost > 0) && (
         <p className="flex items-start gap-1.5 text-sm text-warning">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
           {[
@@ -233,7 +272,7 @@ function Loads({ project, rails, loads }: { project: string; rails: Rail[]; load
       )}
       {!loads.length && (
         <Empty icon={ZapIcon} title="No parts yet">
-          <Link to={`/projects/${project}`}>Add parts to the project</Link> first.
+          Add the parts of the project above, or on <Link to={`/projects/${project}`}>its page</Link>.
         </Empty>
       )}
       {others.length > 0 && (
@@ -261,9 +300,15 @@ function Loads({ project, rails, loads }: { project: string; rails: Rail[]; load
   )
 }
 
-function LoadRow({ project, rails, load }: { project: string; rails: Rail[]; load: Load }) {
+function LoadRow({ project, rails, load, onMakeRail }: { project: string; rails: Rail[]; load: Load; onMakeRail: () => void }) {
   const change = useChange((values: LoadInput) => saveLoad(project, load.line_id, values))
-  const { known, part_number } = load
+  const { known, part_number, supply } = load
+  // What gives power has no current of its own to enter: what it takes follows from what it gives.
+  const isSupply = !!supply && load.current_a === null
+  const made = rails.find(({ id }) => id === supply?.rail_id)
+  const isSource = (made?.kind ?? supply?.kind) === 'source'
+  // A regulator cannot be on its own rail, nor on one behind it.
+  const below = supply?.rail_id ? railsBelow(rails, supply.rail_id) : new Set<number>()
   const label = 'text-xs text-muted-foreground md:hidden'
   return (
     <li className={cn('grid grid-cols-3 items-center gap-3 p-3 pl-4 text-sm', COLUMNS)}>
@@ -274,12 +319,16 @@ function LoadRow({ project, rails, load }: { project: string; rails: Rail[]; loa
             <Link to={partUrl(load.component_id)} className="font-medium underline-offset-4 hover:underline">
               {part_number}
             </Link>
+          ) : load.module_id ? (
+            <Link to={`/projects/${load.module_id}`} className="font-medium underline-offset-4 hover:underline">
+              {part_number}
+            </Link>
           ) : (
             <span className="font-medium">{part_number}</span>
           )}
         </p>
         <p className="truncate text-xs text-muted-foreground">{[load.description, load.note].filter(Boolean).join(' · ')}</p>
-        {known && (
+        {known && !supply && (
           <Button
             variant="link"
             size="sm"
@@ -294,23 +343,34 @@ function LoadRow({ project, rails, load }: { project: string; rails: Rail[]; loa
           </Button>
         )}
       </div>
-      <div className="col-span-2 md:col-span-1">
-        <span className={label}>Rail</span>
+      {!(isSupply && isSource) && <div className="col-span-2 md:col-span-1">
+        <span className={label}>{supply ? 'Fed by' : 'Rail'}</span>
         <NativeSelect
           aria-label={`Rail of ${part_number}`}
           className="pointer-coarse:h-11"
-          aria-invalid={load.current_a !== null && load.rail_id === null}
+          disabled={!rails.length}
+          aria-invalid={(load.current_a !== null || !!supply?.rail_id) && load.rail_id === null}
           value={load.rail_id ?? ''}
           onChange={(event) => change.mutate({ rail_id: event.target.value })}
         >
           <NativeSelectOption value="">Choose…</NativeSelectOption>
-          {railTree(rails).map(({ rail }) => (
+          {railTree(rails).filter(({ rail }) => !below.has(rail.id)).map(({ rail }) => (
             <NativeSelectOption key={rail.id} value={rail.id}>
               {rail.name}
             </NativeSelectOption>
           ))}
         </NativeSelect>
-      </div>
+      </div>}
+      {isSupply ? (
+        <SupplyNote
+          load={load}
+          supply={supply}
+          rail={made}
+          isSource={isSource}
+          onMakeRail={onMakeRail}
+          onBringBack={() => change.mutate({ makes_rail: true })}
+        />
+      ) : <>
       <div className="md:order-last md:text-right">
         <span className={cn(label, 'block')}>All pieces</span>
         <span className="tabular-nums">{load.current_a === null ? '–' : showCurrent(Number(load.current_a) * load.pieces)}</span>
@@ -342,8 +402,59 @@ function LoadRow({ project, rails, load }: { project: string; rails: Rail[]; loa
           onSave={(text) => change.mutateAsync({ active_percent: text.replace(/\s*%$/, '') })}
         />
       </div>
+      </>}
     </li>
   )
+}
+
+/** What a part gives, or what it still needs to make its rail. */
+function SupplyNote({ load, supply, rail, isSource, onMakeRail, onBringBack }: {
+  load: Load
+  supply: Supply
+  rail?: Rail
+  isSource: boolean
+  onMakeRail: () => void
+  onBringBack: () => void
+}) {
+  const [isFilling, setIsFilling] = useState(false)
+  const { part_number, component_id } = load
+  const button = (text: string, onClick: () => void) => (
+    <Button variant="outline" size="sm" className="h-auto min-h-8 whitespace-normal pointer-coarse:min-h-11" onClick={onClick}>
+      <PlugZapIcon /> {text}
+    </Button>
+  )
+  let content
+  if (rail) {
+    content = (
+      <span className="flex items-center gap-1.5 text-muted-foreground">
+        <PlugZapIcon className="size-4 shrink-0 text-primary" aria-hidden /> Makes the rail {rail.name}
+      </span>
+    )
+  } else if (!supply.has_values && component_id) {
+    content = button(`Fill in what ${part_number} gives`, () => setIsFilling(true))
+  } else if (!isSource && load.rail_id === null) {
+    content = (
+      <span className="text-muted-foreground">
+        Choose what feeds it, and it makes {supply.missing.length ? 'a rail' : `a ${supply.rail.name} rail`}.
+      </span>
+    )
+  } else if (supply.missing.length) {
+    content = button(`Make the rail of ${part_number}…`, onMakeRail)
+  } else {
+    content = button(`Make its ${supply.rail.name} rail`, onBringBack)
+  }
+  return (
+    <div className={cn('col-span-full', isSource ? 'md:col-span-5' : 'md:col-span-4')}>
+      {content}
+      {isFilling && component_id && <FillIn id={component_id} onClose={() => setIsFilling(false)} />}
+    </div>
+  )
+}
+
+function FillIn({ id, onClose }: { id: string; onClose: () => void }) {
+  const { data } = usePartData(id)
+  // Power sources are never LEDs.
+  return data ? <PartValuesForm part={{ id, component_type: 'Others' }} data={data} onClose={onClose} /> : null
 }
 
 /** A text that is saved when the field is left or Enter is pressed. It then shows what the app made of it. */

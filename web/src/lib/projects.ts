@@ -13,10 +13,13 @@ export interface Pick {
   notes: string[]
 }
 
+/** The lines with the parts of the projects among them in the place of those projects. */
+export const allParts = (lines: ProjectLine[]) => lines.flatMap((line) => (line.module ? line.parts : [line]))
+
 /** The parts to take for a build, each once even if several lines have it. */
 export function listPicks(lines: ProjectLine[]): Pick[] {
   const picks = new Map<string, Pick>()
-  for (const { component, needed, note } of lines) {
+  for (const { component, needed, note } of allParts(lines)) {
     if (!component) continue
     const pick = picks.get(component.id) ?? { part: component, location: component.location, needed: 0, available: 0, notes: [] }
     pick.needed += needed

@@ -19,8 +19,10 @@ from ..part_data import (
     match_companions,
     read_companion,
     save_own_values,
+    suggest_values,
 )
 from ..parts import find_components
+from ..power_sources import sync_projects_with
 from .common import ApiError, body, read_form, text_field
 from .parts import describe_part, require_part
 from .projects import read_units
@@ -47,6 +49,7 @@ def show_data():
         'kind': kind_of(component, values),
         'kinds': describe_kinds(),
         'values': describe_values(values),
+        'suggested': {} if values else suggest_values(component),
         'companions': show_companions(
             component['id'], read_units(request.args.get('units', '1')), request.args.get('size', '')
         ),
@@ -90,6 +93,7 @@ def save_values():
     try:
         check_type(component)
         save_own_values(db, component['id'], kind, read_form(values))
+        sync_projects_with(db, component['id'])
     except DataError as error:
         db.rollback()
         raise ApiError(*error.messages) from None

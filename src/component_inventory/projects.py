@@ -22,6 +22,8 @@ MAX_DELETED = 10
 MAX_SUBSTITUTES = 3
 MAX_LINES = 500
 MAX_MATCHES = 10
+# How deep projects can be inside each other. They cannot be so in a circle, so this only stops damaged data.
+MAX_DEPTH = 10
 # What the columns of a parts list are called, in lower case and without punctuation.
 COLUMNS = {
     'part_number': (
@@ -70,9 +72,7 @@ def list_projects():
     """Return the projects, last changed first, with what their cards show."""
     db = get_db()
     stock = {row['id']: row['quantity'] for row in db.execute('SELECT id, quantity FROM components')}
-    lines = {}
-    for row in db.execute('SELECT * FROM project_parts'):
-        lines.setdefault(row['project_id'], []).append(row)
+    lines = load_lines()
     covers = dict(
         db.execute(
             "SELECT project_id, MIN(id) FROM project_files WHERE photo_type != '' GROUP BY project_id"
@@ -87,7 +87,7 @@ def list_projects():
         {
             **{key: row[key] for key in ('id', 'name', 'description', 'status', 'changed_at')},
             'parts': len(lines.get(row['id'], ())),
-            'buildable': count_buildable(lines.get(row['id'], ()), stock),
+            'buildable': count_buildable(lines.get(row['id'], ()), stock, lines),
             'built': built.get(row['id'], 0),
             'cover': covers.get(row['id']),
         }
@@ -95,63 +95,136 @@ def list_projects():
     ]
 
 
-def count_buildable(lines, stock):
-    """Return for how many units the stock is enough, or None for a project without parts."""
+def count_buildable(lines, stock, everything):
+    """Return for how many units the stock is enough, or None for a project without parts.
+
+    everything has the lines of all projects, because one can use another.
+    """
     needed = Counter()
-    for line in lines:
-        needed[line['component_id']] += line['quantity']
+
+    def add(lines, units, depth=0):
+        for line in lines:
+            if line['module_id'] and depth < MAX_DEPTH:
+                add(everything.get(line['module_id'], ()), units * line['quantity'], depth + 1)
+            else:
+                needed[line['component_id']] += units * line['quantity']
+
+    add(lines, 1)
     # Parts that are not in the inventory are all under None, and there is no stock of them.
     return min((min(stock.get(part, 0) // count, MAX_UNITS) for part, count in needed.items()), default=None)
+
+
+def load_lines():
+    """Return the lines of all projects by the project's ID."""
+    lines = {}
+    for row in get_db().execute(
+        """SELECT project_parts.*, projects.name AS module_name, projects.description AS module_description
+        FROM project_parts LEFT JOIN projects ON projects.id = module_id ORDER BY project_parts.id"""
+    ):
+        lines.setdefault(row['project_id'], []).append(row)
+    return lines
 
 
 def list_lines(project_id, units):
     """Return the parts of a project, with how many are needed for the units and how many of them are missing.
 
-    A part that is on several lines is used up from the first to the last.
+    A part that is on several lines is used up from the first to the last. A project that is used as a part has its own
+    parts under parts, and missing is how many of those are short.
     """
     everything = find_components({})[0]
     components = {component['id']: component for component in everything}
-    rows = get_db().execute('SELECT * FROM project_parts WHERE project_id = ? ORDER BY id', (project_id,)).fetchall()
+    all_lines = load_lines()
     in_use = Counter()
-    for row in rows:
-        in_use[row['component_id']] += row['quantity'] * units
     left = {key: component['quantity'] for key, component in components.items()}
-    lines = []
-    for row in rows:
-        component = components.get(row['component_id'])
+
+    def count_uses(project_id, units, depth=0):
+        for row in all_lines.get(project_id, ()):
+            if row['module_id'] and depth < MAX_DEPTH:
+                count_uses(row['module_id'], units * row['quantity'], depth + 1)
+            else:
+                in_use[row['component_id']] += units * row['quantity']
+
+    def describe(row, units, depth):
         needed = row['quantity'] * units
-        found = min(needed, left.get(row['component_id'], 0))
-        substitutes = []
-        if component:
-            left[component['id']] -= found
-        if component and found < needed:
+        line = {
+            'id': row['id'],
+            'component': None,
+            'module': None,
+            'part_number': row['part_number'],
+            'description': row['description'],
+            'note': row['note'],
+            'quantity': row['quantity'],
+            'needed': needed,
+            'missing': needed,
+            'substitutes': [],
+            'parts': [],
+        }
+        if row['module_id'] and depth < MAX_DEPTH:
+            parts = [describe(other, needed, depth + 1) for other in all_lines.get(row['module_id'], ())]
+            parts = all_parts(parts)
+            return line | {
+                'module': {'id': row['module_id'], 'name': row['module_name']},
+                'part_number': row['module_name'],
+                'description': row['module_description'],
+                'missing': sum(1 for part in parts if part['missing']),
+                'parts': parts,
+            }
+        component = components.get(row['component_id'])
+        if not component:
+            return line
+        found = min(needed, left[component['id']])
+        left[component['id']] -= found
+        if found < needed:
             # Only those that solve it, after what the project needs of them anyway.
-            substitutes = [
+            line['substitutes'] = [
                 other
                 for other in find_replacements(component, everything)
                 if other['quantity'] - in_use[other['id']] >= needed
             ][:MAX_SUBSTITUTES]
-        lines.append(
-            {
-                'id': row['id'],
-                'component': component,
-                'part_number': component['id'] if component else row['part_number'],
-                'description': component['description'] if component else row['description'],
-                'note': row['note'],
-                'quantity': row['quantity'],
-                'needed': needed,
-                'missing': needed - found,
-                'substitutes': substitutes,
-            }
-        )
-    return lines
+        return line | {
+            'component': component,
+            'part_number': component['id'],
+            'description': component['description'],
+            'missing': needed - found,
+        }
+
+    count_uses(project_id, units)
+    return [describe(row, units, 0) for row in all_lines.get(project_id, ())]
+
+
+def all_parts(lines):
+    """Return the lines with the parts of the projects among them in the place of those projects."""
+    return [part for line in lines for part in (line['parts'] if line['module'] else [line])]
+
+
+def uses_project(project_id, wanted):
+    """Tell whether a project is the wanted one, or uses it directly or through others."""
+    all_lines, seen, waiting = load_lines(), set(), [project_id]
+    while waiting:
+        current = waiting.pop()
+        if current == wanted:
+            return True
+        if current not in seen:
+            seen.add(current)
+            waiting += [row['module_id'] for row in all_lines.get(current, ()) if row['module_id']]
+    return False
+
+
+def list_users_of(project_id):
+    """Return the names of the projects that use this one as a part."""
+    rows = get_db().execute(
+        """SELECT DISTINCT name FROM project_parts JOIN projects ON projects.id = project_id
+        WHERE module_id = ? AND deleted_at IS NULL ORDER BY name""",
+        (project_id,),
+    )
+    return [row['name'] for row in rows]
 
 
 def refill_missing(lines):
     """Put on the refill list what the lines lack and is not on order yet. Return how many parts those are."""
     missing = Counter()
     parts = {}
-    for line in lines:
+    for line in all_parts(lines):
         key = (line['component'] is not None, line['part_number'].casefold())
         missing[key] += line['missing']
         parts.setdefault(key, line)
@@ -170,13 +243,17 @@ def refill_missing(lines):
     return count
 
 
-def add_line(db, project_id, component, part_number, description, note, quantity):
-    """Add a part to a project. If the project lists it already, its quantity goes up."""
+def add_line(db, project_id, component, part_number, description, note, quantity, module=None):
+    """Add a part, or another project, to a project. If the project lists it already, its quantity goes up."""
+    module_id = module['id'] if module else None
+    if module:
+        part_number, description = module['name'], module['description']
     component_id = component['id'] if component else None
     known = db.execute(
-        """SELECT id, note, quantity FROM project_parts WHERE project_id = ?
-        AND (component_id = ? OR (component_id IS NULL AND ? IS NULL AND part_number = ? COLLATE NOCASE))""",
-        (project_id, component_id, component_id, part_number),
+        """SELECT id, note, quantity FROM project_parts WHERE project_id = ? AND module_id IS ?
+        AND (component_id = ? OR module_id IS NOT NULL
+            OR (component_id IS NULL AND ? IS NULL AND part_number = ? COLLATE NOCASE))""",
+        (project_id, module_id, component_id, component_id, part_number),
     ).fetchone()
     if known:
         notes = dict.fromkeys(text for text in (known['note'], note) if text)
@@ -188,9 +265,9 @@ def add_line(db, project_id, component, part_number, description, note, quantity
     if component:
         part_number, description = component['id'], component['description']
     return db.execute(
-        """INSERT INTO project_parts (project_id, component_id, part_number, description, note, quantity)
-        VALUES (?, ?, ?, ?, ?, ?)""",
-        (project_id, component_id, part_number, description, note, quantity),
+        """INSERT INTO project_parts (project_id, component_id, module_id, part_number, description, note, quantity)
+        VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (project_id, component_id, module_id, part_number, description, note, quantity),
     ).lastrowid
 
 

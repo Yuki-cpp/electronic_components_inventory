@@ -10,7 +10,7 @@ import {
 import { toast } from 'sonner'
 
 import { ApiError, errorMessages, request } from './api'
-import type { Overview, PartData, PartDetails, PartList, ProjectDetails, ProjectList, Session, UsablePart } from './types'
+import type { Overview, PartData, PartDetails, PartList, ProjectDetails, ProjectList, ProjectValues, Session, UsablePart } from './types'
 
 export function createQueryClient() {
   return new QueryClient({
@@ -60,6 +60,13 @@ export const partQuery = (id: string) =>
 export const usePart = (id: string) => useQuery(partQuery(id))
 
 /** The datasheet values and companion parts of a part, with what is in stock for a number of pieces. */
+/** What a project gives to others. */
+export const useProjectValues = (id: string) =>
+  useQuery({
+    queryKey: ['project', id, 'values'],
+    queryFn: () => request<ProjectValues>(`projects/${encodeURIComponent(id)}/values`),
+  })
+
 export const usePartData = (id: string, units = 1, size = '') =>
   useQuery({
     // Like the part itself, so that it is not loaded again after the part was deleted.

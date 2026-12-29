@@ -30,7 +30,7 @@ NUMBER = r'\d+(?:[.,]\d+)?|[.,]\d+'
 AMOUNT = re.compile(rf'({NUMBER})([a-z]?)', re.IGNORECASE)
 # The letter takes the place of the decimal point, as in 4k7, 3V3 or 2R2.
 INNER_LETTER = re.compile(r'(\d+)([a-z])(\d+)', re.IGNORECASE)
-UNIT_NAMES = {'Ω': 'ohms?|r', 'V': 'v', 'A': 'a', 'Hz': 'hz', 'F': 'f'}
+UNIT_NAMES = {'Ω': 'ohms?|r', 'V': 'v', 'A': 'a', 'Hz': 'hz', 'F': 'f', 'Ah': 'ah', '%': '%'}
 SHOWN_PREFIXES = ((1e6, 'M'), (1e3, 'k'), (1, ''), (1e-3, 'm'), (1e-6, 'μ'), (1e-9, 'n'), (1e-12, 'p'))
 
 
@@ -317,7 +317,7 @@ def show(value, unit, digits=4):
     # Rounded first, so that 999.99 mA becomes 1 A.
     value = float(f'{value:.{digits}g}')
     factor, prefix = next((step for step in SHOWN_PREFIXES if abs(value) >= step[0]), SHOWN_PREFIXES[-1])
-    return f'{decimal_text(Decimal(f"{value / factor:.{digits}g}"))} {prefix}{unit}'
+    return f'{decimal_text(Decimal(f"{value / factor:.{digits}g}"))} {prefix}{unit}'.replace(' %', '%')
 
 
 def read_amount(text, unit, lowest=1e-9):

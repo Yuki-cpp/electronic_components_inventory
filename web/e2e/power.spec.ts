@@ -86,6 +86,8 @@ test('a current is offered from another project, and a deleted rail leaves it', 
     await page.getByLabel('Name').fill('USB')
     await page.getByLabel('Voltage (V)').fill('5')
     await page.getByRole('button', { name: 'Add the source' }).click()
+    // The parts are there before it, and a current entered too early is on no rail.
+    await expect(page.getByRole('listitem', { name: 'USB' })).toBeVisible()
   }
   const current = page.getByLabel('Current of MCP2551-I/SN', { exact: true })
   await openBudget(page, open, 'First bus', part)

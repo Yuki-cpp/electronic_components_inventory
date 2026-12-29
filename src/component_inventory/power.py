@@ -1,7 +1,7 @@
 """The power budget of a project: the load on each supply rail, and how long a battery lasts.
 
 A rail is a dictionary with the columns of project_rails, and a load one with those of project_loads and its pieces.
-Every project has one source, such as a battery. Regulators make the other rails from it, or from each other.
+A source, such as a battery, is fed by nothing. Regulators make the other rails from it, or from each other.
 """
 
 from decimal import Decimal
@@ -25,11 +25,11 @@ def list_loads(project_id):
     """Return every part of a project with what it draws, or None for what was not entered."""
     rows = get_db().execute(
         """SELECT project_parts.id AS line_id, project_parts.quantity AS pieces, rail_id, project_loads.current_a,
-            sleep_current_a, active_percent, project_parts.component_id, project_parts.note, component_type,
-            COALESCE(components.id, project_parts.part_number) AS part_number,
-            COALESCE(components.description, project_parts.description) AS description
+            sleep_current_a, active_percent, project_parts.component_id, module_id, project_parts.note, component_type,
+            COALESCE(components.id, projects.name, project_parts.part_number) AS part_number,
+            COALESCE(components.description, projects.description, project_parts.description) AS description
         FROM project_parts LEFT JOIN project_loads ON line_id = project_parts.id
-        LEFT JOIN components ON components.id = component_id
+        LEFT JOIN components ON components.id = component_id LEFT JOIN projects ON projects.id = module_id
         WHERE project_id = ? ORDER BY project_parts.id""",
         (project_id,),
     )
@@ -97,7 +97,7 @@ def rail_state(percent):
 
 
 def power_budget(rails, loads):
-    """Return the figures of each rail by its ID, and those of the whole project.
+    """Return the figures of each rail by its ID, and the hours until the first battery is empty.
 
     The limits are checked with everything active at once, the battery life with the average.
     """
@@ -110,16 +110,13 @@ def power_budget(rails, loads):
             active[load['rail_id']] += most
             average[load['rail_id']] += usual
     figures = {}
-    source = None
     for rail in feeding_order(rails):
         key = rail['id']
         voltage = number(rail['voltage_v'])
         limit = number(rail['max_current_a'], None)
         percent = active[key] / limit * HUNDRED if limit else None
         heat = None
-        if rail['fed_by'] is None:
-            source = rail
-        else:
+        if rail['fed_by'] is not None:
             voltage_in = number(by_id[rail['fed_by']]['voltage_v'])
             taken = input_current(rail, voltage_in, active[key])
             heat = taken * voltage_in - active[key] * voltage
@@ -132,8 +129,9 @@ def power_budget(rails, loads):
             'percent': percent,
             'heat_w': heat,
             'state': rail_state(percent),
+            'battery_hours': battery_life(rail, average[key]),
         }
-    return figures, battery_life(source, average[source['id']]) if source else None
+    return figures, min(filter(None, (row['battery_hours'] for row in figures.values())), default=None)
 
 
 def battery_life(source, average):

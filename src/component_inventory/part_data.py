@@ -50,7 +50,16 @@ REFERENCE_PLACES = {
     'output': 'the upper resistor, from the output to ADJ',
 }
 # What each kind of part can have. No name is in two kinds, so the names of the values tell the kind.
+REGULATOR_TYPES = {'linear': 'Linear (LDO)', 'switching': 'Switching (buck or boost)'}
 KINDS = {
+    'source': (
+        'Power source',
+        {
+            'source_v': Field('Voltage it gives', 'V', 0.1, 1000, '5', 'For a battery, the nominal one.'),
+            'source_max_a': Field('Highest current it gives', 'A', 1e-6, 1000, '500 mA'),
+            'battery_ah': Field('Battery capacity', 'Ah', 1e-4, 1e4, '1200 mAh', 'Only for a battery.'),
+        },
+    ),
     'led': (
         'LED',
         {
@@ -62,12 +71,17 @@ KINDS = {
     'regulator': (
         'Voltage regulator',
         {
+            'regulator_type': Field('Type', choices=REGULATOR_TYPES),
             'input_min_v': Field('Lowest input voltage', 'V', 0.1, 1000, '4.5'),
             'input_max_v': Field('Highest input voltage', 'V', 0.1, 1000, '28'),
             'output_max_a': Field('Highest output current', 'A', 1e-6, 1000, '1 A'),
             'output_v': Field('Fixed output voltage', 'V', 0.1, 1000, '3.3', 'Only if it cannot be adjusted.'),
             'output_min_v': Field('Lowest output voltage', 'V', 0.1, 1000, '0.8', 'If it is adjustable.'),
             'output_max_v': Field('Highest output voltage', 'V', 0.1, 1000, '24', 'If it is adjustable.'),
+            'efficiency_percent': Field(
+                'Efficiency', '%', 1, 100, '85 %', 'Of a switching one, near the current you use.'
+            ),
+            'own_current_a': Field('Current it uses itself', 'A', 1e-9, 1, '50 uA', 'Also called quiescent current.'),
             'reference_v': Field('Reference voltage', 'V', 0.05, 100, '0.8', 'Also called feedback voltage.'),
             'reference_place': Field('Reference voltage is across', choices=REFERENCE_PLACES),
             'feedback_min_ohm': Field(
@@ -123,6 +137,8 @@ def guess_kind(component):
     description = component['description'].casefold()
     # DigiKey's group "Crystals, Oscillators, Resonators" also has oscillators, which need no capacitors.
     is_chip = description.startswith('ic ')
+    if not is_chip and is_source(f'{category} {description}'):
+        return 'source'
     words = f'{last} {description}'.replace('liquid crystal', '')
     if re.search(r'\b(crystals?|xtal)\b', words) and last != 'oscillators' and not is_chip:
         return 'crystal'
@@ -133,6 +149,46 @@ def guess_kind(component):
     if re.search(r'integrated circuit|microcontroller|\bics?\b', category) or is_chip:
         return 'chip'
     return ''
+
+
+def is_source(words):
+    """Tell whether these words are about a battery, or a connector that power comes in through."""
+    if re.search(r'\bbatter(y|ies)\b|\blipo\b', words):
+        return not re.search(r'charger|holder|clip|contact|management|monitor|protect', words)
+    if re.search(r'\busb', words):
+        return bool(re.search(r'\bconn(ectors?)?\b|\brcpt\b|receptacle|socket|\bport\b', words))
+    return bool(re.search(r'\b(dc|barrel|power) jack\b|\bpwr jack\b', words))
+
+
+def suggest_values(component):
+    """Return what the description says about a power source or a regulator, as it would be typed.
+
+    The user checks it before it is saved, because a description can also give other voltages and currents.
+    """
+    kind, words = guess_kind(component), component['description']
+    if kind not in ('source', 'regulator'):
+        return {}
+    voltages = set(re.findall(r'(?<![\d.-])(\d+(?:\.\d+)?)V\b', words, re.IGNORECASE))
+    currents = re.findall(r'(?<![\d.])(\d+(?:\.\d+)?) ?(M?A)\b', words, re.IGNORECASE)
+    volts = f'{voltages.pop()} V' if len(voltages) == 1 else ''
+    amperes = f'{currents[0][0]} {currents[0][1].upper().replace("M", "m")}' if len(currents) == 1 else ''
+    if kind == 'regulator':
+        found = {'regulator_type': guess_regulator(component), 'output_v': volts, 'output_max_a': amperes}
+    elif re.search(r'\busb', words, re.IGNORECASE):
+        # What every USB port gives without asking for more. The ratings of the connector itself say nothing about that.
+        found = {'source_v': '5 V', 'source_max_a': '500 mA'}
+    else:
+        capacity = re.search(r'(\d+(?:\.\d+)?) ?MAH\b', words, re.IGNORECASE)
+        found = {'source_v': volts, 'battery_ah': f'{capacity[1]} mAh' if capacity else ''}
+    return {name: text for name, text in found.items() if text}
+
+
+def guess_regulator(component):
+    """Return the type of a regulator from its category and description, or nothing."""
+    words = f'{component["category"] or ""} {component["description"]}'.casefold()
+    if re.search(r'\bbuck\b|\bboost\b|switching|dc[ /-]?dc|step-?(up|down)', words):
+        return 'switching'
+    return 'linear' if re.search(r'\blinear\b|\bldo\b', words) else ''
 
 
 def check_type(component):
@@ -157,6 +213,8 @@ def read_field(name, text):
     if is_plain and field.unit == 'F':
         # Nobody means farads here.
         text = f'{text.strip()}p'
+    if is_plain and field.unit == 'Ah':
+        text = f'{text.strip()}m'
     value = read_amount(text, field.unit, 1e-13)
     if value is not None and is_plain and field.unit == 'A' and value >= 1:
         # Somebody who types 20 for an LED means milliamperes.
@@ -176,7 +234,12 @@ def value_text(name, value):
 
 def show_value(value, unit):
     # Datasheets write 0.8 V, not 800 mV.
-    return f'{value:.6g} V' if unit == 'V' and 0.1 <= value < 1 else show(value, unit, 6)
+    if unit == 'V' and 0.1 <= value < 1:
+        return f'{value:.6g} V'
+    if unit == 'Ah':
+        # Batteries have 2000 mAh, not 2 Ah.
+        return f'{decimal_text(Decimal(repr(round(value * 1000, 3))))} mAh'
+    return f'{value:.6g} %' if unit == '%' else show(value, unit, 6)
 
 
 def value_input(name, value):
@@ -262,19 +325,18 @@ def check_order(values):
             raise DataError(f'{FIELDS[low].label} must not be above: {FIELDS[high].label.lower()}.')
 
 
-def save_own_values(db, component_id, kind, form):
-    """Save what the user typed for one kind of part. What did not change keeps its origin, what is empty goes away."""
+def read_values(kind, form, old):
+    """Return the values that the user typed for one kind of part. old has the saved ones by their names."""
     if kind not in KINDS:
         raise DataError('Choose what kind of part it is.')
-    old = load_values(component_id)
     new, errors = {}, []
     for name in KINDS[kind][1]:
         text = (form.get(name) or '').strip()
         if not text:
             continue
         # Without this, rounding for the form could count as a change.
-        if name in old and text in (value_text(name, old[name]['value']), value_input(name, old[name]['value'])):
-            new[name] = old[name]['value']
+        if name in old and text in (value_text(name, old[name]), value_input(name, old[name])):
+            new[name] = old[name]
             continue
         try:
             new[name] = read_field(name, text)
@@ -283,6 +345,13 @@ def save_own_values(db, component_id, kind, form):
     if errors:
         raise DataError(*errors)
     check_order(new)
+    return new
+
+
+def save_own_values(db, component_id, kind, form):
+    """Save what the user typed for one kind of part. What did not change keeps its origin, what is empty goes away."""
+    old = load_values(component_id)
+    new = read_values(kind, form, {name: row['value'] for name, row in old.items()})
     for name in old:
         if name not in new:
             db.execute('DELETE FROM part_values WHERE component_id = ? AND name = ?', (component_id, name))

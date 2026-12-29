@@ -20,7 +20,7 @@ class KindTests(unittest.TestCase):
             ('Crystals, Oscillators, Resonators - Crystals', '8MHZ', 'crystal'),
             ('Crystals, Oscillators, Resonators - Oscillators', '8MHZ', ''),
             ('Displays', 'LIQUID CRYSTAL DISPLAY', ''),
-            ('Connectors - USB', 'CONN RCPT', ''),
+            ('Connectors - USB', 'CONN RCPT', 'source'),
         ):
             with self.subTest(category=category, description=description):
                 part = {'component_type': 'Others', 'category': category, 'description': description}

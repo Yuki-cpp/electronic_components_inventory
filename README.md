@@ -301,6 +301,9 @@ what is on order already. Each project is checked on its own: parts are not set 
 **Build** lists the parts by storage location. Tick them off as you collect them, and change a number if you used more or fewer.
 **Take the parts from the stock** then changes the stock. Undo a build on the project's page, not in the history of a part.
 
+A project can also be a part of another one, such as a buck converter that you use in several designs. Search for its name where
+you add parts. Its own parts then count when you check the stock, refill and build.
+
 Large photos are made smaller before they are saved. A deleted project can be restored from the list of projects, which keeps
 the last ten.
 
@@ -308,14 +311,23 @@ the last ten.
 
 #### Power budget
 
-**Plan the power** on a project's page opens its power budget. Start with the power source, such as a battery or a USB socket,
-and add a rail for each regulator. Then enter what one piece of each part draws, such as `20 mA` or `5 uA`. A number without a
-unit is in mA.
+**Plan the power** on a project's page opens its power budget. Add the part that powers it, such as a USB socket or a battery,
+and it makes its supply rail. Then add a regulator and choose the rail that feeds it, and it makes the next one. Both use the
+**Datasheet values** of the part, so fill them in once, or let an [AI agent](#ai-agents) read them from the datasheet. You can
+also enter a rail without a part, with **Add a rail**.
+
+Then enter what one piece of each other part draws, such as `20 mA` or `5 uA`. A number without a unit is in mA.
 
 - **The load** on a rail counts every part on it as active at once. Enter the most a rail can give to see when it is too much.
 - **The battery life** uses the average. For a part that sleeps, enter its current asleep and how much of the time it is active.
 - **Regulators:** a linear one takes as much current as it gives. A switching one takes what its efficiency and the two
   voltages need. Enter the current it uses itself too, because it matters for a device that sleeps most of the time.
+
+- **A rail follows its part:** it changes when the datasheet values do, except for what you changed on the rail yourself. Each
+  line of the parts list makes one rail, also with several pieces. A switching regulator without an efficiency counts as 85%.
+
+To use a project as a power source in other projects, choose **Make it a power source** on its page and enter what it gives.
+For a buck converter, that is its input range, output voltage, highest current and efficiency.
 
 It is an estimate. Real batteries give less when they are cold, old or heavily loaded, so enter a usable capacity below 100%
 to be safe. Efficiency also drops when a switching regulator has little to do.

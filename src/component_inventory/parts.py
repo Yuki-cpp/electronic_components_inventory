@@ -283,7 +283,8 @@ def link_to_projects(db, component_id, custom_fields):
     """Connect a part to the projects that list its number, but were made before it was in the inventory."""
     numbers = [component_id, *(value for name, value in custom_fields if name.casefold() in NUMBER_FIELDS)]
     db.executemany(
-        'UPDATE project_parts SET component_id = ? WHERE component_id IS NULL AND part_number = ? COLLATE NOCASE',
+        'UPDATE project_parts SET component_id = ? WHERE component_id IS NULL AND module_id IS NULL '
+        'AND part_number = ? COLLATE NOCASE',
         [(component_id, number) for number in numbers],
     )
     db.execute(

@@ -132,8 +132,6 @@ class PowerTests(AppTestCase):
 
     def test_wrong_rails_are_refused(self):
         source = self.source()
-        second = {'name': 'USB', 'kind': 'source', 'voltage_v': '5'}
-        self.assertIn('one power source', self.refused('POST', self.path('/rails'), second))
         self.assertIn('linear regulator', self.regulator(source, 400, voltage_v='5')['error'])
         self.regulator(source, 400, kind='switching')
         self.regulator(source, 400, name=' ')

@@ -8,9 +8,9 @@ import { BusyButton, LoadingRows, Problem } from '@/components/common'
 import { OriginNote } from '@/components/origin'
 import { Section } from '@/components/part-details'
 import { LabeledField } from '@/components/part-fields'
+import { PartValuesForm } from '@/components/values-form'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { FieldDescription } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
@@ -38,7 +38,7 @@ export function PartDataSections({ part }: { part: Part }) {
   )
 }
 
-function Values({ part, data: { kind, kinds, values } }: { part: Part; data: PartData }) {
+function Values({ part, data: { kind, kinds, values, suggested } }: { part: Part; data: PartData }) {
   const [isEditing, setIsEditing] = useState(false)
   const has = (name: string) => values.some((value) => value.name === name)
   // The output of a regulator for one voltage cannot be set.
@@ -76,13 +76,7 @@ function Values({ part, data: { kind, kinds, values } }: { part: Part; data: Par
         )}
       </div>
       {isEditing && (
-        <ValuesForm
-          part={part}
-          kind={kind}
-          kinds={kinds}
-          saved={Object.fromEntries(values.map((value) => [value.name, value]))}
-          onClose={() => setIsEditing(false)}
-        />
+        <PartValuesForm part={part} data={{ kind, kinds, values, suggested }} onClose={() => setIsEditing(false)} />
       )}
     </>
   )
@@ -106,99 +100,6 @@ function Unchecked({ part, what, entries }: { part: Part; what: 'values' | 'comp
         <CheckIcon /> They are right
       </BusyButton>
     </div>
-  )
-}
-
-function ValuesForm({ part, kind: first, kinds, saved, onClose }: {
-  part: Part
-  kind: string
-  kinds: PartData['kinds']
-  saved: Record<string, PartData['values'][number]>
-  onClose: () => void
-}) {
-  const [kind, setKind] = useState(first || 'chip')
-  const [values, setValues] = useState<Record<string, string>>(() => {
-    const choices = new Set(kinds.flatMap(({ fields }) => fields.filter((field) => field.choices.length).map(({ name }) => name)))
-    return Object.fromEntries(Object.values(saved).map(({ name, text, input }) => [name, choices.has(name) ? input : text]))
-  })
-  const save = useChange(
-    () => request<{ message: string }>('part/values', { method: 'PUT', query: { id: part.id }, body: { kind, values } }),
-    {
-      quiet: true,
-      onSuccess: ({ message }) => {
-        toast.success(message)
-        onClose()
-      },
-    },
-  )
-  return (
-    <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl" onInteractOutside={(event) => event.preventDefault()}>
-        <DialogHeader>
-          <DialogTitle>Datasheet values of {part.id}</DialogTitle>
-          <DialogDescription>Leave empty what the datasheet does not say. Give the unit, such as 20 mA.</DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-5"
-          onSubmit={(event) => {
-            event.preventDefault()
-            save.mutate()
-          }}
-        >
-          <Problem error={save.error} />
-          {part.component_type !== 'LEDs' && (
-            <LabeledField label="Kind of part">
-              {(id) => (
-                <NativeSelect id={id} value={kind} onChange={(event) => setKind(event.target.value)}>
-                  {kinds.filter(({ key }) => key !== 'led').map(({ key, label }) => (
-                    <NativeSelectOption key={key} value={key}>
-                      {label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              )}
-            </LabeledField>
-          )}
-          <div className="grid items-start gap-5 sm:grid-cols-2">
-            {kinds.find(({ key }) => key === kind)?.fields.map(({ name, label, example, hint, choices }) => (
-              <LabeledField key={name} label={label}>
-                {(id) => (
-                  <>
-                    {choices.length ? (
-                      <NativeSelect id={id} value={values[name] ?? ''} onChange={(event) => setValues({ ...values, [name]: event.target.value })}>
-                        <NativeSelectOption value="">Not filled in</NativeSelectOption>
-                        {choices.map((choice) => (
-                          <NativeSelectOption key={choice.value} value={choice.value}>
-                            {choice.label}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    ) : (
-                      <Input
-                        id={id}
-                        autoComplete="off"
-                        placeholder={`e.g. ${example}`}
-                        value={values[name] ?? ''}
-                        onChange={(event) => setValues({ ...values, [name]: event.target.value })}
-                      />
-                    )}
-                    {hint && <FieldDescription className="text-xs">{hint}</FieldDescription>}
-                  </>
-                )}
-              </LabeledField>
-            ))}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <BusyButton type="submit" busy={save.isPending}>
-              Save
-            </BusyButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }
 

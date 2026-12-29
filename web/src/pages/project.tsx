@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, Empty, LoadingRows, OutLink, Page, PageHeader, Problem } from '@/components/common'
+import { ProjectSupply } from '@/components/project-supply'
 import { PowerSummary } from '@/components/power-summary'
 import { AddParts } from '@/components/project-add'
 import { ProjectFiles } from '@/components/project-files'
@@ -96,7 +97,8 @@ function Details({ data, units, isLoading, onUnits }: { data: ProjectDetails; un
           )}
         </div>
         <aside className="min-w-0 space-y-8">
-          {lines.length > 0 && <PowerSummary project={project.id} />}
+          <PowerSummary project={project.id} />
+          <ProjectSupply project={project.id} name={project.name} />
           <ProjectFiles project={project.id} files={files} />
           <section aria-label="Notes" className="space-y-2 text-sm">
             <h2 className="font-semibold">Notes</h2>

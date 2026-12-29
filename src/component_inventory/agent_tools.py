@@ -38,6 +38,7 @@ from .import_history import list_orders as find_orders
 from .part_data import (
     COMPANION_TYPES,
     FIELDS,
+    KIND_OF,
     KINDS,
     MAX_COMPANIONS,
     DataError,
@@ -51,11 +52,13 @@ from .part_data import (
     read_companion,
     replace_agent_companions,
     save_agent_values,
+    value_text,
     warn_about,
 )
 from .part_list import category_path
 from .parts import add_related_data, find_by_part_number, find_components, get_component, suggest_search
-from .projects import MAX_LINES, STATUSES, list_builds, list_lines, list_projects_with
+from .power_sources import SUPPLY_FIELDS, change_project_values, load_project_values, sync_projects_with
+from .projects import MAX_LINES, STATUSES, all_parts, list_builds, list_lines, list_projects_with, touch
 from .projects import list_projects as find_projects
 from .projects import match_parts as find_matches
 from .projects import read_list as read_parts_list
@@ -472,15 +475,17 @@ def list_datasheet_values(form, _agent):
     ),
 )
 def set_datasheet_values(form, agent):
-    """Fill in what the datasheet of a part says, so that the calculators can use it. Only give values that you have
-    read in the datasheet of exactly this part, never from memory or from a similar part, and leave out what it
-    does not say. The user sees your name and the source until they have checked it. Values that the user typed or
+    """Fill in what the datasheet of a part says, so that the calculators and power budgets can use it. A battery, a
+    USB port or a regulator with its values makes its supply rail in every project by itself. Only give values that
+    you have read in the datasheet of exactly this part, never from memory or from a similar part, and leave out what
+    it does not say. The user sees your name and the source until they have checked it. Values that the user typed or
     checked stay, and are returned under kept."""
     component = find_part(field(form, 'part'))
     check_type(component)
     db = get_db()
     with one_change(db):
         kept = save_agent_values(db, component, read_rows(form, 'values'), agent['name'])
+        sync_projects_with(db, component['id'])
     result = {'part': component['id'], 'datasheet_values': describe_data(load_values(component['id']))}
     if kept:
         result |= {'kept': kept, 'message': 'The user typed or checked other values for these. Tell them.'}
@@ -618,7 +623,8 @@ def describe_project(project):
 @tool('Show a project', ['project_id'], is_reading=True, project_id=PROJECT, units=UNITS)
 def get_project(form, _agent):
     """Get a project with its notes, links, builds and parts list, and what is missing to build a number of units.
-    quantity is for one unit. A part without in_inventory is one that the user does not have."""
+    quantity is for one unit. A part without in_inventory is one that the user does not have. One with uses_project is
+    another project, whose parts are listed below it and count too."""
     found = project_id(form)
     project = require_project(found)
     units = read_units(form.get('units', '1'))
@@ -629,10 +635,15 @@ def get_project(form, _agent):
         'notes': project['notes'],
         'links': project['links'],
         'files': [row['filename'] for row in files],
+        **without_empty({'gives': describe_project_values(found)}),
         'units': units,
         'parts': [describe_line(line) for line in list_lines(found, units)],
         'builds': list_builds(found)[:SHOWN_BUILDS],
     }
+
+
+def describe_project_values(found):
+    return {name: value_text(name, value) for name, value in load_project_values(found).items()}
 
 
 def describe_line(line):
@@ -646,6 +657,9 @@ def describe_line(line):
             'quantity': line['quantity'],
             'needed': line['needed'],
             'missing': line['missing'],
+            # missing is then how many of these are short.
+            'parts_of_this_project': [describe_line(part) for part in line['parts']],
+            'uses_project': line['module'] and line['module']['id'],
             'in_inventory': without_empty(
                 {
                     'stock': component['quantity'],
@@ -814,8 +828,9 @@ LINKS = rows(
 )
 PROJECT_PARTS = rows(
     'The parts for one unit',
-    ['part', 'quantity'],
+    ['quantity'],
     part=text('The ID of a part in the inventory, or the part number of one the user does not have yet'),
+    uses_project=number('Instead of part: the number of another project that is a part of this one, with its parts'),
     quantity=number('How many one unit needs', minimum=1),
     note=text('Such as the reference designators: R1, R2'),
     description=text('What it is. Only for a part that is not in the inventory'),
@@ -852,14 +867,14 @@ def create_project(form, _agent):
 
 def read_project_parts(form):
     parts = read_rows(form, 'parts')
-    if not all(field(row, 'part') for row in parts):
-        raise ToolError('Each part needs part, with its ID or part number.')
-    return [{**row, 'part_number': row['part']} for row in parts]
+    if not all(field(row, 'part') or field(row, 'uses_project') for row in parts):
+        raise ToolError('Each part needs part, with its ID or part number, or uses_project.')
+    return [{**row, 'part_number': field(row, 'part'), 'module_id': field(row, 'uses_project')} for row in parts]
 
 
 def report_missing(found):
     """Tell the agent at once which parts the user would have to buy."""
-    lines = list_lines(found, 1)
+    lines = all_parts(list_lines(found, 1))
     return {
         'not_in_inventory': [line['part_number'] for line in lines if not line['component']],
         'too_few_for_one_unit': [line['part_number'] for line in lines if line['component'] and line['missing']],
@@ -939,11 +954,45 @@ def line_id(form):
     return found
 
 
+@tool(
+    'Set what a project gives',
+    ['project_id', 'values'],
+    is_repeatable=True,
+    project_id=PROJECT,
+    values=rows(
+        'The values. Those that are left out stay',
+        ['name', 'value'],
+        name=text(
+            'What it is, as in set_datasheet_values. Only the values of a source or of a regulator',
+            enum=[name for names in SUPPLY_FIELDS.values() for name in names],
+        ),
+        value=text('The value with its unit, such as 5 V or 2 A'),
+    ),
+)
+def set_project_supply(form, _agent):
+    """Say what a project gives, such as a buck converter that makes 5 V from 7 to 24 V. Other projects can then use it
+    as a power source: add it to their parts with uses_project, and it makes its supply rail like a regulator does."""
+    found = project_id(form)
+    require_project(found)
+    db = get_db()
+    names = {name for names in SUPPLY_FIELDS.values() for name in names}
+    wanted = {field(row, 'name'): field(row, 'value') for row in read_rows(form, 'values')}
+    if not wanted.keys() <= names:
+        raise ToolError(f'Use only these names: {", ".join(sorted(names))}.')
+    if len({KIND_OF[name] for name in wanted}) != 1:
+        raise ToolError('Give the values of a source or those of a regulator, not both.')
+    with one_change(db):
+        change_project_values(db, found, wanted)
+        touch(db, found)
+    return {'project_id': found, 'gives': describe_project_values(found)}
+
+
 @tool('Show the power budget', ['project_id'], is_reading=True, project_id=PROJECT)
 def get_power_budget(form, _agent):
     """Get the power budget of a project: its supply rails with their load, limit and heat in the regulator, what each
     part draws, and how many hours the battery lasts. known is what the same part draws in another project. Currents are
-    in amperes, for one piece."""
+    in amperes, for one piece. A part with supply gives power: when it has its datasheet values and is on the rail that
+    feeds it, it makes its own rail, with made_by. missing says which values it still needs for that."""
     shown = show_power(project_id(form))
     shown['rails'] = [without_empty(rail) for rail in shown['rails']]
     shown['loads'] = [without_empty(load) for load in shown['loads']]
@@ -960,12 +1009,13 @@ CURRENT = 'with its unit, such as 20 mA'
     rail_id=number('The rail to replace, from get_power_budget. Leave it out to add one'),
     name=text('Such as Battery or 3V3'),
     kind=text(
-        'source for the battery or supply, of which a project has one. linear or switching for a regulator',
+        'source for a battery or supply. linear or switching for a regulator',
         enum=['source', 'linear', 'switching'],
     ),
     voltage_v=text('Its voltage in volts, such as 3.3'),
     max_current_a=text(f'The most it can give, {CURRENT}'),
     fed_by=number('For a regulator: the ID of the rail that feeds it'),
+    line_id=number('The part of the project that makes this rail, from get_power_budget'),
     own_current_a=text(f'For a regulator: what it uses itself, {CURRENT}'),
     efficiency_percent=text('For a switching regulator'),
     battery_mah=text('For a battery: its capacity in mAh'),
@@ -973,7 +1023,8 @@ CURRENT = 'with its unit, such as 20 mA'
 )
 def set_supply_rail(form, _agent):
     """Add a supply rail to the power budget of a project, or replace one. A replaced rail gets exactly these values,
-    so also give those that stay the same. Start with the source."""
+    so also give those that stay the same. Start with the source. Parts with datasheet values make their rails by
+    themselves, so use set_datasheet_values and set_part_power for those instead."""
     values = {key: value for key, value in form.items() if key not in ('project_id', 'rail_id')}
     if 'rail_id' not in form:
         return new_rail(project_id(form), values)
@@ -1146,7 +1197,7 @@ def build_project(form, agent):
             {'component_id': field(row, 'part'), 'quantity': row.get('quantity')} for row in read_rows(form, 'parts')
         ]
     else:
-        lines = list_lines(found, units)
+        lines = all_parts(list_lines(found, units))
         short = [f'{line["missing"]} of {line["part_number"]}' for line in lines if line['missing']]
         if short:
             raise ToolError(

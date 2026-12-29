@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
 import { request } from '@/lib/api'
 import { groupByLocation } from '@/lib/locations'
-import { listPicks, type Pick } from '@/lib/projects'
+import { allParts, listPicks, type Pick } from '@/lib/projects'
 import { useChange, useProject } from '@/lib/queries'
 import { count } from '@/lib/text'
 import type { ProjectDetails } from '@/lib/types'
@@ -45,7 +45,7 @@ function PickList({ data, units }: { data: ProjectDetails; units: number }) {
   const [note, setNote] = useState('')
   const picks = useMemo(() => listPicks(lines), [lines])
   const places = useMemo(() => groupByLocation(picks), [picks])
-  const unowned = lines.filter(({ component }) => !component)
+  const unowned = allParts(lines).filter(({ component }) => !component)
   const short = picks.filter(({ needed, available }) => available < needed).length + unowned.length
   const undo = useUndoBuild(project.id)
   const build = useChange(
@@ -120,8 +120,8 @@ function PickList({ data, units }: { data: ProjectDetails; units: number }) {
             <section aria-label="Not in your inventory" className="rounded-lg border border-dashed p-4 text-sm">
               <h2 className="font-semibold">Not in your inventory</h2>
               <ul className="mt-1 text-muted-foreground">
-                {unowned.map(({ id, part_number, needed }) => (
-                  <li key={id} className="wrap-anywhere">
+                {unowned.map(({ part_number, needed }, index) => (
+                  <li key={index} className="wrap-anywhere">
                     {needed.toLocaleString('en-US')} × {part_number}
                   </li>
                 ))}

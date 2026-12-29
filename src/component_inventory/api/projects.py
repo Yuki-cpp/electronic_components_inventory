@@ -9,8 +9,20 @@ from flask import Blueprint, request, send_file
 
 from ..database import get_db
 from ..forms import whole_number
+from ..part_data import FIELDS, KIND_OF, DataError, describe_kinds, value_input, value_text
 from ..parts import find_by_part_number, find_components, get_component
 from ..power import get_load
+from ..power_sources import (
+    SUPPLY_FIELDS,
+    describe_supply,
+    find_made_rail,
+    load_project_values,
+    release_rail,
+    save_project_values,
+    suggest_project_values,
+    sync_rails,
+    take_over_rail,
+)
 from ..projects import (
     MAX_DELETED,
     MAX_LINES,
@@ -19,16 +31,19 @@ from ..projects import (
     STATUSES,
     StockError,
     add_line,
+    all_parts,
     build,
     get_project,
     list_builds,
     list_lines,
     list_projects,
+    list_users_of,
     match_parts,
     read_list,
     refill_missing,
     touch,
     undo_build,
+    uses_project,
 )
 from ..stock_history import MAX_NOTE, write_time
 from ..web import is_pdf
@@ -144,19 +159,21 @@ def show_project(project_id):
     return {
         'project': {**project, **summary},
         'units': units,
-        'lines': [
-            {
-                **line,
-                'component': describe_part(line['component']) if line['component'] else None,
-                'substitutes': [describe_part(part) for part in line['substitutes']],
-            }
-            for line in list_lines(project_id, units)
-        ],
+        'lines': [describe_line(line) for line in list_lines(project_id, units)],
         'files': [
             {**{key: row[key] for key in ('id', 'filename', 'size')}, 'is_photo': bool(row['photo_type'])}
             for row in files
         ],
         'builds': list_builds(project_id),
+    }
+
+
+def describe_line(line):
+    return {
+        **line,
+        'component': describe_part(line['component']) if line['component'] else None,
+        'substitutes': [describe_part(part) for part in line['substitutes']],
+        'parts': [describe_line(part) for part in line['parts']],
     }
 
 
@@ -185,6 +202,9 @@ def change_project(project_id, form):
 def delete_project(project_id):
     """Put a project aside, so that it can be brought back. Only the last few are kept."""
     project = require_project(project_id)
+    users = list_users_of(project_id)
+    if users:
+        raise ApiError(f'{project["name"]} is a part of {", ".join(users)}. Remove it there first.', status=409)
     db = get_db()
     db.execute('UPDATE projects SET deleted_at = ? WHERE id = ?', (write_time(datetime.now(UTC)), project_id))
     db.execute(
@@ -215,7 +235,7 @@ def add_parts(project_id):
 
 
 def add_lines(project_id, form):
-    """Add parts of the inventory, and others by their part number. All of them, or none if one is wrong."""
+    """Add parts of the inventory, others by their number, and other projects. All of them, or none if one is wrong."""
     require_project(project_id)
     rows = form.get('parts')
     rows = [read_form(row) for row in rows] if isinstance(rows, list) else []
@@ -228,7 +248,12 @@ def add_lines(project_id, form):
     lines = []
     for row in rows:
         component_id, part_number = text_field(row, 'component_id'), text_field(row, 'part_number')
-        if component_id:
+        component = module = None
+        if text_field(row, 'module_id'):
+            module = require_project(whole_number(row['module_id']))
+            if uses_project(module['id'], project_id):
+                raise ApiError(f'{module["name"]} cannot be a part of this project, because it contains it.')
+        elif component_id:
             component = components.get(component_id)
             if component is None:
                 raise ApiError(f'{component_id} is no longer in the inventory.', status=404)
@@ -236,12 +261,16 @@ def add_lines(project_id, form):
             component = next(iter(find_by_part_number(everything, part_number)), None)
         else:
             raise ApiError('Enter a part number.')
-        lines.append(
-            (component, part_number, text_field(row, 'description'), read_note(row), read_quantity(row.get('quantity')))
-        )
+        texts = part_number, text_field(row, 'description'), read_note(row)
+        lines.append((component, *texts, read_quantity(row.get('quantity')), module))
     db = get_db()
     db.execute('BEGIN IMMEDIATE')
     ids = [add_line(db, project_id, *line) for line in lines]
+    for line_id, row in zip(ids, rows, strict=True):
+        if text_field(row, 'made_rail').isdecimal():
+            # Undo after removing a part whose rail has stayed.
+            take_over_rail(db, project_id, int(row['made_rail']), line_id)
+    sync_rails(db, project_id)
     touch(db, project_id)
     db.commit()
     return {'message': f'Added {count_parts(len(set(ids)))}.', 'ids': ids}
@@ -289,6 +318,7 @@ def change_line(project_id, line_id, form):
         if component is None:
             raise ApiError('That part is no longer in the inventory.', status=404)
         changes |= {
+            'module_id': None,
             'component_id': component['id'],
             'part_number': component['id'],
             'description': component['description'],
@@ -300,6 +330,7 @@ def change_line(project_id, line_id, form):
         f'UPDATE project_parts SET {", ".join(f"{column} = ?" for column in changes)} WHERE id = ?',
         (*changes.values(), line_id),
     )
+    sync_rails(db, project_id)
     touch(db, project_id)
     db.commit()
     return {'message': 'The parts list was changed.'}
@@ -309,13 +340,66 @@ def change_line(project_id, line_id, form):
 def remove_part(project_id, line_id):
     require_project(project_id)
     line = require_line(project_id, line_id)
-    load = get_load(line_id)
+    load, rail = get_load(line_id), find_made_rail(line_id)
     db = get_db()
+    if rail and release_rail(db, rail):
+        rail = None
     db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
     touch(db, project_id)
     db.commit()
-    # What it draws is sent along, so that Undo can bring that back too.
-    return {'message': f'{line["component_id"] or line["part_number"]} was removed from the project.', 'load': load}
+    # What it draws and the rail it made are sent along, so that Undo can bring that back too.
+    return {
+        'message': f'{line["component_id"] or line["part_number"]} was removed from the project.',
+        'load': load,
+        'made_rail': rail and rail['id'],
+    }
+
+
+@bp.get('/<int:project_id>/values')
+def show_values(project_id):
+    """Return what a project gives when another one uses it as a power source."""
+    require_project(project_id)
+    values = load_project_values(project_id)
+    kind, _columns, missing = describe_supply(values)
+    suggested = {} if values else suggest_project_values(project_id)
+    return {
+        'kind': kind or next((KIND_OF[name] for name in suggested), ''),
+        'kinds': [
+            {**row, 'fields': [field for field in row['fields'] if field['name'] in SUPPLY_FIELDS[row['key']]]}
+            for row in describe_kinds()
+            if row['key'] in SUPPLY_FIELDS
+        ],
+        'values': [
+            {
+                'name': name,
+                'label': FIELDS[name].label,
+                'text': value_text(name, value),
+                'input': value_input(name, value),
+            }
+            for name, value in values.items()
+        ],
+        'suggested': {
+            name: value if FIELDS[name].choices else value_text(name, value) for name, value in suggested.items()
+        },
+        'missing': [FIELDS[name].label for name in missing],
+        'used_in': list_users_of(project_id),
+    }
+
+
+@bp.put('/<int:project_id>/values')
+def save_values(project_id):
+    require_project(project_id)
+    form = body()
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        save_project_values(db, project_id, text_field(form, 'kind'), read_form(form.get('values')))
+    except DataError as error:
+        db.rollback()
+        raise ApiError(*error.messages) from None
+    touch(db, project_id)
+    db.commit()
+    return {'message': 'What the project gives was saved.'}
 
 
 @bp.post('/<int:project_id>/refill')
@@ -342,10 +426,7 @@ def take_parts(project_id, form):
     """Take the parts of a build from the stock. The numbers can differ from what the project needs."""
     project = require_project(project_id)
     units, note = read_units(form.get('units')), read_note(form)
-    listed = {
-        row['component_id']
-        for row in get_db().execute('SELECT component_id FROM project_parts WHERE project_id = ?', (project_id,))
-    }
+    listed = {line['component']['id'] for line in all_parts(list_lines(project_id, 1)) if line['component']}
     taken = {}
     parts = form.get('parts')
     for row in map(read_form, parts if isinstance(parts, list) else []):

@@ -1,6 +1,6 @@
 /** Adding parts to a project: from the inventory, by part number, or from a pasted list. */
 import { useQuery } from '@tanstack/react-query'
-import { ClipboardListIcon, PlusIcon, SearchIcon } from 'lucide-react'
+import { ClipboardListIcon, FolderKanbanIcon, PlusIcon, SearchIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -21,7 +21,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { request } from '@/lib/api'
 import { useDebounced } from '@/lib/hooks'
 import { MAX_PER_UNIT } from '@/lib/projects'
-import { useChange } from '@/lib/queries'
+import { useChange, useProjects } from '@/lib/queries'
 import { count } from '@/lib/text'
 import type { PartList, ReadPart } from '@/lib/types'
 
@@ -29,6 +29,8 @@ const SHOWN = 8
 
 interface NewLine {
   component_id?: string
+  /** Another project. */
+  module_id?: number
   part_number?: string
   description?: string
   note?: string
@@ -64,6 +66,10 @@ export function AddParts({ project }: { project: number }) {
     setText('')
     setQuantity('1')
   })
+  const projects = useProjects(!!wanted)
+  const others = wanted
+    ? (projects.data?.projects ?? []).filter(({ id, name }) => id !== project && name.toLowerCase().includes(wanted.toLowerCase()))
+    : []
   const parts = wanted ? (found.data?.parts ?? []) : []
   const isKnown = parts.some(({ id }) => id.toLowerCase() === wanted.toLowerCase())
   const isSettled = asked === wanted && !found.isFetching
@@ -75,7 +81,7 @@ export function AddParts({ project }: { project: number }) {
           <Input
             type="search"
             aria-label="Find a part to add"
-            placeholder="Add a part: 10k 0603, STM32…"
+            placeholder="Add a part or project: 10k 0603, STM32…"
             autoComplete="off"
             className="bg-background pl-9 pointer-coarse:h-11"
             value={text}
@@ -103,6 +109,29 @@ export function AddParts({ project }: { project: number }) {
         <>
           <Problem error={found.error} />
           <ul aria-label="Parts to add" className="divide-y rounded-lg border bg-background">
+            {others.slice(0, SHOWN).map(({ id, name, description }) => (
+              <li key={id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <FolderKanbanIcon className="size-4 shrink-0 text-primary" aria-hidden />
+                    <span className="truncate">{name}</span>
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {['Your project', description].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="pointer-coarse:h-10"
+                  aria-label={`Add the project ${name}`}
+                  disabled={add.isPending}
+                  onClick={() => add.mutate([{ module_id: id, quantity }])}
+                >
+                  <PlusIcon /> Add
+                </Button>
+              </li>
+            ))}
             {parts.slice(0, SHOWN).map((part) => (
               <li key={part.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <span className="min-w-0 flex-1">

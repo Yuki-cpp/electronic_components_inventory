@@ -18,6 +18,11 @@ export interface Rail {
   own_current_a: string | null
   battery_mah: string | null
   usable_percent: string | null
+  /** The part or project of this project that makes it, and its name. */
+  line_id: number | null
+  made_by: string | null
+  /** What cannot work about it. */
+  warnings: string[]
   /** With everything active at once. */
   current_a: number
   average_a: number
@@ -26,6 +31,8 @@ export interface Rail {
   percent: number | null
   /** What its regulator turns into heat. The source has none. */
   heat_w: number | null
+  /** How long its battery lasts, if it has one and a load. */
+  battery_hours: number | null
   state: 'ok' | 'nearly-full' | 'over' | 'no-limit'
 }
 
@@ -41,12 +48,27 @@ export interface Load extends SavedLoad {
   line_id: number
   pieces: number
   component_id: string | null
+  /** Another project that is used as a part. */
+  module_id: number | null
   component_type: string | null
   part_number: string
   description: string
   note: string
   /** What the same part draws in another project, while nothing is entered here. */
   known: (Omit<SavedLoad, 'rail_id'> & { project: string }) | null
+  /** Set for a part that gives power, or seems to. */
+  supply: Supply | null
+}
+
+/** What a part gives, by its datasheet values. */
+export interface Supply {
+  kind: 'source' | 'regulator' | ''
+  /** The rail it makes. */
+  rail_id: number | null
+  has_values: boolean
+  /** The values it still needs to make a rail by itself. */
+  missing: string[]
+  rail: { [name in 'name' | 'kind' | 'voltage_v' | 'max_current_a' | 'efficiency_percent' | 'own_current_a' | 'battery_mah']: string | null }
 }
 
 export interface PowerBudget {
@@ -56,7 +78,10 @@ export interface PowerBudget {
   battery_hours: number | null
 }
 
-export type LoadInput = Partial<Record<keyof SavedLoad, string>>
+export type LoadInput = Partial<Record<keyof SavedLoad, string>> & {
+  /** Brings back the rail of a part after it was deleted. */
+  makes_rail?: boolean
+}
 
 export const usePower = (project: string) =>
   useQuery({

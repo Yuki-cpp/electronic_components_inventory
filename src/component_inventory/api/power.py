@@ -7,16 +7,26 @@ from flask import Blueprint
 
 from ..database import get_db
 from ..forms import ABOVE_ZERO, decimal_input
+from ..part_data import FIELDS
 from ..power import LOAD_COLUMNS, feeding_order, get_load, known_currents, list_loads, list_rails, power_budget
+from ..power_sources import (
+    FOLLOWING,
+    MAX_RAILS,
+    find_made_rail,
+    list_supplies,
+    list_warnings,
+    module_currents,
+    set_opted_out,
+    sync_rails,
+)
 from ..projects import touch
 from ..units import decimal_text
-from .common import ApiError, body, text_field
+from .common import ApiError, body, is_yes, text_field
 from .projects import require_line, require_project
 
 bp = Blueprint('power', __name__, url_prefix='/api/projects/<int:project_id>/power')
 
 KINDS = ('source', 'linear', 'switching')
-MAX_RAILS = 30
 MAX_NAME = 40
 MAX_VOLTAGE = 1000
 MAX_CURRENT = 1000
@@ -32,14 +42,50 @@ def show_power(project_id):
     project = require_project(project_id)
     rails, loads = list_rails(project_id), list_loads(project_id)
     figures, hours = power_budget(rails, loads)
-    known = known_currents(project_id)
+    known, supplies = known_currents(project_id), list_supplies(project_id)
+    made, warnings = {rail['line_id']: rail['id'] for rail in rails}, list_warnings(rails, supplies)
+    names = {load['line_id']: load['part_number'] for load in loads}
     return {
         'name': project['name'],
-        'rails': [{**rail, **as_floats(figures[rail['id']])} for rail in rails],
+        'rails': [
+            {
+                **{key: value for key, value in rail.items() if key != 'typed'},
+                **as_floats(figures[rail['id']]),
+                # The part that makes it.
+                'made_by': names.get(rail['line_id']),
+                'warnings': warnings[rail['id']],
+            }
+            for rail in rails
+        ],
         'loads': [
-            {**load, 'known': known.get(load['component_id']) if load['current_a'] is None else None} for load in loads
+            {
+                **load,
+                'known': find_known(load, known, supplies[load['line_id']]) if load['current_a'] is None else None,
+                'supply': describe_supply(supplies[load['line_id']], made.get(load['line_id'])),
+            }
+            for load in loads
         ],
         'battery_hours': None if hours is None else float(hours),
+    }
+
+
+def find_known(load, known, supply):
+    if load['module_id'] and not supply['kind']:
+        return module_currents(load['module_id'])
+    return known.get(load['component_id'])
+
+
+def describe_supply(supply, rail_id):
+    """Return what a part gives, or None for one that only draws. missing says what is needed to make its rail."""
+    if not supply['kind'] and rail_id is None:
+        return None
+    return {
+        # What the rail would be, unless the user typed something else for it.
+        'rail': supply['columns'],
+        'kind': supply['kind'],
+        'rail_id': rail_id,
+        'has_values': supply['has_values'],
+        'missing': [FIELDS[name].label for name in supply['missing']],
     }
 
 
@@ -112,17 +158,20 @@ def read_rail(form, rails):
     return values
 
 
-def check_rails(rails):
-    """Refuse rails that cannot work together, whichever of them was changed."""
+def check_rails(rails, changed):
+    """Refuse a change of a rail that cannot work with those before and after it.
+
+    What the parts give is not refused, but shown as a warning, so another rail can be wrong already.
+    """
     by_id = {rail['id']: rail for rail in rails}
-    if sum(rail['fed_by'] is None for rail in rails) > 1:
-        raise ApiError('A project has one power source. Add the others as regulators that it feeds.')
     try:
         feeding_order(rails)
     except ValueError as error:
         raise ApiError(str(error)) from None
     for rail in rails:
         feeder = by_id.get(rail['fed_by'])
+        if feeder is None or changed not in (rail['id'], feeder['id']):
+            continue
         if rail['kind'] == 'linear' and Decimal(rail['voltage_v']) > Decimal(feeder['voltage_v']):
             raise ApiError(
                 f'{rail["name"]} has a linear regulator, which cannot make {rail["voltage_v"]} V '
@@ -149,13 +198,15 @@ def new_rail(project_id, form):
         raise ApiError(f'A project can have at most {MAX_RAILS} rails.')
     values = read_rail(form, rails)
     # It has no ID yet, and nothing can be fed by it.
-    check_rails([*rails, {'id': 0, **values}])
+    check_rails([*rails, {'id': 0, **values}], 0)
+    values |= read_maker(project_id, form, values, None)
     db = get_db()
     rail_id = db.execute(
         f"""INSERT INTO project_rails (project_id, {', '.join(values)})
         VALUES (?, {', '.join('?' for _ in values)})""",
         (project_id, *values.values()),
     ).lastrowid
+    connect_maker(db, project_id, values)
     touch(db, project_id)
     db.commit()
     return {'id': rail_id, 'message': f'{values["name"]} was added.'}
@@ -171,15 +222,50 @@ def replace_rail(project_id, rail_id, form):
     rails = list_rails(project_id)
     rail = find_rail(rails, rail_id)
     values = read_rail(form, rails)
-    check_rails([{**other, **values} if other is rail else other for other in rails])
+    check_rails([{**other, **values} if other is rail else other for other in rails], rail_id)
+    # Without line_id, the part that makes it stays the same.
+    values |= read_maker(project_id, {'line_id': str(rail['line_id'] or ''), **form}, values, rail)
     db = get_db()
     db.execute(
         f'UPDATE project_rails SET {", ".join(f"{column} = ?" for column in values)} WHERE id = ?',
         (*values.values(), rail_id),
     )
+    if rail['line_id'] and rail['line_id'] != values['line_id']:
+        set_opted_out(db, rail['line_id'], True)
+    connect_maker(db, project_id, values)
     touch(db, project_id)
     db.commit()
     return {'message': f'{values["name"]} was changed.'}
+
+
+def read_maker(project_id, form, values, rail):
+    """Return the part that makes a rail, and which columns the user typed other than the part has them."""
+    text = text_field(form, 'line_id')
+    if not text:
+        return {'line_id': None, 'typed': ''}
+    line_id = require_line(project_id, int(text) if text.isdecimal() else 0)['id']
+    other = find_made_rail(line_id)
+    if other and (rail is None or other['id'] != rail['id']):
+        raise ApiError(f'That part makes {other["name"]} already.')
+    supply = list_supplies(project_id)[line_id]
+    if (
+        supply['has_values']
+        and supply['columns']['kind']
+        and ((supply['kind'] == 'source') != (values['kind'] == 'source'))
+    ):
+        raise ApiError(
+            f'By its values, that part is a {"power source" if supply["kind"] == "source" else "regulator"}.'
+        )
+    columns = supply['columns']
+    return {'line_id': line_id, 'typed': ' '.join(name for name in FOLLOWING if values[name] != columns[name])}
+
+
+def connect_maker(db, project_id, values):
+    """Put the part that makes a rail on the rail that feeds it."""
+    if values['line_id']:
+        set_opted_out(db, values['line_id'], False)
+        db.execute('UPDATE project_loads SET rail_id = ? WHERE line_id = ?', (values['fed_by'], values['line_id']))
+        sync_rails(db, project_id)
 
 
 @bp.delete('/rails/<int:rail_id>')
@@ -193,6 +279,9 @@ def delete_rail(project_id, rail_id):
         raise ApiError(f'{rail["name"]} feeds {", ".join(fed)}. Delete that first, or feed it from another rail.')
     db = get_db()
     db.execute('DELETE FROM project_rails WHERE id = ?', (rail_id,))
+    if rail['line_id']:
+        # Otherwise its part would make it again.
+        set_opted_out(db, rail['line_id'], True)
     touch(db, project_id)
     db.commit()
     return {'message': f'{rail["name"]} was deleted.'}
@@ -228,15 +317,27 @@ def set_load(project_id, line_id, form):
         errors.append('The current asleep must not be higher than the current while active.')
     if errors:
         raise ApiError(*errors)
+    made = find_made_rail(line_id)
+    if made and made['kind'] != 'source' and load['rail_id'] is not None:
+        try:
+            feeding_order([{**rail, 'fed_by': load['rail_id']} if rail['id'] == made['id'] else rail for rail in rails])
+        except ValueError as error:
+            raise ApiError(str(error)) from None
     db = get_db()
-    if any(value is not None for value in load.values()):
-        db.execute(
-            f"""INSERT OR REPLACE INTO project_loads (line_id, {', '.join(LOAD_COLUMNS)})
-            VALUES (?, {', '.join('?' for _ in LOAD_COLUMNS)})""",
-            (line_id, *(load[column] for column in LOAD_COLUMNS)),
-        )
-    else:
-        db.execute('DELETE FROM project_loads WHERE line_id = ?', (line_id,))
+    db.execute(
+        f"""INSERT INTO project_loads (line_id, {', '.join(LOAD_COLUMNS)})
+        VALUES (?, {', '.join('?' for _ in LOAD_COLUMNS)})
+        ON CONFLICT (line_id) DO UPDATE SET {', '.join(f'{name} = excluded.{name}' for name in LOAD_COLUMNS)}""",
+        (line_id, *(load[column] for column in LOAD_COLUMNS)),
+    )
+    if is_yes(form.get('makes_rail')):
+        set_opted_out(db, line_id, False)
+    db.execute(
+        f'DELETE FROM project_loads WHERE line_id = ? AND no_rail = 0 '
+        f'AND {" AND ".join(f"{name} IS NULL" for name in LOAD_COLUMNS)}',
+        (line_id,),
+    )
+    sync_rails(db, project_id)
     touch(db, project_id)
     db.commit()
     return {'message': 'The power budget was changed.'}

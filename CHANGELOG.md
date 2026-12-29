@@ -22,6 +22,13 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Power budget:** on a project's page, choose "Plan the power". Enter the battery or power supply, the regulators, and what
   each part draws. You see how much of each supply is used, what the regulators turn into heat, and how long the battery
   lasts. Parts that sleep most of the time count with their average. A current you entered in one project is offered in others.
+- **Parts that make their own supply rail:** add a USB socket, a battery or a regulator to a project, and its power budget gets
+  the rail by itself. A USB socket makes its 5 V rail at once. Choose that rail for a 3.3 V regulator, and it makes the 3.3 V
+  rail. The voltage, the highest current and the efficiency come from the datasheet values of the part, which you or an AI
+  agent fill in. What you change on a rail yourself stays. The app warns when a regulator gets too high or too low a voltage.
+- **Projects in projects:** add one of your projects to another one, like a part. Its own parts then count when you check the
+  stock, refill and build. Enter what it gives under "Use in other projects", and a buck converter that you designed makes
+  its supply rail wherever you use it.
 - **Backup and restore:** Settings > Data saves everything as one file, and restores such a file. Use it to be safe, or to move
   to another computer or a server. Your password and the network access stay as they are when you restore.
 - **Automatic backups:** before a new version upgrades your inventory, the app saves a copy of it. It does the same before you

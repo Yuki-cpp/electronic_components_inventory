@@ -1,6 +1,6 @@
 /** The parts of a project, and whether the stock is enough for them. */
 import { cn } from 'cn'
-import { ArrowRightLeftIcon, CheckIcon, HammerIcon, ShoppingCartIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
+import { ArrowRightLeftIcon, CheckIcon, FolderKanbanIcon, HammerIcon, ShoppingCartIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { request } from '@/lib/api'
 import { loadInput, saveLoad, type SavedLoad } from '@/lib/power'
-import { MAX_PER_UNIT, MAX_UNITS } from '@/lib/projects'
+import { allParts, MAX_PER_UNIT, MAX_UNITS } from '@/lib/projects'
 import { useChange } from '@/lib/queries'
 import { count, partUrl } from '@/lib/text'
 import type { ProjectDetails, ProjectLine } from '@/lib/types'
@@ -22,7 +22,8 @@ const show = (number: number) => number.toLocaleString('en-US')
 /** How many units, whether that is possible, and what to do next. */
 export function CanBuild({ data, units, isLoading, onUnits }: { data: ProjectDetails; units: number; isLoading: boolean; onUnits: (units: number) => void }) {
   const id = useId()
-  const { project, lines } = data
+  const { project } = data
+  const lines = allParts(data.lines)
   const ready = lines.filter(({ missing }) => !missing).length
   const isEnough = ready === lines.length
   const refill = useChange(
@@ -66,22 +67,29 @@ export function CanBuild({ data, units, isLoading, onUnits }: { data: ProjectDet
   )
 }
 
+/** What goes along with a part that is removed, for Undo. */
+interface Removed {
+  load: SavedLoad | null
+  /** The rail it made, if that has stayed. */
+  made_rail: number | null
+}
+
 export function ProjectParts({ data }: { data: ProjectDetails }) {
   const { project, lines, units } = data
   const change = useChange(({ id, ...body }: { id: number; quantity?: number; note?: string; component_id?: string }) =>
     request(`projects/${project.id}/parts/${id}`, { method: 'PATCH', body }),
   )
-  const bringBack = useChange(async ({ line, load }: { line: ProjectLine; load: SavedLoad | null }) => {
-    const { component, part_number, description, note, quantity } = line
-    const part = component ? { component_id: component.id } : { part_number, description }
+  const bringBack = useChange(async ({ line, load, made_rail }: { line: ProjectLine } & Removed) => {
+    const { component, module, part_number, description, note, quantity } = line
+    const part = module ? { module_id: module.id } : component ? { component_id: component.id } : { part_number, description }
     const { ids } = await request<{ ids: number[] }>(`projects/${project.id}/parts`, {
       method: 'POST',
-      body: { parts: [{ ...part, note, quantity }] },
+      body: { parts: [{ ...part, note, quantity, made_rail }] },
     })
     if (load) await saveLoad(project.id, ids[0], loadInput(load))
   })
   const remove = useChange((line: ProjectLine) =>
-    request<{ message: string; load: SavedLoad | null }>(`projects/${project.id}/parts/${line.id}`, { method: 'DELETE' }),
+    request<{ message: string } & Removed>(`projects/${project.id}/parts/${line.id}`, { method: 'DELETE' }),
   )
   return (
     <ul aria-label="Parts of the project" className="divide-y rounded-lg border">
@@ -106,10 +114,10 @@ export function ProjectParts({ data }: { data: ProjectDetails }) {
           }
           onRemove={() =>
             remove.mutate(line, {
-              onSuccess: ({ message, load }) =>
+              onSuccess: ({ message, load, made_rail }) =>
                 void toast.success(message, {
                   duration: 15_000,
-                  action: { label: 'Undo', onClick: () => bringBack.mutate({ line, load }) },
+                  action: { label: 'Undo', onClick: () => bringBack.mutate({ line, load, made_rail }) },
                 }),
             })
           }
@@ -134,7 +142,7 @@ function Line({
   onReplace: (id: string) => void
   onRemove: () => void
 }) {
-  const { component, part_number, description, missing, needed, substitutes } = line
+  const { component, module, part_number, description, missing, needed, substitutes } = line
   const [substitute] = substitutes
   return (
     <li className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 p-3 pl-4 text-sm sm:grid-cols-[minmax(0,1fr)_8.5rem_9rem_auto] sm:items-center">
@@ -143,11 +151,15 @@ function Line({
           <Link to={partUrl(component.id)} className="underline-offset-4 wrap-anywhere hover:underline">
             <ValueAndSpecs part={component} />
           </Link>
+        ) : module ? (
+          <Link to={`/projects/${module.id}`} className="inline-flex items-center gap-1.5 font-medium underline-offset-4 wrap-anywhere hover:underline">
+            <FolderKanbanIcon className="size-4 shrink-0 text-primary" aria-hidden /> {module.name}
+          </Link>
         ) : (
           <span className="font-medium wrap-anywhere">{description || part_number}</span>
         )}
         <p className="text-xs text-muted-foreground wrap-anywhere">
-          {(component || description) && part_number}
+          {module ? ['Your project', description].filter(Boolean).join(' · ') : (component || description) && part_number}
           {component?.location && ` · ${component.location}`}
         </p>
         <NoteInput part={part_number} note={line.note} onSave={onNote} />
@@ -159,12 +171,12 @@ function Line({
           <span className="text-xs text-muted-foreground">per unit</span>
         </div>
         <div className="min-w-0 sm:col-start-3">
-          <p className={cn('flex items-center gap-1.5 font-medium', !missing ? 'text-success' : component ? 'text-warning' : 'text-destructive')}>
+          <p className={cn('flex items-center gap-1.5 font-medium', !missing ? 'text-success' : component || module ? 'text-warning' : 'text-destructive')}>
             {missing ? <TriangleAlertIcon className="size-3.5 shrink-0" aria-hidden /> : <CheckIcon className="size-3.5 shrink-0" aria-hidden />}
-            {missing ? `${show(missing)} missing` : 'Enough'}
+            {module && missing ? `${count(missing, 'part')} short` : missing ? `${show(missing)} missing` : 'Enough'}
           </p>
           <p className="text-xs text-muted-foreground tabular-nums">
-            {component ? `${show(component.quantity)} in stock` : 'Not in your inventory'}
+            {component ? `${show(component.quantity)} in stock` : module ? `Has ${count(line.parts.length, 'part')}` : 'Not in your inventory'}
             {units > 1 && `, ${show(needed)} needed`}
             {component?.on_order && `, ${show(component.on_order.quantity)} on order`}
           </p>

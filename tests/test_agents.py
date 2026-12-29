@@ -15,6 +15,9 @@ from component_inventory.database import save_settings
 VERSION = '2026-07-28'
 META = 'io.modelcontextprotocol/'
 STOCK_TOOLS = {'change_stock', 'build_project'}
+# What a USB port and a buck converter give.
+SOURCE = {'source_v': '5 V', 'source_max_a': '500 mA'}
+BUCK = {'regulator_type': 'switching', 'output_v': '3.3 V', 'output_max_a': '2 A'}
 
 
 class AgentTestCase(AppTestCase):
@@ -328,6 +331,35 @@ class ProjectTests(AgentTestCase):
         self.assertIn('Delete that first', self.use_wrongly('remove_supply_rail', project_id=project, rail_id=source))
         self.use('remove_supply_rail', project_id=project, rail_id=rail)
         self.assertEqual(len(self.use('get_power_budget', project_id=project)['rails']), 1)
+
+    def test_parts_and_projects_make_their_rails(self):
+        self.add_part('USB', description='CONN RCPT USB2.0 TYPE-C', category='Connectors - USB')
+        rows = [{'name': name, 'value': value, 'source': 'Ratings'} for name, value in SOURCE.items()]
+        self.use('set_datasheet_values', part='USB', values=rows)
+        buck = self.use('create_project', name='Buck', parts=[{'part': 'R1', 'quantity': 3}])['project_id']
+        values = [{'name': name, 'value': value} for name, value in BUCK.items()]
+        self.use('set_project_supply', project_id=buck, values=values)
+        parts = [{'part': 'USB', 'quantity': 1}, {'uses_project': buck, 'quantity': 2}]
+        lamp = self.use('create_project', name='Lamp', parts=parts)
+        self.assertEqual(lamp['too_few_for_one_unit'], ['R1'])
+        project = lamp['project_id']
+        [five] = self.use('get_power_budget', project_id=project)['rails']
+        self.assertEqual((five['name'], five['voltage_v']), ('5 V', '5'))
+        lines = self.use('get_project', project_id=project)['parts']
+        line = next(part['line_id'] for part in lines if part.get('uses_project') == buck)
+        self.use('set_part_power', project_id=project, line_id=line, rail_id=five['id'])
+        rails = self.use('get_power_budget', project_id=project)['rails']
+        self.assertEqual([rail['name'] for rail in rails], ['5 V', '3.3 V'])
+
+    def test_wrong_supplies_of_a_project_change_nothing(self):
+        project = self.create()['project_id']
+        for values, message in (
+            ([{'name': 'forward_v', 'value': '2 V'}], 'Use only these names'),
+            ([{'name': 'source_v', 'value': '5 V'}, {'name': 'output_v', 'value': '5 V'}], 'not both'),
+        ):
+            with self.subTest(values=values):
+                self.assertIn(message, self.use_wrongly('set_project_supply', project_id=project, values=values))
+        self.assertEqual(self.get(f'projects/{project}/values')['values'], [])
 
     def test_mistakes_change_nothing(self):
         self.assertIn('Choose a status', self.use_wrongly('create_project', name='Lamp', status='lost'))

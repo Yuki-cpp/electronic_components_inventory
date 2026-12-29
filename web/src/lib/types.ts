@@ -231,8 +231,12 @@ export interface ProjectLink {
 
 export interface ProjectLine {
   id: number
-  /** Nothing for a part that is not in the inventory. */
+  /** Nothing for a part that is not in the inventory, and for a project. */
   component: Part | null
+  /** Another project that is used as a part. */
+  module: { id: number; name: string } | null
+  /** The parts of that project, also those of projects inside it. */
+  parts: ProjectLine[]
   part_number: string
   description: string
   note: string
@@ -240,6 +244,7 @@ export interface ProjectLine {
   quantity: number
   /** For as many units as asked for. */
   needed: number
+  /** For a project: how many of its parts are short. */
   missing: number
   /** Parts that can replace it, with enough in stock for the whole line. */
   substitutes: Substitute[]
@@ -371,7 +376,21 @@ export interface PartData {
   kind: string
   kinds: PartKind[]
   values: DatasheetValue[]
+  /** What the description says, while there are no values. */
+  suggested: Record<string, string>
   companions: Companion[]
+}
+
+/** What a project gives when another one uses it as a power source. */
+export interface ProjectValues {
+  kind: string
+  kinds: PartKind[]
+  values: Pick<DatasheetValue, 'name' | 'label' | 'text' | 'input'>[]
+  /** What its own power budget says, while there are no values. */
+  suggested: Record<string, string>
+  /** What it still needs to make a rail. */
+  missing: string[]
+  used_in: string[]
 }
 
 /** A part that a calculator can start from. */
