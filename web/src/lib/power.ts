@@ -27,7 +27,10 @@ export interface Rail {
   current_a: number
   average_a: number
   power_w: number
-  /** How much of what it can give is used, if that is known. */
+  /** The most it can give here, in amperes, and what sets that: its own rating, or what is left of the rail before it. */
+  limit_a: number | null
+  limited_by: 'rating' | 'feed' | null
+  /** How much of that is used. It is empty without a limit, or if nothing is left for it. */
   percent: number | null
   /** What its regulator turns into heat. The source has none. */
   heat_w: number | null

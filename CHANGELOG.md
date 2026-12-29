@@ -26,6 +26,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the rail by itself. A USB socket makes its 5 V rail at once. Choose that rail for a 3.3 V regulator, and it makes the 3.3 V
   rail. The voltage, the highest current and the efficiency come from the datasheet values of the part, which you or an AI
   agent fill in. What you change on a rail yourself stays. The app warns when a regulator gets too high or too low a voltage.
+- **Limits that follow the supply:** a rail can give no more than what is left on the rail that feeds it. A 1 A regulator on a
+  500 mA USB port shows less than 500 mA, and the page says whether the regulator or the rail before it sets the limit.
 - **Projects in projects:** add one of your projects to another one, like a part. Its own parts then count when you check the
   stock, refill and build. Enter what it gives under "Use in other projects", and a buck converter that you designed makes
   its supply rail wherever you use it.

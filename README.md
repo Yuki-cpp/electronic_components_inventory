@@ -330,6 +330,9 @@ also enter a rail without a part, with **Add a rail**.
 Then enter what one piece of each other part draws, such as `20 mA` or `5 uA`. A number without a unit is in mA.
 
 - **The load** on a rail counts every part on it as active at once. Enter the most a rail can give to see when it is too much.
+- **The limit** of a regulator's rail is what the regulator can give, or less if the rail that feeds it has less left: after the
+  other parts on it, and the current the regulator uses itself. For a switching regulator, the two voltages and the efficiency
+  count too. The page says which of the two sets the limit.
 - **The battery life** uses the average. For a part that sleeps, enter its current asleep and how much of the time it is active.
 - **Regulators:** a linear one takes as much current as it gives. A switching one takes what its efficiency and the two
   voltages need. Enter the current it uses itself too, because it matters for a device that sleeps most of the time.

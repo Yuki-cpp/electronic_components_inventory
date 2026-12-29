@@ -49,6 +49,8 @@ test('a USB port makes its 5 V rail, and a regulator on it makes the next one', 
   await page.getByLabel('Current of STM32F103C8T6', { exact: true }).fill('50')
   await page.keyboard.press('Enter')
   await expect(rail(page, '5 V')).toContainText('50 mA of 500 mA')
+  // The regulator could give 1 A, but the USB port does not have that much.
+  await expect(rail(page, '3.3 V')).toContainText('Limited by what is left on 5 V. The regulator itself can give 1 A')
 
   // A deleted rail stays away until it is asked for.
   await page.getByRole('button', { name: 'Delete 3.3 V' }).click()

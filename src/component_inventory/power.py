@@ -90,9 +90,48 @@ def input_current(rail, voltage_in, current):
     return current + own
 
 
-def rail_state(percent):
-    if percent is None:
+def output_current(rail, voltage_in, current):
+    """Return what a regulator can give at most while it takes this current. It is the reverse of input_current."""
+    left = max(current - number(rail['own_current_a']), ZERO)
+    if rail['kind'] == 'switching':
+        efficiency = number(rail['efficiency_percent'], HUNDRED) / HUNDRED
+        return left * voltage_in * efficiency / number(rail['voltage_v'])
+    return left
+
+
+def rail_limits(order, active, taken):
+    """Return the most that each rail can give, and whether its own rating or the rail that feeds it sets that.
+
+    A rail can only give what is left of the one that feeds it, after everything else there has its current.
+    """
+    limits = {}
+    by_id = {rail['id']: rail for rail in order}
+    for rail in reversed(order):
+        limit = number(rail['max_current_a'], None)
+        limited_by = None if limit is None else 'rating'
+        above = rail['fed_by']
+        if above is not None and limits[above][0] is not None:
+            left = limits[above][0] - (active[above] - taken[rail['id']])
+            passed_on = output_current(rail, number(by_id[above]['voltage_v']), left)
+            if limit is None or passed_on < limit:
+                limit, limited_by = passed_on, 'feed'
+        limits[rail['id']] = limit, limited_by
+    return limits
+
+
+def share_used(current, limit):
+    """Return how many percent of a limit are used, or None where that has no answer."""
+    if limit is None or (not limit and current):
+        return None
+    # Without the last digits, so that dividing back and forth never makes a full rail an overloaded one.
+    return round(current / limit * HUNDRED, 6) if limit else HUNDRED
+
+
+def rail_state(percent, limit):
+    if limit is None:
         return 'no-limit'
+    if percent is None:
+        return 'over'
     return 'over' if percent > HUNDRED else 'nearly-full' if percent >= NEARLY_FULL else 'ok'
 
 
@@ -109,26 +148,31 @@ def power_budget(rails, loads):
             most, usual = load_currents(load)
             active[load['rail_id']] += most
             average[load['rail_id']] += usual
-    figures = {}
-    for rail in feeding_order(rails):
+    order = feeding_order(rails)
+    taken, heat = {}, {}
+    for rail in order:
         key = rail['id']
         voltage = number(rail['voltage_v'])
-        limit = number(rail['max_current_a'], None)
-        percent = active[key] / limit * HUNDRED if limit else None
-        heat = None
         if rail['fed_by'] is not None:
             voltage_in = number(by_id[rail['fed_by']]['voltage_v'])
-            taken = input_current(rail, voltage_in, active[key])
-            heat = taken * voltage_in - active[key] * voltage
-            active[rail['fed_by']] += taken
+            taken[key] = input_current(rail, voltage_in, active[key])
+            heat[key] = taken[key] * voltage_in - active[key] * voltage
+            active[rail['fed_by']] += taken[key]
             average[rail['fed_by']] += input_current(rail, voltage_in, average[key])
+    limits, figures = rail_limits(order, active, taken), {}
+    for rail in order:
+        key = rail['id']
+        limit, limited_by = limits[key]
+        percent = share_used(active[key], limit)
         figures[key] = {
             'current_a': active[key],
             'average_a': average[key],
-            'power_w': active[key] * voltage,
+            'power_w': active[key] * number(rail['voltage_v']),
+            'limit_a': limit,
+            'limited_by': limited_by,
             'percent': percent,
-            'heat_w': heat,
-            'state': rail_state(percent),
+            'heat_w': heat.get(key),
+            'state': rail_state(percent, limit),
             'battery_hours': battery_life(rail, average[key]),
         }
     return figures, min(filter(None, (row['battery_hours'] for row in figures.values())), default=None)

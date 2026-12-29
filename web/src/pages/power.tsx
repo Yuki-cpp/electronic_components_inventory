@@ -155,7 +155,7 @@ function Rails({ project, rails, onEdit }: { project: string; rails: Rail[]; onE
                 {rail.battery_mah && `, ${Number(rail.battery_mah).toLocaleString('en-US')} mAh`}
               </p>
             </div>
-            <Meter rail={rail} />
+            <Meter rail={rail} feeder={rails.find(({ id }) => id === rail.fed_by)?.name} />
             {rail.warnings.length > 0 && (
               <ul className="col-span-full space-y-1 text-warning">
                 {rail.warnings.map((warning) => (
@@ -197,7 +197,7 @@ function Rails({ project, rails, onEdit }: { project: string; rails: Rail[]; onE
   )
 }
 
-function Meter({ rail }: { rail: Rail }) {
+function Meter({ rail, feeder }: { rail: Rail; feeder?: string }) {
   const { text, bar } = STATES[rail.state]
   const Icon = rail.state === 'ok' ? CheckIcon : TriangleAlertIcon
   const percent = rail.percent === null ? null : Math.round(rail.percent)
@@ -206,26 +206,33 @@ function Meter({ rail }: { rail: Rail }) {
       <div className="flex flex-wrap justify-between gap-x-3">
         <span className="tabular-nums">
           {showCurrent(rail.current_a)}
-          {rail.max_current_a && <span className="text-muted-foreground"> of {currentInput(rail.max_current_a)}</span>}
+          {rail.limit_a !== null && <span className="text-muted-foreground"> of {showCurrent(rail.limit_a)}</span>}
         </span>
         <span className={cn('flex items-center gap-1.5', text)}>
-          {percent === null ? (
+          {rail.limit_a === null ? (
             'No limit entered'
           ) : (
             <>
               <Icon className="size-3.5 shrink-0" aria-hidden />
-              {rail.state === 'over' ? `Too much: ${percent}%` : rail.state === 'nearly-full' ? `Nearly full: ${percent}%` : `${percent}%`}
+              {percent === null ? `Nothing left on ${feeder}` : rail.state === 'over' ? `Too much: ${percent}%` : rail.state === 'nearly-full' ? `Nearly full: ${percent}%` : `${percent}%`}
             </>
           )}
         </span>
       </div>
-      {percent !== null && (
+      {rail.limit_a !== null && (
         <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
           <div
             className={cn('h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none', bar)}
-            style={{ width: `${Math.min(100, rail.percent!)}%` }}
+            style={{ width: `${Math.min(100, rail.percent ?? 100)}%` }}
           />
         </div>
+      )}
+      {feeder && rail.limited_by && (
+        <p className="text-xs text-muted-foreground">
+          {rail.limited_by === 'rating'
+            ? 'Limited by the regulator'
+            : `Limited by what is left on ${feeder}${rail.max_current_a ? `. The regulator itself can give ${currentInput(rail.max_current_a)}` : ''}`}
+        </p>
       )}
       {(rail.heat_w ?? 0) > 0 && rail.current_a > 0 && (
         <p className="text-xs text-muted-foreground">The regulator turns {showPower(rail.heat_w!)} into heat</p>

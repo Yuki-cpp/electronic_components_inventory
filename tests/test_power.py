@@ -101,6 +101,53 @@ class PowerTests(AppTestCase):
         self.assertAlmostEqual(rails['12 V']['heat_w'], 1.2 / 0.75 - 1.2)
         self.assertEqual(rails['Battery']['state'], 'no-limit')
 
+    def limits(self):
+        return {name: (rail.get('limit_a'), rail['limited_by'], rail['state']) for name, rail in self.rails().items()}
+
+    def test_a_rail_gives_no_more_than_the_one_that_feeds_it(self):
+        source = self.source(max_current_a='500 mA')
+        rail = self.regulator(source, own_current_a='5 mA', max_current_a='1 A')['id']
+        self.assertEqual(self.limits()['3.3 V'], (0.495, 'feed', 'ok'))
+        # What else is on the rail before it leaves less.
+        self.load('RADIO', rail_id=source, current_a='100 mA')
+        self.assertEqual(self.limits()['3.3 V'], (0.295, 'feed', 'ok'))
+        # What it gives itself does not.
+        self.load('MCU', rail_id=rail, current_a='295 mA')
+        self.assertEqual(self.limits()['3.3 V'], (0.295, 'feed', 'nearly-full'))
+        self.assertEqual(self.rails()['3.3 V']['percent'], 100)
+        self.load('MCU', rail_id=rail, current_a='300 mA')
+        self.assertEqual({state for _limit, _by, state in self.limits().values()}, {'over'})
+
+    def test_the_regulator_sets_the_limit_if_it_gives_less(self):
+        source = self.source(max_current_a='500 mA')
+        self.regulator(source, max_current_a='150 mA')
+        self.assertEqual(self.limits()['3.3 V'], (0.15, 'rating', 'ok'))
+
+    def test_a_limit_goes_through_every_regulator(self):
+        source = self.source(voltage_v='12', max_current_a='1 A')
+        # From 12 W, 90% are left, which is more current at a lower voltage.
+        buck = self.regulator(source, name='5 V', kind='switching', voltage_v='5', efficiency_percent='90')['id']
+        last = self.regulator(buck, max_current_a='3 A', own_current_a='10 mA')['id']
+        limits = self.limits()
+        self.assertEqual(limits['5 V'], (2.16, 'feed', 'ok'))
+        self.assertEqual(limits['3.3 V'], (2.15, 'feed', 'ok'))
+        # Used up exactly, with an efficiency that leaves endless digits.
+        self.load('MCU', rail_id=last, current_a='2.15 A')
+        self.assertEqual({state for _limit, _by, state in self.limits().values()}, {'nearly-full'})
+
+    def test_nothing_is_left_on_a_full_rail(self):
+        source = self.source(max_current_a='200 mA')
+        rail = self.regulator(source)['id']
+        self.load('RADIO', rail_id=source, current_a='100 mA')
+        self.assertEqual(self.limits()['3.3 V'], (0, 'feed', 'nearly-full'))
+        self.load('MCU', rail_id=rail, current_a='1 mA')
+        self.assertEqual(self.limits()['3.3 V'], (0, 'feed', 'over'))
+        self.assertIsNone(self.rails()['3.3 V']['percent'])
+
+    def test_without_any_limit_there_is_none(self):
+        self.regulator(self.source())
+        self.assertEqual(self.limits()['3.3 V'], (None, None, 'no-limit'))
+
     def test_regulators_can_follow_each_other_in_any_order(self):
         source = self.source(voltage_v='12')
         last = self.regulator(source, own_current_a='1 mA')['id']

@@ -992,7 +992,9 @@ def get_power_budget(form, _agent):
     """Get the power budget of a project: its supply rails with their load, limit and heat in the regulator, what each
     part draws, and how many hours the battery lasts. known is what the same part draws in another project. Currents are
     in amperes, for one piece. A part with supply gives power: when it has its datasheet values and is on the rail that
-    feeds it, it makes its own rail, with made_by. missing says which values it still needs for that."""
+    feeds it, it makes its own rail, with made_by. missing says which values it still needs for that.
+    limit_a is the most a rail can give here: max_current_a is its own rating, and with limited_by feed, what is left of
+    the rail that feeds it is less than that."""
     shown = show_power(project_id(form))
     shown['rails'] = [without_empty(rail) for rail in shown['rails']]
     shown['loads'] = [without_empty(load) for load in shown['loads']]
