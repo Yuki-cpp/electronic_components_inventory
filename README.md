@@ -133,6 +133,12 @@ sign out or do not use it for 30 days.
 | `--server` | Runs for other devices on a machine of its own, like the Docker image, on port 8765 |
 | `--host-name NAME` | With `--server`: also answers under this name |
 
+### Looks
+
+Choose how the app looks with **Appearance** at the bottom of the menu, or in **Settings > Appearance**: **Classic**, the look it always had,
+**Graphite**, **Blueprint**, **Solder**, **Phosphor** or **High contrast**. Each one has a light and a dark mode, and the choice is kept on
+that browser.
+
 ### Your data
 
 Everything is in one folder, also shown under **Settings**.
@@ -301,6 +307,10 @@ To add a part like one you have, open the **⋯** menu in its details and choose
 
 ### Projects
 
+Projects have their own group in the menu, next to the inventory, with the ones you are working on one click away. The
+**Home** page shows them with what runs low. Each project has four tabs: **Parts**, **Power**, **Companions** and
+**Calculators**.
+
 A project lists the parts that **one unit** needs. Search for parts in your inventory, or add a part number you do not own yet.
 **Paste a list** takes one part on each line, such as `4x 10k 0603`, or rows copied from a spreadsheet or CSV file. Check what
 the app found before you add it. When you later add or import a part with a listed number, the project uses it from then on.
@@ -348,9 +358,54 @@ to be safe. Efficiency also drops when a switching regulator has little to do.
 
 ![A power budget, with the battery life, the load on each rail and what each part draws](docs/screenshots/power-budget.png)
 
+#### Power profiles
+
+A **power profile** says how a part, or a project that you use in others, takes and gives power. Open it with **Power profile**
+in the details of a part, or **Give it a power profile** on a project's page. Start from a template, such as an LED, a fixed or
+adjustable regulator, a microcontroller, a battery or a USB-C socket, and change what differs.
+
+- **Inputs:** one for each supply pin, such as VIN and VBAT, each with its voltage range and what one piece draws there: its
+  current, its current asleep, and how much of the time it is active. A project chooses a rail for each input.
+- **Outputs:** the rails that it makes, each from one of its inputs, with its voltage, its highest current and, for a switching
+  one, its efficiency. A part with an output makes that rail in every project you add it to.
+- **Parameters:** what each project chooses for it, such as the output voltage of an adjustable regulator or the clock of a
+  microcontroller. They show on the power page, under the part.
+- **Companion parts:** what it needs around it, as on any part. A companion can have a fixed value or a **formula**, and a
+  **condition**, such as a bulk capacitor only above 12 V. The **Companions** tab of a project works them out for that project
+  and adds the missing ones in one go.
+
+A field takes a value, such as `3.3 V` or `20 mA`, or a formula that starts with `=`, such as `=params.vout` or
+`=0.002 + 0.0003 * params.clock_mhz`. Formulas count in volts, amperes, ohms and farads. **Try it** shows what the profile gives
+for the voltages and parameters you enter, before you save it. Parts without a profile keep working as before: the app makes one
+from their datasheet values.
+
+##### Scripts
+
+For what a formula cannot say, a profile can have a short script. It is written in a small part of Python: numbers, text,
+lists, `if`, `for`, functions such as `min`, `max`, `round`, `sqrt` and `nearest(value, 'E24')`, and these names:
+
+- `params`, `inputs.VIN.voltage`, `inputs.VIN.connected`, `outputs.VOUT.current`, `values` (the datasheet values) and `pieces`.
+- `draw('VIN', current, sleep, active)` and `provide('VOUT', voltage, max_current, efficiency)` to set what the fields would.
+- `companion('Resistors', value, purpose)` to add a companion part, and `warn('…')` to show a warning on the power page.
+
+What a script sets with plain names, such as `efficiency = 90`, can be used in the formulas of the fields and of the companions.
+
+Dos:
+
+- Keep a script short, and use it for what depends on the project, such as an efficiency that drops at light loads.
+- Check for `None` before you use a voltage, because an input without a rail has none.
+
+Don'ts:
+
+- Do not expect a script to read files, use the network or import modules. It runs in the app's own interpreter, which only
+  knows the names above, and it stops after a set number of steps.
+- Do not rely on a script for safety. Check the datasheet where it matters.
+
 ### Calculators
 
-**Calculators** in the menu finds the best values you have in stock for a circuit, and shows how close they get:
+**Calculators** in the menu finds the best values you have in stock for a circuit, and shows how close they get. The
+**Calculators** tab of a project lists its parts that need one, and opens it with what the project knows, such as the voltage of
+the rail an LED is on:
 
 - **Voltage divider:** the two resistors for an output voltage.
 - **LED resistor:** the resistor for one LED or several in a row. It never suggests one that gives over 2% more current than
@@ -439,7 +494,8 @@ example, what you can build with the parts you own, to choose parts for a circui
 |---|---|
 | Read parts, stock, orders, datasheets, projects and the refill list, and use the calculators | Always |
 | Change projects, their power budgets and the refill list | Always |
-| Fill in the datasheet values and companion parts of a part | Always, but never over what you typed or checked |
+| Fill in the datasheet values, companion parts and power profile of a part | Always, but never over what you typed or checked |
+| Try a power profile, and choose the parameters of a part in a project | Always |
 | Change the stock, also by building a project | Only with **May change the stock** |
 | See your password or supplier keys, order, create a DigiKey list or Mouser cart, delete a project, or add or delete parts, or change anything else about them | Never |
 

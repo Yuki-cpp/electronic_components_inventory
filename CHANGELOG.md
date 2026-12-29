@@ -7,6 +7,22 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Power profiles:** a part, or a project that you use in others, can say how it takes and gives power: several inputs such as
+  VIN and VBAT, each with its voltage range and current, the rails it makes, and parameters that each project chooses, such as
+  the output voltage of an adjustable regulator. Start from a template for an LED, a regulator, a microcontroller, a battery or a
+  USB-C socket. Fields take a value or a formula, and **Try it** shows the result before you save.
+- **Scripts in profiles:** for what a formula cannot say, such as an efficiency that drops at light loads, a profile can have a
+  short script in a small part of Python. It runs in the app's own interpreter, which cannot read files or use the network.
+- **Companions that follow the project:** a companion part can have a formula, such as the resistor of an LED from the voltage
+  of its rail, and a condition, such as a bulk capacitor only above 12 V. A project's new **Companions** tab works them out for
+  that project, matches them with your stock, and adds the missing ones in one go.
+- **Projects get tabs:** Parts, Power, Companions and Calculators. The calculators of a project list its parts that need one and
+  open with what the project knows.
+- **Home page:** your projects in work, what runs low and shortcuts, on the first page you see.
+- **Looks:** choose Classic, the look the app always had, Graphite, Blueprint, Solder, Phosphor or High contrast, each in light
+  and dark, under Appearance in the menu or in Settings.
+- **AI agents** can read, try and set power profiles, choose the parameters of a part in a project, and see a project's
+  companions. As with datasheet values, they never change a profile that you made or checked.
 - **AI agents:** an agent such as Claude Code can use your inventory, for example to answer "what can I build with what I
   own?", choose parts for a design, or fill a project's parts list, power budget and the refill list. Make a key for each agent in Settings >
   Agents, and remove it there at any time. An agent never sees your password or supplier keys and cannot order anything.
@@ -81,6 +97,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Projects are in the menu next to the inventory**, with the ones you are working on listed under them.
+- **Settings > Suppliers** has one tab for each supplier, with its mark and whether it is connected. The KiCad sources and files
+  have their own tab there.
+- **The power page** shows the rails as a tree with what is on each one, and every input and output of a part.
+- **Undo after removing a part from a project** also brings back its other inputs, the rails of all its outputs and its parameters.
 - **A page for each part:** the panel beside the list now only has what you need most: the main values, the stock, the
   symbol, and buttons to get the datasheet and the footprint. "Details" opens a page with everything about the part, where
   you also edit, copy or delete it. The arrow keys go through the filtered list there too.
