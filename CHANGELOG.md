@@ -71,6 +71,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   what they cost at your suppliers for the number of pieces you enter. Their 3D models and footprints are at the same scale,
   and the models turn together. "Only differences" hides what is the same. You can also start from the "⋯" menu in a part's
   details, or compare a part that runs out with its substitutes.
+- **Password optional:** the app still asks you to choose a password at the first start, but you can now continue without one,
+  or turn it off and on again in Settings > Access. Without it, everyone who can reach the app can see and change your
+  inventory, also from other devices if you let them in. AI agents still need their key.
 - **Unstable Docker image:** use the tag `unstable` instead of `latest` to try what is not released yet. It is built from
   each change that passes the tests. The README shows how to run it next to your usual one.
 

@@ -127,6 +127,10 @@ def refuse_strangers():
 def refuse_other_websites():
     """Stop a website open in the same browser from sending changes to the app."""
     if request.method in ('GET', 'HEAD', 'OPTIONS'):
+        # Without a password there is no cookie that browsers keep from other websites. Those cannot read the answers,
+        # but could still find out things, such as whether a picture loads.
+        if is_api_request() and request.headers.get('Sec-Fetch-Site') == 'cross-site':
+            abort(403)
         return
     origin = request.headers.get('Origin')
     # Agents do not know the header. Their key does the same, because a browser never adds it by itself.
@@ -142,7 +146,10 @@ def is_own_origin(origin):
 
 
 def require_sign_in():
-    """Everything but the empty pages and signing in itself needs a session. New parts of the API are included."""
+    """Everything but the empty pages and signing in itself needs a session, unless the user wants no password.
+
+    New parts of the API are included.
+    """
     if is_api_request() and request.endpoint not in session.PUBLIC and not auth.is_signed_in():
         raise ApiError('Sign in first.', status=401)
 

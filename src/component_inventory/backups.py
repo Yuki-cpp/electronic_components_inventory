@@ -28,13 +28,15 @@ ACCOUNT_SETTING = 'digikey_refresh_token'
 OWN_SETTINGS = (
     auth.PASSWORD_SETTING,
     auth.CODE_SETTING,
+    auth.OPEN_SETTING,
     'instance_id',
     'copied_from',
     network.SETTING,
     network.ADDRESS_SETTING,
     network.CLIENTS_SETTING,
 )
-SECRET_SETTINGS = (auth.PASSWORD_SETTING, auth.CODE_SETTING, ACCOUNT_SETTING)
+# A backup asks for a new password when it is used by itself, also if this inventory has none.
+SECRET_SETTINGS = (auth.PASSWORD_SETTING, auth.CODE_SETTING, auth.OPEN_SETTING, ACCOUNT_SETTING)
 
 restoring = Lock()
 

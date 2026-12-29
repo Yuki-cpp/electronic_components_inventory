@@ -106,6 +106,21 @@ class SaveAndRestoreTests(BackupTestCase):
         self.upload(path.read_bytes())
         self.assertNotIn('digikey_refresh_token', self.settings())
 
+    def test_the_choice_to_have_no_password_belongs_to_the_inventory_and_not_to_its_backup(self):
+        with_password = self.save()
+        self.post('session/password/off', {'current': PASSWORD})
+        without = self.save()
+        self.assertNotIn('no_password', self.settings(self.written(without)))
+        self.upload(with_password)
+        self.assertEqual(self.settings()['no_password'], 'yes')
+        self.assertEqual(self.get('session')['has_password'], False)
+        self.post('session/setup', {'password': PASSWORD})
+        path = self.written(without)
+        self.change("INSERT INTO settings VALUES ('no_password', 'yes')", path=path)
+        self.upload(path.read_bytes())
+        self.assertNotIn('no_password', self.settings())
+        self.assertEqual(self.get('session')['has_password'], True)
+
     def test_backup_of_an_older_version_is_upgraded(self):
         path = self.folder / 'old.sqlite3'
         with closing(sqlite3.connect(path)) as db:

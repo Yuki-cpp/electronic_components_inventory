@@ -80,7 +80,8 @@ def run_server(folder, options):
     with app.app_context():
         if options.reset_password:
             auth.forget_password()
-        code = '' if auth.has_password() else auth.get_setup_code()
+        is_open = auth.is_open()
+        code = '' if is_open or auth.has_password() else auth.get_setup_code()
     port = options.port or NETWORK_PORT
     if options.reset_password:
         print(f'The password was removed. Your inventory was not changed. The new setup code is {code}', flush=True)
@@ -96,6 +97,8 @@ def run_server(folder, options):
         print(f'Component Inventory is running on port {server.port}.', flush=True)
         if code:
             print(f'Open it in a browser and choose a password. The setup code is {code}', flush=True)
+        if is_open:
+            print('It has no password, so everyone who can reach it can use it and change its settings.', flush=True)
         with suppress(KeyboardInterrupt):
             server.serve()
     finally:

@@ -44,3 +44,9 @@ export function formatError(error: number) {
   const text = size.toFixed(size < 10 ? 1 : 0)
   return Number(text) === 0 ? '0%' : `${error > 0 ? '+' : '−'}${text}%`
 }
+
+/** Says who gets in without a password. */
+export const openTo = ({ is_server }: { is_server: boolean }) =>
+  is_server
+    ? 'Everyone who can reach this server can see and change your inventory, change the settings and save a backup, which holds your supplier keys.'
+    : 'Everyone who uses this computer can see and change your inventory. Other devices that you let in need no password either, but they cannot change the settings.'

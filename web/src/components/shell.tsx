@@ -50,7 +50,7 @@ import {
 } from '@/components/ui/sidebar'
 import { request } from '@/lib/api'
 import { useStored } from '@/lib/hooks'
-import { showProblem, useApp } from '@/lib/queries'
+import { showProblem, useApp, useSession } from '@/lib/queries'
 import { isPlainKey, SEARCH_ID } from '@/lib/keys'
 import { THEMES, useTheme, type Theme } from '@/lib/theme'
 
@@ -105,6 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
 function Navigation() {
   const { counts, version } = useApp()
+  const { data: session } = useSession()
   const groups: { label: string; items: Item[] }[] = [
     {
       label: 'Inventory',
@@ -172,11 +173,13 @@ function Navigation() {
           <SidebarMenuItem>
             <ThemeMenu />
           </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Sign out" onClick={signOut}>
-              <LogOutIcon /> <span>Sign out</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          {session?.has_password && (
+            <SidebarMenuItem>
+              <SidebarMenuButton tooltip="Sign out" onClick={signOut}>
+                <LogOutIcon /> <span>Sign out</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
         </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />

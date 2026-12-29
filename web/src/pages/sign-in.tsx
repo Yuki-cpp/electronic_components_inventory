@@ -2,13 +2,15 @@ import { useQueryClient } from '@tanstack/react-query'
 import { LockKeyholeIcon } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 
-import { BusyButton, Problem } from '@/components/common'
+import { BusyButton, ConfirmDialog, Problem } from '@/components/common'
 import { Logo } from '@/components/logo'
 import { LabeledField } from '@/components/part-fields'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { request } from '@/lib/api'
 import { useTitle } from '@/lib/hooks'
+import { openTo } from '@/lib/text'
 import type { Session } from '@/lib/types'
 
 function Frame({ title, text, children }: { title: string; text: ReactNode; children?: ReactNode }) {
@@ -35,11 +37,11 @@ function usePasswordForm(path: string) {
   const client = useQueryClient()
   const [error, setError] = useState<unknown>(null)
   const [isBusy, setIsBusy] = useState(false)
-  const send = async (password: string, code?: string) => {
+  const send = async (body: { password?: string; no_password?: boolean; code?: string }) => {
     setIsBusy(true)
     setError(null)
     try {
-      await request(path, { method: 'POST', body: { password, code } })
+      await request(path, { method: 'POST', body })
       await client.refetchQueries({ queryKey: ['session'] })
     } catch (problem) {
       setError(problem)
@@ -57,7 +59,7 @@ export function SignInPage({ session }: { session: Session }) {
   const { error, isBusy, send } = usePasswordForm('session')
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    void send(password)
+    void send({ password })
   }
   return (
     <Frame title="Sign in" text="Enter your password to open your inventory.">
@@ -96,7 +98,9 @@ export function SetupPage({ session }: { session: Session }) {
   const [password, setPassword] = useState('')
   const [repeated, setRepeated] = useState('')
   const [code, setCode] = useState('')
+  const [isAsking, setIsAsking] = useState(false)
   const { error, setError, isBusy, send } = usePasswordForm('session/setup')
+  const sentCode = session.is_server ? { code } : {}
   if (!session.can_manage) {
     return (
       <Frame
@@ -107,7 +111,7 @@ export function SetupPage({ session }: { session: Session }) {
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (password === repeated) void send(password, session.is_server ? code : undefined)
+    if (password === repeated) void send({ password, ...sentCode })
     else setError(['The two passwords are not the same.'])
   }
   return (
@@ -168,7 +172,27 @@ export function SetupPage({ session }: { session: Session }) {
         <BusyButton type="submit" busy={isBusy} className="w-full">
           Save and open the inventory
         </BusyButton>
+        <Button
+          type="button"
+          variant="ghost"
+          className="w-full text-muted-foreground"
+          disabled={isBusy || (session.is_server && !code.trim())}
+          onClick={() => setIsAsking(true)}
+        >
+          Continue without a password
+        </Button>
       </form>
+      <ConfirmDialog
+        open={isAsking}
+        title="Continue without a password?"
+        text={`${openTo(session)} You can choose a password later in Settings.`}
+        action="Continue without a password"
+        onConfirm={() => {
+          setIsAsking(false)
+          void send({ no_password: true, ...sentCode })
+        }}
+        onClose={() => setIsAsking(false)}
+      />
     </Frame>
   )
 }

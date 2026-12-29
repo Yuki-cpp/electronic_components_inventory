@@ -5,7 +5,7 @@
 > at your own risk. It comes with no warranty or guarantee of any kind, as the [MIT license](LICENSE) says.
 
 Keep track of your resistors, capacitors, chips and other electronic parts. The app runs on your own computer and
-opens in your browser, behind a password. It works on Windows and Linux, and on your phone while it runs on your
+opens in your browser, behind a password unless you turn that off. It works on Windows and Linux, and on your phone while it runs on your
 computer.
 
 ![The parts list, with a category tree and the stock, location and KiCad files of each part](docs/screenshots/parts.png)
@@ -66,7 +66,7 @@ network. You need Docker with Compose, on a 64-bit Intel, AMD or ARM processor.
    ```
 
 3. Open `http://<address of the machine>:8765` in a browser. Enter the code and choose a password. Without the code, nobody
-   else on your network can claim the app before you.
+   else on your network can claim the app before you. You can also [go without a password](#password).
 
 It starts again with the machine. Your inventory is in the `data` folder next to `compose.yaml`, and stays there through
 updates and restarts.
@@ -78,7 +78,7 @@ updates and restarts.
 | Reset a forgotten password | `docker compose exec inventory inventory --reset-password`, which prints a new code |
 
 **To bring an inventory from another computer:** choose **Settings > Data > Save a backup** there, and restore that file in the
-same place on the server. Your supplier keys come along. The server keeps its own password.
+same place on the server. Your supplier keys come along. The server keeps its own password, or none.
 
 **To open it under a name** instead of a number, such as `http://nas:8765`, add the name to `compose.yaml` as shown there.
 Other names are refused, because websites could use them to reach the app through your browser.
@@ -121,15 +121,15 @@ component-inventory
 ## Use
 
 The app opens in your browser. Keep its own window open while you use it, and press Ctrl+C there to stop. The first time,
-you choose a password. After that you stay signed in on that browser until you sign out or do
-not use it for 30 days.
+you choose a password, or [continue without one](#password). With a password, you stay signed in on that browser until you
+sign out or do not use it for 30 days.
 
 | Option | What it does |
 |---|---|
 | `--data-dir FOLDER` | Keeps the inventory in another folder |
 | `--port NUMBER` | Uses this port. Otherwise it is 8764, or a free one if that is taken |
 | `--no-browser` | Does not open the browser |
-| `--reset-password` | Forgets the password, so that you can choose a new one. Your parts stay |
+| `--reset-password` | Forgets the password, or the choice to have none, so that you can choose again. Your parts stay |
 | `--server` | Runs for other devices on a machine of its own, like the Docker image, on port 8765 |
 | `--host-name NAME` | With `--server`: also answers under this name |
 
@@ -170,6 +170,17 @@ Under **Settings** you can change it and sign out all other devices.
 If you forget it, close the app and start it once with `--reset-password`. That needs access to the computer itself,
 which the password does not replace: the data folder is not encrypted, so anyone who can open your files can read it.
 
+**To use the app without a password,** choose **Continue without a password** at the first start, or **Settings > Access >
+Turn off the password** later. You can turn it on again in the same place. Without a password:
+
+- Everyone who uses the computer can see and change the inventory, and so can other programs that run on it.
+- Other devices still get in only if you [open the app to them](#other-devices), but then need no password either. Limit which
+  ones may connect. They cannot change the settings, the supplier keys or the password.
+- On a server, such as with Docker, there is no such limit. Everyone who can reach it can change the settings, reset the
+  inventory and save a backup, which holds your supplier keys. Only do this if something else decides who gets there, such as
+  a proxy with its own sign-in.
+- AI agents still need their key, and other websites in your browser are still refused.
+
 ### Other devices
 
 At first, only the computer that runs the app can open it. **Settings > Open on other devices** opens it to your local
@@ -187,7 +198,7 @@ You can limit this in the same place, also before you turn it on:
 If your computer no longer has the chosen address, for example because your router gave it a new one, other devices cannot
 connect until you choose again. The app never falls back to all addresses. The computer that runs it can always open it.
 
-On another device you need your password. The connection is not encrypted, though, so someone who can record the traffic of your
+On another device you need your password, unless you turned it off. The connection is not encrypted, though, so someone who can record the traffic of your
 network could read the password and your data. Only use it on a network you trust. Your supplier keys, the password and
 the reset can only be changed on the computer that runs the app. The app refuses connections from the internet.
 
@@ -492,7 +503,7 @@ result needs KiCad 9 or newer.
 ## Privacy
 
 The app runs on your own computer, and your inventory is stored there. Other devices on your network can only open it if
-you allow that, and need your password. It has no tracking and does not check for updates. Opening it contacts no website.
+you allow that, and need your password unless you turned it off. It has no tracking and does not check for updates. Opening it contacts no website.
 Its only cookie keeps you signed in.
 
 It contacts DigiKey or Mouser only when you use a feature that needs them: connecting in Settings, looking up a part,

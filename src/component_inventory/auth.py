@@ -1,4 +1,7 @@
-"""Signing in: one password for the whole app, and a session for each browser that knows it."""
+"""Signing in: one password for the whole app, and a session for each browser that knows it.
+
+The user can also decide to have no password. Then everyone who can reach the app is let in.
+"""
 
 import hashlib
 import secrets
@@ -20,6 +23,8 @@ FIRST_WAIT = 30
 LONGEST_WAIT = 15 * 60
 PASSWORD_SETTING = 'password_hash'
 CODE_SETTING = 'setup_code'
+# Says that the user wants no password. Without it, an app that has none asks for one before it shows anything.
+OPEN_SETTING = 'no_password'
 # Without the letters and digits that look alike.
 CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
@@ -52,6 +57,11 @@ def has_password():
     return bool(get_setting(PASSWORD_SETTING))
 
 
+def is_open():
+    """Tell whether the user decided that no password is needed. A password always counts for more."""
+    return not has_password() and get_setting(OPEN_SETTING) == 'yes'
+
+
 def password_problem(password):
     if len(password) < MIN_PASSWORD:
         return f'The password needs at least {MIN_PASSWORD} characters.'
@@ -66,9 +76,19 @@ def create_password(password):
     created = db.execute(
         'INSERT OR IGNORE INTO settings (name, value) VALUES (?, ?)', (PASSWORD_SETTING, hash_password(password))
     ).rowcount
-    db.execute('DELETE FROM settings WHERE name = ?', (CODE_SETTING,))
+    db.execute('DELETE FROM settings WHERE name IN (?, ?)', (CODE_SETTING, OPEN_SETTING))
     db.commit()
     return bool(created)
+
+
+def go_without_password():
+    """Let everyone in who can reach the app, until a password is chosen again."""
+    db = get_db()
+    db.execute('DELETE FROM settings WHERE name IN (?, ?)', (PASSWORD_SETTING, CODE_SETTING))
+    db.execute("INSERT OR REPLACE INTO settings (name, value) VALUES (?, 'yes')", (OPEN_SETTING,))
+    # Otherwise these browsers would still be signed in after a new password is chosen.
+    db.execute('DELETE FROM sessions')
+    db.commit()
 
 
 def change_password(password):
@@ -125,7 +145,7 @@ def try_secret(is_right):
 def forget_password():
     """Remove the password and end every session, so that a new password can be chosen."""
     db = get_db()
-    db.execute('DELETE FROM settings WHERE name = ?', (PASSWORD_SETTING,))
+    db.execute('DELETE FROM settings WHERE name IN (?, ?)', (PASSWORD_SETTING, OPEN_SETTING))
     db.execute('DELETE FROM sessions')
     db.commit()
 
@@ -156,6 +176,8 @@ def start_session():
 
 def is_signed_in():
     """Check the session of the request, and make it last longer when it is in use."""
+    if is_open():
+        return True
     token = request.cookies.get(cookie_name(), '')
     if not token or not has_password():
         return False

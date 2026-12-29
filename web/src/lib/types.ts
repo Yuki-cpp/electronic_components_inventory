@@ -45,6 +45,8 @@ export interface DrawingView {
 
 export interface Session {
   state: 'setup' | 'signed-out' | 'signed-in'
+  /** Without one, everyone who can reach the app is signed in. */
+  has_password: boolean
   /** Whether the keys, the password and the reset can be reached from here. */
   can_manage: boolean
   /** Whether the app runs on a machine of its own, for other devices. */

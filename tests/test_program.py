@@ -206,6 +206,10 @@ class LauncherTests(unittest.TestCase):
         self.assertNotEqual(find.search(self.run_server('--reset-password'))[1], code)
         with app.app_context():
             self.assertFalse(program.auth.has_password())
+            program.auth.go_without_password()
+        output = self.run_server()
+        self.assertNotIn('code', output)
+        self.assertIn('It has no password', output)
 
     def test_host_names_come_from_the_options_or_the_environment(self):
         with patch.dict(os.environ, {'COMPONENT_INVENTORY_HOST_NAMES': 'NAS, inventory.example.com,'}):

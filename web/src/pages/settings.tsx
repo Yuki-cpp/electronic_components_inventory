@@ -9,15 +9,23 @@ import { showTime } from '@/components/stock-history'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Switch } from '@/components/ui/switch'
 import { downloadFile, errorMessages, request } from '@/lib/api'
 import { useApp, useChange, useRestore, useSession } from '@/lib/queries'
-import { count, fileSize, joinNames } from '@/lib/text'
+import { count, fileSize, joinNames, openTo } from '@/lib/text'
 import { THEMES, useTheme } from '@/lib/theme'
-import type { Agent, Backup, DeletedPart, Settings } from '@/lib/types'
+import type { Agent, Backup, DeletedPart, Session, Settings } from '@/lib/types'
 
 interface Reply {
   message: string
@@ -44,6 +52,7 @@ const TABS = [
 
 export function SettingsPage() {
   const { can_manage, is_server } = useApp()
+  const { data: session } = useSession()
   const { hash } = useLocation()
   const navigate = useNavigate()
   const wanted = hash.slice(1)
@@ -78,15 +87,15 @@ export function SettingsPage() {
             ))}
           </TabsList>
         </div>
-        {data && (
+        {data && session && (
           <>
             <TabsContent value="access" className="space-y-6">
-              <Password />
+              <Password session={session} />
               {is_server ? (
-                <ServerNetwork />
+                <ServerNetwork hasPassword={session.has_password} />
               ) : (
                 // A new key shows a saved choice the way the app understood it.
-                <Network key={`${data.network.address} ${data.network.clients}`} network={data.network} />
+                <Network key={`${data.network.address} ${data.network.clients}`} network={data.network} hasPassword={session.has_password} />
               )}
             </TabsContent>
             <TabsContent value="suppliers" className="space-y-6">
@@ -223,8 +232,116 @@ const Steps = ({ children }: { children: ReactNode }) => (
   <ol className="list-decimal space-y-1.5 pl-5 text-muted-foreground">{children}</ol>
 )
 
-function Password() {
-  const { data: session } = useSession()
+/** Turning the password on or off changes what the whole app shows, so it asks again who is signed in. */
+function usePasswordSwitch(path: string, onDone?: () => void) {
+  const client = useQueryClient()
+  return useChange((body: Record<string, string>) => request<Reply>(path, { method: 'POST', body }), {
+    quiet: true,
+    onSuccess: async (reply) => {
+      report(reply)
+      onDone?.()
+      await client.refetchQueries({ queryKey: ['session'] })
+    },
+  })
+}
+
+const Password = ({ session }: { session: Session }) =>
+  session.has_password ? <ChangePassword session={session} /> : <ChoosePassword session={session} />
+
+function ChoosePassword({ session }: { session: Session }) {
+  const [password, setPassword] = useState('')
+  const [repeated, setRepeated] = useState('')
+  const [isDifferent, setIsDifferent] = useState(false)
+  const turnOn = usePasswordSwitch('session/setup')
+  const fields = [
+    ['New password', password, setPassword],
+    ['New password again', repeated, setRepeated],
+  ] as const
+  return (
+    <Setting id="password" title="Password" text={`The app has no password. ${openTo(session)}`}>
+      <form
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          setIsDifferent(password !== repeated)
+          if (password === repeated) turnOn.mutate({ password })
+        }}
+      >
+        <Problem error={isDifferent ? ['The two passwords are not the same.'] : turnOn.error} />
+        <input className="hidden" name="username" autoComplete="username" value="inventory" readOnly />
+        <div className="grid gap-5 sm:grid-cols-2">
+          {fields.map(([label, value, setValue]) => (
+            <LabeledField key={label} label={label}>
+              {(id) => (
+                <Input
+                  id={id}
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={session.min_password}
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                />
+              )}
+            </LabeledField>
+          ))}
+        </div>
+        <BusyButton type="submit" busy={turnOn.isPending}>
+          Turn on the password
+        </BusyButton>
+        <Note>Use at least {session.min_password} characters. Every other device then has to sign in.</Note>
+      </form>
+    </Setting>
+  )
+}
+
+function TurnPasswordOff({ session, onClose }: { session: Session; onClose: () => void }) {
+  const [current, setCurrent] = useState('')
+  const turnOff = usePasswordSwitch('session/password/off', onClose)
+  return (
+    <Dialog open onOpenChange={(isOpen) => !isOpen && !turnOff.isPending && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Turn off the password?</DialogTitle>
+          <DialogDescription>{openTo(session)} You can turn it on again here.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-5"
+          onSubmit={(event) => {
+            event.preventDefault()
+            turnOff.mutate({ current })
+          }}
+        >
+          <Problem error={turnOff.error} />
+          <input className="hidden" name="username" autoComplete="username" value="inventory" readOnly />
+          <LabeledField label="Current password">
+            {(id) => (
+              <Input
+                id={id}
+                type="password"
+                autoComplete="current-password"
+                required
+                value={current}
+                onChange={(event) => setCurrent(event.target.value)}
+              />
+            )}
+          </LabeledField>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={turnOff.isPending} onClick={onClose}>
+              Cancel
+            </Button>
+            <BusyButton type="submit" variant="destructive" busy={turnOff.isPending}>
+              Turn off
+            </BusyButton>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ChangePassword({ session }: { session: Session }) {
+  const [isTurningOff, setIsTurningOff] = useState(false)
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState('')
   const change = useChange(
@@ -276,7 +393,7 @@ function Password() {
                 type="password"
                 autoComplete="new-password"
                 required
-                minLength={session?.min_password}
+                minLength={session.min_password}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
@@ -290,8 +407,12 @@ function Password() {
           <BusyButton variant="outline" busy={signOut.isPending} onClick={() => signOut.mutate()}>
             Sign out all other devices
           </BusyButton>
+          <Button type="button" variant="outline" onClick={() => setIsTurningOff(true)}>
+            Turn off the password
+          </Button>
         </div>
       </form>
+      {isTurningOff && <TurnPasswordOff session={session} onClose={() => setIsTurningOff(false)} />}
     </Setting>
   )
 }
@@ -473,7 +594,7 @@ function CopyText({ label, text }: { label: string; text: string }) {
 const ANY = ''
 const OTHER = 'other'
 
-function Network({ network }: { network: Settings['network'] }) {
+function Network({ network, hasPassword }: { network: Settings['network']; hasPassword: boolean }) {
   const { own, is_on: isOn } = network
   const [address, setAddress] = useState(network.address)
   // One of the computer's own ranges, any device, or a range typed by the user.
@@ -498,9 +619,9 @@ function Network({ network }: { network: Settings['network'] }) {
       title="Open on other devices"
       text={
         !isOn
-          ? 'Only this computer can open the app. Turn this on to use it on your phone, too.'
+          ? `Only this computer can open the app. Turn this on to use it on your phone, too.${hasPassword ? '' : ' Other devices then need no password.'}`
           : network.urls.length > 0
-            ? `${network.clients ? `Devices in ${network.clients}` : 'Devices on your local network'} can open the app and sign in. Enter this address there:`
+            ? `${network.clients ? `Devices in ${network.clients}` : 'Devices on your local network'} can open the app${hasPassword ? ' and sign in' : ' without a password'}. Enter this address there:`
             : 'Other devices cannot open the app at the moment.'
       }
       action={
@@ -607,20 +728,24 @@ function Network({ network }: { network: Settings['network'] }) {
         )}
       </form>
       <Note>
-        This computer can always open the app, whatever you choose here. Other devices need your password. The connection is not
-        encrypted, so someone who can record the traffic of your network could read the password and your data. Use this only on a
-        network you trust, such as your own at home.
+        This computer can always open the app, whatever you choose here.{' '}
+        {hasPassword
+          ? 'Other devices need your password.'
+          : 'Other devices need no password, so choose above which ones may connect, or turn on the password.'}{' '}
+        The connection is not encrypted, so someone who can record the traffic of your network could read
+        {hasPassword && ' the password and'} your data. Use this only on a network you trust, such as
+        your own at home.
       </Note>
     </Setting>
   )
 }
 
-function ServerNetwork() {
+function ServerNetwork({ hasPassword }: { hasPassword: boolean }) {
   return (
     <Setting
       id="network"
       title="Open on other devices"
-      text="The app runs as a server, so every device that can reach it on your network can open it and sign in."
+      text={`The app runs as a server, so every device that can reach it on your network can open it${hasPassword ? ' and sign in' : ' without a password'}.`}
     >
       <p className="text-muted-foreground">
         With Docker, choose the address it listens on in <b>compose.yaml</b>. Put the address of the machine in front of the port,

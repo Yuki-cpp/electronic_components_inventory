@@ -7,12 +7,13 @@ from flask import Blueprint
 from .. import __version__, auth
 from ..database import get_setting
 from ..network import is_server, may_manage
-from .common import ApiError, body, this_computer_only
+from .common import ApiError, body, is_yes, this_computer_only
 
 bp = Blueprint('session', __name__, url_prefix='/api/session')
 
 # These work without being signed in. Nothing else does.
 PUBLIC = ('session.show_session', 'session.sign_in', 'session.set_up')
+HAS_PASSWORD = 'There is a password already. Sign in with it.'
 
 
 @bp.get('')
@@ -21,6 +22,7 @@ def show_session():
     can_manage = may_manage()
     return {
         'state': state,
+        'has_password': auth.has_password(),
         'can_manage': can_manage,
         'is_server': is_server(),
         'version': __version__,
@@ -32,20 +34,30 @@ def show_session():
 @bp.post('/setup')
 @this_computer_only
 def set_up():
+    """Choose the first password, or none. Whoever uses the app without one can choose one here later."""
+    wants_none = is_yes(body().get('no_password'))
     password = read_password('password')
-    problem = auth.password_problem(password)
+    problem = '' if wants_none else auth.password_problem(password)
     if problem:
         raise ApiError(problem)
-    if is_server() and not auth.has_password():
+    if auth.has_password():
+        raise ApiError(HAS_PASSWORD, status=409)
+    if is_server() and not auth.is_open():
         refuse_unless(*auth.try_setup_code(read_password('code')), 'That setup code is not right.')
-    if auth.has_password() or not auth.create_password(password):
-        raise ApiError('There is a password already. Sign in with it.', status=409)
+    if wants_none:
+        auth.go_without_password()
+        return {'message': 'The app opens without a password.'}
+    if not auth.create_password(password):
+        raise ApiError(HAS_PASSWORD, status=409)
     auth.start_session()
     return {'message': 'Your password was saved.'}
 
 
 @bp.post('')
 def sign_in():
+    if auth.is_open():
+        # The page to sign in was still open when the password was turned off.
+        return {'message': 'No password is needed.'}
     if not auth.has_password():
         where = '' if may_manage() else ' on the computer the app runs on'
         raise ApiError(f'Choose a password{where} first.', status=409)
@@ -63,6 +75,7 @@ def sign_out():
 @bp.post('/password')
 @this_computer_only
 def change_password():
+    require_password()
     check('current', 'The current password is not right.')
     password = read_password('password')
     problem = auth.password_problem(password)
@@ -73,12 +86,26 @@ def change_password():
     return {'message': 'Your password was changed. Other browsers and devices have to sign in again.'}
 
 
+@bp.post('/password/off')
+@this_computer_only
+def turn_password_off():
+    require_password()
+    check('current', 'The current password is not right.')
+    auth.go_without_password()
+    return {'message': 'The app now opens without a password.'}
+
+
 @bp.post('/sign-out-others')
 def sign_out_others():
     ended = auth.end_other_sessions()
     if not ended:
         return {'message': 'No other browser or device was signed in.'}
     return {'message': f'Signed out {ended} other browser{"" if ended == 1 else "s"}.'}
+
+
+def require_password():
+    if not auth.has_password():
+        raise ApiError('The app has no password.', status=409)
 
 
 def read_password(name):
