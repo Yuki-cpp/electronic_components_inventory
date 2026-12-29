@@ -8,10 +8,12 @@ import type { Branch, CalculatorKind } from '@/lib/types'
 export const LED_COLORS: Record<string, { voltage: string; light: string }> = {
   Red: { voltage: '2', light: '#ef4444' },
   Orange: { voltage: '2', light: '#f97316' },
+  Amber: { voltage: '2', light: '#f59e0b' },
   Yellow: { voltage: '2.1', light: '#eab308' },
   Green: { voltage: '2.1', light: '#22c55e' },
   Blue: { voltage: '3.2', light: '#3b82f6' },
   White: { voltage: '3.2', light: '#e2e8f0' },
+  'Warm White': { voltage: '3.2', light: '#fde68a' },
   Infrared: { voltage: '1.2', light: '#7f1d1d' },
 }
 
@@ -80,6 +82,22 @@ export function Circuit({ kind, fields, branches, output }: CircuitProps) {
           <Terminal x={270} y={80} />
           <Label x={270} y={66} anchor="middle">Output</Label>
           <Ground x={180} y={160} />
+        </>
+      )}
+      {kind === 'crystal' && (
+        <>
+          <Terminal x={90} y={36} />
+          <Terminal x={210} y={36} />
+          <Label x={150} y={22} anchor="middle">To the pins of the chip</Label>
+          <path d="M90 40V80H134M166 80H210V40" />
+          <path d="M134 66v28M166 66v28M140 62h20v36h-20z" />
+          <Label x={150} y={54} anchor="middle" isValue>{output}</Label>
+          <Capacitor x={90} y={80} branch={first} />
+          <Capacitor x={210} y={80} branch={second} />
+          <Node x={90} y={80} />
+          <Node x={210} y={80} />
+          <Ground x={90} y={160} />
+          <Ground x={210} y={160} />
         </>
       )}
       {kind === 'feedback' && (

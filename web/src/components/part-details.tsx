@@ -22,6 +22,7 @@ import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Problem } from '@/components/common'
 import { FindButton } from '@/components/find-button'
+import { PartDataSections } from '@/components/part-data'
 import { DatasheetSection, KicadSection, useFiles } from '@/components/part-files'
 import { ListTick } from '@/components/part-marks'
 import { StatusBadge } from '@/components/project-marks'
@@ -135,6 +136,7 @@ function Details({ part, changes, substitutes, projects, onClose }: DetailsProps
             ]}
           />
         </Section>
+        {(part.component_type === 'LEDs' || part.component_type === 'Others') && <PartDataSections part={part} />}
         <DatasheetSection part={part} files={files} />
         <KicadSection part={part} files={files} />
         <Section title="Custom fields">

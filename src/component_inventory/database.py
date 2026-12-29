@@ -262,6 +262,37 @@ def init_db(db):
             sleep_current_a TEXT,
             active_percent TEXT
         );
+        -- What the datasheet of a part says, for the calculators. An agent that filled it in is named, and until the
+        -- user has checked it, it is not certain.
+        CREATE TABLE IF NOT EXISTS part_values (
+            component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            name TEXT NOT NULL,
+            value TEXT NOT NULL,
+            agent TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT '',
+            page INTEGER,
+            is_checked INTEGER NOT NULL DEFAULT 1,
+            changed_at TEXT NOT NULL,
+            PRIMARY KEY (component_id, name)
+        );
+        -- The parts that a part needs around it, such as the capacitors of a regulator. They have a value or a range of
+        -- values, or they are one part of the inventory, or they only have a name.
+        CREATE TABLE IF NOT EXISTS part_companions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            type TEXT NOT NULL,
+            value TEXT,
+            highest TEXT,
+            rating TEXT,
+            part_id TEXT REFERENCES components(id) ON DELETE SET NULL ON UPDATE CASCADE,
+            name TEXT NOT NULL DEFAULT '',
+            purpose TEXT NOT NULL,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            agent TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT '',
+            page INTEGER,
+            is_checked INTEGER NOT NULL DEFAULT 1
+        );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             renewed_at REAL NOT NULL,
@@ -286,6 +317,8 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_project_files_project ON project_files(project_id);
         CREATE INDEX IF NOT EXISTS idx_project_builds_project ON project_builds(project_id);
         CREATE INDEX IF NOT EXISTS idx_project_rails_project ON project_rails(project_id);
+        CREATE INDEX IF NOT EXISTS idx_part_companions_component ON part_companions(component_id);
+        CREATE INDEX IF NOT EXISTS idx_part_companions_part ON part_companions(part_id);
         CREATE INDEX IF NOT EXISTS idx_build_parts_build ON build_parts(build_id);
         CREATE INDEX IF NOT EXISTS idx_build_parts_component ON build_parts(component_id);
         """

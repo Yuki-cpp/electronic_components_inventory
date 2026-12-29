@@ -201,3 +201,30 @@ class AmountTests(unittest.TestCase):
             (0, 'W', '0 W'),
         ):
             self.assertEqual(show(value, unit), text)
+
+
+class CrystalTests(AppTestCase):
+    def test_a_crystal_gets_two_equal_capacitors(self):
+        crystal = {'load': '18', 'stray': '4p'}
+
+        def calculate(**fields):
+            return self.get('calculators/crystal', **{**crystal, **fields})
+
+        self.assertIn('no capacitors', calculate()['problem'])
+        small = {**CAPACITOR, 'capacitance_unit': 'pF', 'capacitor_type': 'C0G', 'tolerance_percent': '5'}
+        # Far too large.
+        self.add_part('C100', **CAPACITOR)
+        self.assertIn('two capacitors', calculate()['problem'])
+        self.add_part('C22', **{**small, 'capacitance': '22'}, quantity=2)
+        self.add_part('C27', **{**small, 'capacitance': '27'}, quantity=2)
+        # One is not enough.
+        self.add_part('C28', **{**small, 'capacitance': '28'}, quantity=1)
+        reply = calculate()
+        self.assertEqual(len(reply['results']), 2)
+        best = reply['results'][0]
+        self.assertEqual([branch['text'] for branch in best['branches']], ['27 pF', '27 pF'])
+        self.assertEqual((best['output'], best['details'][0][1]), ('17.5 pF', '28 pF'))
+        self.assertEqual((reply['sizes'], reply['better']), (['0402'], None))
+        self.assertEqual(calculate(size='0603')['results'], [])
+        self.assertIn('below the load', calculate(load='4')['errors'][0])
+        self.assertIn('in pF', calculate(load='18u')['errors'][0])

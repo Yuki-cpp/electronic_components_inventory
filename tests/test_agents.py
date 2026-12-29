@@ -258,6 +258,7 @@ class ReadingTests(AgentTestCase):
         self.allow_stock()
         arguments = {
             'get_part': {'part': 'R1'},
+            'get_companion_parts': {'part': 'R1'},
             'get_project': {'project_id': project},
             'get_power_budget': {'project_id': project},
             'match_parts_list': {'list': 'R1'},
@@ -353,6 +354,96 @@ class ProjectTests(AgentTestCase):
         self.use('refill_project', project_id=project, units=4)
         items = self.use('get_refill_list')['items']
         self.assertEqual({item['part']: item['quantity'] for item in items}, {'R1': 3, 'NE555P': 4})
+
+
+class DatasheetTests(AgentTestCase):
+    """What agents may fill in for a part."""
+
+    def setUp(self):
+        super().setUp()
+        self.add_part('LED1', component_type='LEDs', led_color='Red', size_code='0603')
+        self.add_part('U1', category='Integrated Circuits - Microcontrollers')
+        self.add_part('C1', **CAPACITOR, quantity=5, location='Drawer 2')
+
+    def fill(self, part='LED1', **values):
+        rows = [{'name': name, 'value': value, 'source': 'Table 2', 'page': 3} for name, value in values.items()]
+        return self.use('set_datasheet_values', part=part, values=rows)
+
+    def test_values_are_marked_until_the_user_checks_them(self):
+        [led] = self.use('list_datasheet_values', kind='led')['parts']
+        self.assertEqual((led['id'], led['missing']), ('LED1', ['forward_v', 'current_a', 'max_current_a']))
+        self.fill(forward_v='2.1 V', current_a='20mA')
+        [value, _] = self.get('part/data', id='LED1')['values']
+        self.assertEqual((value['text'], value['agent'], value['page']), ('2.1 V', 'Claude Code', 3))
+        self.assertFalse(value['is_checked'])
+        self.assertTrue(self.use('get_part', part='LED1')['datasheet_values']['forward_v']['not_checked_by_user'])
+        # Until then, an agent can put it right.
+        self.assertNotIn('kept', self.fill(forward_v='2.0 V'))
+        self.post('part/checked', {'what': 'values'}, id='LED1')
+        filled = self.fill(forward_v='3 V', current_a='20 mA', max_current_a='30 mA')
+        self.assertEqual(filled['kept'], ['forward_v'])
+        self.assertEqual([row['text'] for row in self.get('part/data', id='LED1')['values']], ['2 V', '20 mA', '30 mA'])
+        parts = self.use('list_datasheet_values', only_missing=True)['parts']
+        self.assertEqual([part['id'] for part in parts], ['U1'])
+
+    def test_wrong_values_change_nothing(self):
+        good = {'name': 'forward_v', 'value': '2.1 V', 'source': 'Table 2'}
+        for wrong, message in (
+            ({'name': 'current_a', 'value': '20', 'source': 'Table 2'}, 'add the unit'),
+            ({'name': 'current_a', 'value': '20 mA'}, 'needs source'),
+            ({'name': 'reference_v', 'value': '0.8 V', 'source': 'Table 2'}, 'different kinds'),
+            ({'name': 'color', 'value': 'Red', 'source': 'Table 2'}, 'no value'),
+        ):
+            with self.subTest(wrong=wrong):
+                self.assertIn(message, self.use_wrongly('set_datasheet_values', part='LED1', values=[good, wrong]))
+        self.assertEqual(self.get('part/data', id='LED1')['values'], [])
+
+    def test_the_rest_of_a_part_cannot_be_changed(self):
+        before = self.part('LED1')
+        self.fill(forward_v='2.1 V')
+        self.assertEqual(self.part('LED1'), before)
+
+    def test_companions_are_listed_and_matched(self):
+        rows = [
+            {'type': 'Capacitors', 'value': '100nF', 'rating': '10V', 'quantity': 4, 'purpose': 'One at each VDD pin'},
+            {'type': 'Others', 'name': '8 MHz crystal', 'purpose': 'Clock'},
+        ]
+        rows = [{**row, 'source': 'Figure 12'} for row in rows]
+        for _ in range(2):
+            # Doing it again replaces them.
+            self.assertEqual(self.use('set_companion_parts', part='U1', companions=rows)['added'], 2)
+        first, second = self.use('get_companion_parts', part='U1', units=2)['companions']
+        self.assertEqual((first['needed'], first['missing'], first['use_one_of'][0]['id']), (8, 3, 'C1'))
+        self.assertEqual((second['what'], second['missing']), ('8 MHz crystal', 2))
+        self.refused('POST', 'part/checked', {'what': 'everything'}, id='U1')
+        self.post('part/checked', {'what': 'companions'}, id='U1')
+        filled = self.use('set_companion_parts', part='U1', companions=rows[:1])
+        self.assertEqual((filled['added'], filled['already_listed_by_user']), (0, 1))
+        self.assertEqual(len(self.get('part/data', id='U1')['companions']), 2)
+
+    def test_wrong_companions_change_nothing(self):
+        good = {'type': 'Capacitors', 'value': '1uF', 'purpose': 'Input', 'source': 'Page 1'}
+        self.use('set_companion_parts', part='U1', companions=[good])
+        for wrong, message in (
+            ({'value': 'large'}, 'Companion 2: Enter the value'),
+            ({'source': ''}, 'Companion 2 needs source'),
+            ({'part_id': 'Missing'}, 'not in the inventory'),
+            ({'part_id': 'U1'}, 'itself'),
+        ):
+            with self.subTest(wrong=wrong):
+                self.assertIn('Only LEDs', self.use_wrongly('set_companion_parts', part='C1', companions=[good]))
+                rows = [good, {**good, **wrong}]
+                self.assertIn(message, self.use_wrongly('set_companion_parts', part='U1', companions=rows))
+        self.assertEqual(len(self.get('part/data', id='U1')['companions']), 1)
+
+    def test_a_calculator_takes_values_from_the_part(self):
+        self.add_part('R150', **{**RESISTOR, 'resistance_ohm': '150', 'power_w': '0.25'})
+        self.fill(forward_v='2 V', current_a='20 mA', max_current_a='25 mA')
+        found = self.use('calculate', kind='led', part='LED1', supply='5V')
+        self.assertEqual(found['results'][0]['output'], '20 mA')
+        self.assertEqual(found['taken_from_part'], {'forward': '2', 'current': '20m'})
+        found = self.use('calculate', kind='led', part='LED1', supply='5V', current='30 mA')
+        self.assertEqual(found['warnings'], ['This LED may get at most 25 mA.'])
 
 
 class StockTests(AgentTestCase):

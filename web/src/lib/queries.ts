@@ -10,7 +10,7 @@ import {
 import { toast } from 'sonner'
 
 import { ApiError, errorMessages, request } from './api'
-import type { Overview, PartDetails, PartList, ProjectDetails, ProjectList, Session } from './types'
+import type { Overview, PartData, PartDetails, PartList, ProjectDetails, ProjectList, Session, UsablePart } from './types'
 
 export function createQueryClient() {
   return new QueryClient({
@@ -58,6 +58,20 @@ export const partQuery = (id: string) =>
   queryOptions({ queryKey: ['part', id], queryFn: () => request<PartDetails>('part', { query: { id } }), enabled: !!id })
 
 export const usePart = (id: string) => useQuery(partQuery(id))
+
+/** The datasheet values and companion parts of a part, with what is in stock for a number of pieces. */
+export const usePartData = (id: string, units = 1, size = '') =>
+  useQuery({
+    // Like the part itself, so that it is not loaded again after the part was deleted.
+    queryKey: ['part', id, 'data', units, size],
+    queryFn: () => request<PartData>('part/data', { query: { id, units, size } }),
+    enabled: !!id,
+    placeholderData: (old, query) => (query?.queryKey[1] === id ? old : undefined),
+  })
+
+/** The parts that a calculator can start from. */
+export const useUsableParts = () =>
+  useQuery({ queryKey: ['usable-parts'], queryFn: () => request<{ parts: UsablePart[] }>('calculators/parts') })
 
 export const useProjects = (enabled = true) =>
   useQuery({ queryKey: ['projects'], queryFn: () => request<ProjectList>('projects'), enabled })

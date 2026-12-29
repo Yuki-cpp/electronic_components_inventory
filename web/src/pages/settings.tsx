@@ -391,7 +391,8 @@ function Agents({ networkUrl }: { networkUrl?: string }) {
       </form>
       <Note>
         Each agent gets its own key. With it, the agent can read your parts, orders, datasheets and projects, and change projects
-        and the refill list. It never sees your password or your supplier keys, and it cannot order anything. With “May change the
+        and the refill list. It can also fill in the datasheet values and companion parts of a part, which are marked until you
+        have checked them. It never sees your password or your supplier keys, and it cannot order anything. With “May change the
         stock”, its changes are in the part’s stock history with its name, and you can undo them. What an agent reads goes to the
         company that runs its AI model.
       </Note>

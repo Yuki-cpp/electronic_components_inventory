@@ -51,6 +51,15 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Calculators that know your stock:** a new page for voltage dividers, LED resistors, RC filters and the feedback resistors
   of regulators. Each one suggests the best values you own, shows the error, draws the circuit with them and says where the
   parts are. It leaves out resistors that cannot take the power. If you like, two resistors can take the place of one.
+- **Calculators that start from your part:** choose your LED, adjustable regulator or crystal, and its values from the datasheet
+  are filled in. The calculator warns you when you ask for more than the part can take. There is a new one for the two
+  capacitors of a crystal. "Add to a project" puts the part and what was calculated on a project's parts list.
+- **Datasheet values:** LEDs, regulators, crystals and chips have fields for what their datasheet says, such as the forward
+  voltage. Fill them in under "Datasheet values" in a part's details, or ask an AI agent to read them from the datasheet.
+- **Companion parts:** list what a part needs around it, such as the capacitors of a regulator or everything a microcontroller
+  needs. Calculators > Companion parts finds it all in your stock, with the drawers, and shows what is missing.
+- **Checked by you:** what an agent fills in from a datasheet shows its name and the place in the datasheet until you
+  confirm it. An agent cannot change what you typed or confirmed.
 - **Compare parts:** tick two to four parts and choose "Compare" to see them side by side: stock, specifications, size, and
   what they cost at your suppliers for the number of pieces you enter. Their 3D models and footprints are at the same scale,
   and the models turn together. "Only differences" hides what is the same. You can also start from the "⋯" menu in a part's

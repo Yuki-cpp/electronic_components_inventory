@@ -1,0 +1,88 @@
+import { expect, test } from './fixtures'
+
+const LED = 'LTST-C191KRKT'
+
+test('an LED fills in its calculator, and what an agent read is checked', async ({ page, open }) => {
+  await open(`/parts?selected=${LED}`)
+  const values = page.getByRole('region', { name: 'Datasheet values' })
+  await expect(values).toContainText('Claude Code, not checked')
+  await values.getByRole('link', { name: 'Calculate its resistor' }).click()
+  await expect(page.getByRole('button', { name: 'Your LED' })).toHaveText(LED)
+  await expect(page.getByLabel('Forward voltage')).toHaveValue('2')
+  await expect(page.getByLabel('Current', { exact: true })).toHaveValue('20m')
+  await expect(page.getByLabel('LED color')).toHaveValue('Red')
+  await expect(page.getByRole('img', { name: 'Circuit: R 220 Ω, Output 13.64 mA' })).toBeVisible()
+  await page.getByLabel('Current', { exact: true }).fill('40m')
+  await expect(page.getByText('This LED may get at most 30 mA.')).toBeVisible()
+  await page.getByRole('link', { name: 'Check it' }).click()
+  await values.getByRole('button', { name: 'They are right' }).click()
+  await expect(values).not.toContainText('not checked')
+})
+
+test('values are filled in by hand and used by the calculator', async ({ page, open, expected }) => {
+  expected.errors.push(/status of 400/)
+  await open('/calculators?type=led')
+  await page.getByRole('button', { name: 'Your LED' }).click()
+  await page.getByRole('option', { name: /LTST-C191KGKT/ }).click()
+  await expect(page.getByText('Not filled in for this part: forward voltage and usual current.')).toBeVisible()
+  await page.getByRole('link', { name: 'Fill it in' }).click()
+  await page.getByRole('button', { name: 'Fill in values' }).click()
+  const form = page.getByRole('dialog', { name: /Datasheet values/ })
+  await form.getByLabel('Forward voltage').fill('2.2')
+  await form.getByLabel('Usual current').fill('20')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form.getByRole('alert')).toContainText('add the unit')
+  await form.getByLabel('Usual current').fill('20 mA')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form).toBeHidden()
+  await page.getByRole('link', { name: 'Calculate its resistor' }).click()
+  await expect(page.getByLabel('Forward voltage')).toHaveValue('2.2')
+  await page.getByRole('button', { name: 'Do not use LTST-C191KGKT' }).click()
+  await expect(page.getByRole('button', { name: 'Your LED' })).toHaveText('Choose from your parts')
+})
+
+test('the companion parts of a chip are found in the stock and added to a project', async ({ page, open }) => {
+  await open('/calculators?type=companions')
+  await page.getByRole('button', { name: 'Your part' }).click()
+  await page.getByRole('option', { name: /STM32F103C8T6/ }).click()
+  const list = page.getByRole('region', { name: 'Companion parts' })
+  await expect(list.getByRole('status')).toHaveText('4 of 5 are in stock')
+  await expect(list.getByRole('listitem').filter({ hasText: 'BOOT0' })).toContainText('RC0603FR-0710KL')
+  await page.getByLabel('Preferred size').selectOption('0402')
+  await expect(list.getByRole('listitem').filter({ hasText: 'BOOT0' }).getByRole('link', { name: /10 kΩ/ })).toHaveAttribute(
+    'href',
+    /RC0402FR-0710KL/,
+  )
+  await list.getByRole('button', { name: 'Add to a project' }).click()
+  await page.getByLabel('Project', { exact: true }).selectOption('Desk lamp')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'Open project' }).click()
+  await expect(page.getByRole('heading', { name: 'Desk lamp' })).toBeVisible()
+  await expect(page.getByText('8 MHz crystal')).toBeVisible()
+  await expect(page.getByLabel('Note for RC0402FR-0710KL')).toHaveValue('Holds BOOT0 low')
+})
+
+test('a companion part is added, changed and removed', async ({ page, open }) => {
+  await open('/parts?selected=AMS1117-3.3')
+  const section = page.getByRole('region', { name: 'Companion parts' })
+  await section.getByRole('button', { name: 'Add a companion' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Value').fill('10uF')
+  await form.getByLabel('Lowest voltage rating').fill('16')
+  await form.getByLabel('What it is for').fill('Input')
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(section).toContainText('10 μF, at least 16 V')
+  await section.getByRole('button', { name: /^Edit 10 μF/ }).click()
+  await form.getByLabel('How many').fill('2')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(section).toContainText('2 × 10 μF')
+  await section.getByRole('button', { name: /^Remove 10 μF/ }).click()
+  await expect(section).toContainText('None yet')
+})
+
+test('a crystal gets its capacitors', async ({ page, open }) => {
+  await open('/calculators?type=crystal')
+  await expect(page.getByLabel('Load capacitance')).toHaveValue('18')
+  await expect(page.getByText('You do not have two capacitors in stock')).toBeVisible()
+  await expect(page.getByText(/Closer, but not in your stock.*27 pF.*for 17\.5 pF/)).toBeVisible()
+})

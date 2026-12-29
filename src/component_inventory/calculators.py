@@ -1,4 +1,6 @@
-"""Calculators for voltage dividers, LED resistors, RC filters and regulator feedback, from the values in stock."""
+"""Calculators for voltage dividers, LED resistors, RC filters, regulator feedback and the capacitors of a crystal.
+
+They choose from the values in stock."""
 
 import re
 from bisect import bisect_left
@@ -11,7 +13,7 @@ from .parts import find_components
 from .units import capacitance_input, decimal_text, format_value
 from .values import PREFIXES
 
-CALCULATORS = ('divider', 'led', 'filter', 'feedback')
+CALCULATORS = ('divider', 'led', 'filter', 'feedback', 'crystal')
 MAX_RESULTS = 8
 MAX_LEDS = 100
 MAX_ERROR = 50
@@ -22,13 +24,14 @@ NEIGHBORS = 3
 # An LED may get this much more than the wanted current. More would shorten its life.
 LED_MARGIN = 1.02
 E24 = (10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91)
+E12 = (10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82)
 E6 = (10, 15, 22, 33, 47, 68)
 NUMBER = r'\d+(?:[.,]\d+)?|[.,]\d+'
 AMOUNT = re.compile(rf'({NUMBER})([a-z]?)', re.IGNORECASE)
 # The letter takes the place of the decimal point, as in 4k7, 3V3 or 2R2.
 INNER_LETTER = re.compile(r'(\d+)([a-z])(\d+)', re.IGNORECASE)
-UNIT_NAMES = {'Ω': 'ohms?|r', 'V': 'v', 'A': 'a', 'Hz': 'hz'}
-SHOWN_PREFIXES = ((1e6, 'M'), (1e3, 'k'), (1, ''), (1e-3, 'm'), (1e-6, 'μ'), (1e-9, 'n'))
+UNIT_NAMES = {'Ω': 'ohms?|r', 'V': 'v', 'A': 'a', 'Hz': 'hz', 'F': 'f'}
+SHOWN_PREFIXES = ((1e6, 'M'), (1e3, 'k'), (1, ''), (1e-3, 'm'), (1e-6, 'μ'), (1e-9, 'n'), (1e-12, 'p'))
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,7 @@ def standard_values(series, first, last):
 
 STANDARD_RESISTORS = Choices(standard_values(E24, 0, 7))
 STANDARD_CAPACITORS = Choices(standard_values(E6, -11, -5))
+CRYSTAL_CAPACITORS = Choices(standard_values(E12, -12, -9))
 
 
 def stock_values(component_type, field, factor=1, size=''):
@@ -114,6 +118,8 @@ class Circuit:
     middle: float
     # The most the output may be.
     highest: float = float('inf')
+    # The capacitors that can be bought for it.
+    standard_capacitors: Choices = STANDARD_CAPACITORS
 
     def search(self, resistors, capacitors):
         """Return the best choices as (error in percent, branches), without looking at the ratings."""
@@ -137,11 +143,19 @@ def calculate(kind, form):
     """Return the best choices from the stock for what was entered, and what is wrong with it."""
     errors = []
     size = form.get('size', '').strip()
+    is_crystal = kind == 'crystal'
     circuit = READERS[kind](form, errors)
+    sizes = list_stock_sizes('Capacitors' if is_crystal else 'Resistors')
     if errors:
-        return {'errors': errors, 'results': [], 'problem': '', 'better': None, 'sizes': list_stock_sizes()}
-    resistors = Choices(stock_values('Resistors', 'resistance_ohm', size=size), form.get('pairs') == '1')
-    capacitors = Choices(stock_values('Capacitors', 'capacitance_pf', '1e-12') if kind == 'filter' else {})
+        return {'errors': errors, 'results': [], 'problem': '', 'better': None, 'sizes': sizes}
+    resistors = Choices(
+        {} if is_crystal else stock_values('Resistors', 'resistance_ohm', size=size), form.get('pairs') == '1'
+    )
+    capacitors = Choices(
+        stock_values('Capacitors', 'capacitance_pf', '1e-12', size if is_crystal else '')
+        if kind in ('filter', 'crystal')
+        else {}
+    )
     results = []
     for error, branches in circuit.search(resistors, capacitors):
         places = choose_parts(circuit, branches, resistors, capacitors)
@@ -151,10 +165,13 @@ def calculate(kind, form):
             if len(results) == MAX_RESULTS:
                 break
     problem = ''
-    if not resistors.parts:
-        problem = f'You have no resistors{f" of size {size}" if size else ""} in stock.'
-    elif kind == 'filter' and not capacitors.parts:
-        problem = 'You have no capacitors in stock.'
+    of_size = f' of size {size}' if size else ''
+    if not (resistors.parts or is_crystal):
+        problem = f'You have no resistors{of_size} in stock.'
+    elif kind in ('filter', 'crystal') and not capacitors.parts:
+        problem = f'You have no capacitors{of_size if is_crystal else ""} in stock.'
+    elif not results and is_crystal:
+        problem = 'You do not have two capacitors in stock with a value that suits this crystal.'
     elif not results:
         problem = 'Nothing in stock fits. Allow other resistances, sizes or two resistors in place of one.'
         if kind == 'led':
@@ -164,27 +181,31 @@ def calculate(kind, form):
         'results': results,
         'problem': problem,
         'better': find_better(circuit, results, resistors.parts, capacitors.parts),
-        'sizes': list_stock_sizes(),
+        'sizes': sizes,
     }
 
 
-def list_stock_sizes():
-    """Return the sizes of the resistors in stock."""
-    resistors = find_components({'component_type': 'Resistors'})[0]
-    return sorted({part['size_code'] for part in resistors if part['quantity'] and part['size_code']})
+def list_stock_sizes(component_type):
+    """Return the sizes of the parts of a type in stock."""
+    parts = find_components({'component_type': component_type})[0]
+    return sorted({part['size_code'] for part in parts if part['quantity'] and part['size_code']})
+
+
+def is_capacitor(name):
+    return name.startswith('C')
 
 
 def find_better(circuit, results, resistors, capacitors):
     """Return the best choice from all E24 values, if it is clearly closer than what is in stock."""
-    found = circuit.search(STANDARD_RESISTORS, STANDARD_CAPACITORS)
+    found = circuit.search(STANDARD_RESISTORS, circuit.standard_capacitors)
     if not found or (results and round(abs(found[0][0]), 1) >= round(abs(results[0]['error']), 1)):
         return None
     error, branches = found[0]
     totals = [branch.total for branch in branches]
     values = []
     for name, total, voltage in zip(circuit.names, totals, circuit.voltages(*totals), strict=True):
-        is_known = total in (capacitors if name == 'C' else resistors)
-        power = 0 if name == 'C' else voltage**2 / total
+        is_known = total in (capacitors if is_capacitor(name) else resistors)
+        power = 0 if is_capacitor(name) else voltage**2 / total
         values.append(
             {
                 'name': name,
@@ -199,7 +220,7 @@ def find_better(circuit, results, resistors, capacitors):
 
 
 def search_values(name, value):
-    if name == 'C':
+    if is_capacitor(name):
         number, unit = capacitance_input(decimal_text(Decimal(repr(value)) * Decimal('1e12')))
         return {'component_type': 'Capacitors', 'capacitance': number, 'capacitance_unit': unit}
     return {'component_type': 'Resistors', 'resistance_ohm': decimal_text(Decimal(repr(value)))}
@@ -213,19 +234,20 @@ def choose_parts(circuit, branches, resistors, capacitors):
     for name, branch, voltage in zip(circuit.names, branches, voltages, strict=True):
         pieces = []
         for value in branch.values:
-            if name == 'C':
+            if is_capacitor(name):
                 power, usable = None, capacitors.parts[value]
+                by_value.setdefault((name[0], value), []).append((0, sum(part['quantity'] for part in usable)))
             else:
                 share = voltage if branch.join == 'parallel' else voltage * value / branch.total
                 power = share**2 / value
                 usable = [
                     part for part in resistors.parts[value] if not part['power_w'] or float(part['power_w']) >= power
                 ]
-                by_value.setdefault(value, []).append((power, sum(part['quantity'] for part in usable)))
+                by_value.setdefault((name[0], value), []).append((power, sum(part['quantity'] for part in usable)))
             if not usable:
                 return None
             # A part with a known rating first, and then the one with the most pieces.
-            field = 'voltage_v' if name == 'C' else 'power_w'
+            field = 'voltage_v' if is_capacitor(name) else 'power_w'
             pieces.append((power, sorted(usable, key=lambda part: (not part[field], -part['quantity']))))
         places.append(pieces)
     # What can take more power can also take less, so it is enough to count from the highest power down.
@@ -283,7 +305,7 @@ def branch_text(name, branch):
 
 
 def value_text(name, value):
-    if name == 'C':
+    if is_capacitor(name):
         return format_value('capacitance_pf', decimal_text(Decimal(repr(value)) * Decimal('1e12')))
     return format_value('resistance_ohm', decimal_text(Decimal(repr(value))))
 
@@ -298,7 +320,7 @@ def show(value, unit, digits=4):
     return f'{decimal_text(Decimal(f"{value / factor:.{digits}g}"))} {prefix}{unit}'
 
 
-def read_amount(text, unit):
+def read_amount(text, unit, lowest=1e-9):
     """Read a number such as 3.3, 3V3, 4k7 or 20 mA, or return None."""
     text = re.sub(r'\s', '', text).replace('Ω', 'ohm').replace('Ω', 'ohm').replace('µ', 'u').replace('μ', 'u')
     if match := INNER_LETTER.fullmatch(text):
@@ -318,7 +340,7 @@ def read_amount(text, unit):
     if letter not in PREFIXES:
         return None
     value = float(Decimal(number) * PREFIXES[letter])
-    return value if 1e-9 <= value <= 1e9 else None
+    return value if lowest <= value <= 1e9 else None
 
 
 def amount_field(form, name, label, unit, errors):
@@ -472,4 +494,44 @@ def read_filter(form, errors):
     )
 
 
-READERS = {'divider': read_divider, 'led': read_led, 'filter': read_filter, 'feedback': read_feedback}
+def farads_field(form, name, label, errors):
+    """Read a small capacitance. A number without a unit is in picofarads."""
+    text = form.get(name, '').strip()
+    value = read_amount(f'{text}p' if re.fullmatch(NUMBER, text) else text, 'F', 1e-13)
+    if value is None or value > 1e-9:
+        errors.append(f'Enter the {label} in pF, such as 18.')
+        return None
+    return value
+
+
+def read_crystal(form, errors):
+    wanted = farads_field(form, 'load', 'load capacitance', errors)
+    stray = farads_field(form, 'stray', 'stray capacitance', errors)
+    if wanted and stray and stray >= wanted:
+        errors.append('The stray capacitance must be below the load capacitance.')
+    if errors:
+        return None
+    # The crystal sees both capacitors in series, beside what the board and the pins of the chip have.
+    ideal = 2 * (wanted - stray)
+    return Circuit(
+        names=('C1', 'C2'),
+        unit='F',
+        target=wanted,
+        output=lambda first, second: first * second / (first + second) + stray,
+        voltages=lambda _first, _second: (0, 0),
+        details=lambda _first, _second: [('Exact capacitance of each', show(ideal, 'F'))],
+        candidates=lambda _resistors, capacitors: ((branch, branch) for branch in capacitors.near(ideal)),
+        # Far from this the crystal may not even start.
+        fits=lambda first, _second: ideal / 2 <= first <= ideal * 2,
+        middle=ideal,
+        standard_capacitors=CRYSTAL_CAPACITORS,
+    )
+
+
+READERS = {
+    'divider': read_divider,
+    'led': read_led,
+    'filter': read_filter,
+    'feedback': read_feedback,
+    'crystal': read_crystal,
+}

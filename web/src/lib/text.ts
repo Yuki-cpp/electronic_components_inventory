@@ -14,6 +14,9 @@ export function joinNames(names: string[], word = 'and') {
 
 export const partUrl = (id: string) => `/parts?${new URLSearchParams({ selected: id })}`
 
+/** A calculator, filled in from this part. */
+export const calculatorUrl = (type: string, part: string) => `/calculators?${new URLSearchParams({ type, part })}`
+
 export const compareUrl = (ids: string[]) => `/parts/compare?${new URLSearchParams(ids.map((id) => ['id', id]))}`
 
 /** Returns to a list as it was, with this part open. The list is the only page that shows a part's details. */

@@ -27,7 +27,9 @@ from werkzeug.security import generate_password_hash  # noqa: E402
 
 from component_inventory import auth, network, web  # noqa: E402
 from component_inventory.app import HEADER, create_app  # noqa: E402
-from component_inventory.database import save_settings  # noqa: E402
+from component_inventory.database import get_db, save_settings  # noqa: E402
+from component_inventory.part_data import read_companion, replace_agent_companions, save_agent_values  # noqa: E402
+from component_inventory.parts import get_component  # noqa: E402
 from component_inventory.server import WebServer  # noqa: E402
 
 PASSWORD = 'made-up password'
@@ -101,6 +103,20 @@ PROJECTS = [
             ('SD card socket', 1, 'J2', False),
         ],
     ),
+]
+# What an agent and the user filled in from datasheets.
+AGENT = 'Claude Code'
+LED_VALUES = [
+    {'name': 'forward_v', 'value': '2 V', 'source': 'Electrical characteristics, typical', 'page': '4'},
+    {'name': 'current_a', 'value': '20 mA', 'source': 'Electrical characteristics', 'page': '4'},
+    {'name': 'max_current_a', 'value': '30 mA', 'source': 'Absolute maximum ratings', 'page': '3'},
+]
+CHIP_COMPANIONS = [
+    ('Capacitors', '100nF', '', 5, 'Decoupling, one at each VDD pin and at VBAT', 'Power supply scheme'),
+    ('Capacitors', '4.7uF', '10uF', 1, 'Shared by the VDD pins', 'Power supply scheme'),
+    ('Capacitors', '1uF', '', 1, 'At VDDA', 'Power supply scheme'),
+    ('Resistors', '10k', '', 1, 'Holds BOOT0 low', 'Boot configuration'),
+    ('Others', '', '8 MHz crystal', 1, 'Main clock, between OSC_IN and OSC_OUT', 'High-speed external clock'),
 ]
 FOOTPRINT = b'(footprint "Demo" (version 20241229) (layer "F.Cu") (pad "1" smd rect (at 0 0) (size 1 1)))'
 FONT = '(effects (font (size 1.27 1.27)))'
@@ -256,7 +272,18 @@ def fill(app):
             for part, quantity, note, owned in parts
         ]
         call('POST', f'projects/{reply["id"]}/parts', json={'parts': lines})
+    values = {'output_v': '3.3', 'input_max_v': '12', 'output_max_a': '1 A'}
+    call('PUT', 'part/values', query_string={'id': 'AMS1117-3.3'}, json={'kind': 'regulator', 'values': values})
     call('DELETE', 'session')
+    with app.app_context():
+        db = get_db()
+        save_agent_values(db, get_component('LTST-C191KRKT'), LED_VALUES, AGENT)
+        found = []
+        for kind, value, other, quantity, purpose, source in CHIP_COMPANIONS:
+            form = {'type': kind, 'value': value, 'quantity': str(quantity), 'purpose': purpose, 'source': source}
+            found.append(read_companion({**form, 'highest' if value else 'name': other}))
+        replace_agent_companions(db, 'STM32F103C8T6', found, AGENT)
+        db.commit()
 
 
 def write_samples(folder):

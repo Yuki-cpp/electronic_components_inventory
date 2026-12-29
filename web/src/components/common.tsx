@@ -1,7 +1,7 @@
 /** Small pieces that several pages use. */
 import { CircleAlertIcon, ExternalLinkIcon, Loader2Icon, type LucideIcon } from 'lucide-react'
 import { cn } from 'cn'
-import type { ComponentProps, ReactNode } from 'react'
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
@@ -150,8 +150,17 @@ export function Segmented<Value extends string>({
   options: { value: Value; label: ReactNode }[]
   onChange: (value: Value) => void
 }) {
+  const group = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // On a phone, the chosen one can be outside of what is visible.
+    const chosen = group.current?.querySelector('[aria-pressed=true]')?.getBoundingClientRect()
+    const box = group.current?.getBoundingClientRect()
+    if (!chosen || !box) return
+    if (chosen.right > box.right) group.current!.scrollLeft += chosen.right - box.right + 4
+    else if (chosen.left < box.left) group.current!.scrollLeft -= box.left - chosen.left + 4
+  }, [value])
   return (
-    <div role="group" aria-label={label} className="flex max-w-full overflow-x-auto rounded-lg bg-muted p-1">
+    <div ref={group} role="group" aria-label={label} className="flex max-w-full overflow-x-auto rounded-lg bg-muted p-1">
       {options.map((option) => (
         <button
           key={option.value}

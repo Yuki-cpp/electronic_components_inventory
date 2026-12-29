@@ -28,6 +28,8 @@ PART_TABLES = (
     ('stock_changes', 'component_id'),
     ('imported_lines', 'component_id'),
     ('order_marks', 'component_id'),
+    ('part_values', 'component_id'),
+    ('part_companions', 'component_id'),
 )
 # Many of Mouser's KiCad files come from here. The terms of its owner, Supplyframe, forbid automated searches and
 # letting others use an account, so the app only opens this page for the user.
@@ -333,8 +335,11 @@ def restore_rows(db, tables):
             tables[table] = [{**row, 'source': MY_FILES} for row in tables.get(table, [])]
     for table, _column in PART_TABLES:
         for row in tables.get(table, []):
-            if table == 'component_fields':
+            if table in ('component_fields', 'part_companions'):
                 del row['id']
+            if table == 'part_companions' and row['part_id'] and get_component(row['part_id']) is None:
+                # That one was deleted in the meantime.
+                row['part_id'] = None
             values = [base64.b64decode(value['base64']) if isinstance(value, dict) else value for value in row.values()]
             marks = ', '.join('?' for _ in values)
             db.execute(f'INSERT INTO {table} ({", ".join(row)}) VALUES ({marks})', values)

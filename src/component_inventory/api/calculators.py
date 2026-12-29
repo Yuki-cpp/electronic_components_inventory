@@ -3,6 +3,7 @@
 from flask import Blueprint, request
 
 from ..calculators import CALCULATORS, calculate
+from ..part_data import load_values, warn_about
 from .common import ApiError
 from .parts import describe_part
 
@@ -18,4 +19,6 @@ def show_calculator(kind):
         for branch in result['branches']:
             for piece in branch['pieces']:
                 piece['parts'] = [describe_part(part) for part in piece['parts']]
+    part = request.args.get('part', '')
+    reply['warnings'] = warn_about(kind, load_values(part), request.args) if part else []
     return reply

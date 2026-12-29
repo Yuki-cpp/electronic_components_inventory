@@ -340,6 +340,25 @@ capacitors lose capacitance with voltage. So check the datasheets where it matte
 
 ![The voltage divider calculator, with the circuit, the parts to use and other choices](docs/screenshots/calculators.png)
 
+#### Start from a part you own
+
+Choose **Your LED**, **Your regulator** or **Your crystal** to fill in the calculator from that part. This uses its **Datasheet
+values**, a section in the details of LEDs and of parts of the type Others. Fill them in by hand, or let an
+[AI agent](#ai-agents) read the datasheet. What an agent filled in shows its name and the place in the datasheet until you
+choose **They are right**.
+
+The **Crystal** calculator finds two equal capacitors for the load capacitance of a crystal. **Add to a project** puts the
+part and the calculated ones on the parts list of a project.
+
+#### Companion parts
+
+Under **Companion parts** in the details of a regulator, microcontroller or any other part of the type Others, list what it
+needs around it: a value or a range, the lowest rating, how many, and what for. **Calculators > Companion parts** then chooses
+them from your stock for the number of pieces you enter. Each piece in stock is only counted once, and a part whose rating is
+not filled in is marked. The app does not compare notes such as X7R, so check those yourself.
+
+![The parts that a microcontroller needs around it, with what is in stock](docs/screenshots/companions.png)
+
 ### Compare parts
 
 Tick two to four parts in the list and choose **Compare** to see them side by side. You can also start from a part's **⋯**
@@ -388,8 +407,12 @@ example, what you can build with the parts you own, to choose parts for a circui
 |---|---|
 | Read parts, stock, orders, datasheets, projects and the refill list, and use the calculators | Always |
 | Change projects, their power budgets and the refill list | Always |
+| Fill in the datasheet values and companion parts of a part | Always, but never over what you typed or checked |
 | Change the stock, also by building a project | Only with **May change the stock** |
-| See your password or supplier keys, order, create a DigiKey list or Mouser cart, delete a project, or add, edit or delete parts | Never |
+| See your password or supplier keys, order, create a DigiKey list or Mouser cart, delete a project, or add or delete parts, or change anything else about them | Never |
+
+To fill in values, ask for example: "Read the datasheets of my LEDs and regulators, and fill in their datasheet values and
+companion parts." It can read a datasheet that the app has as a PDF. Check what it filled in before you rely on it.
 
 What it does to the stock is in the part's **Stock history** with its name, or in the builds of the project, and you can undo
 it there. Notes of a project are only added to, never replaced. Other changes to projects and the refill list have no undo.

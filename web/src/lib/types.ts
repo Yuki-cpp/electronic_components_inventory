@@ -327,7 +327,64 @@ export interface Matrix {
   rows: { label: string; cells: MatrixCell[] }[]
 }
 
-export type CalculatorKind = 'divider' | 'led' | 'filter' | 'feedback'
+/** Who filled something in, and where in the datasheet it is. Without an agent it was the user. */
+export interface Origin {
+  agent: string
+  source: string
+  page: number | null
+  is_checked: boolean
+}
+
+export interface DatasheetValue extends Origin {
+  name: string
+  label: string
+  text: string
+  /** The way it is typed into a calculator. */
+  input: string
+}
+
+export interface PartKind {
+  key: string
+  label: string
+  fields: { name: string; label: string; example: string; hint: string; choices: { value: string; label: string }[] }[]
+}
+
+/** A part that another one needs around it, with the parts in stock that suit it, best first. */
+export interface Companion extends Origin {
+  id: number
+  type: string
+  text: string
+  purpose: string
+  /** For one piece of the part it goes with. */
+  quantity: number
+  needed: number
+  /** How many the best choice is short of. */
+  missing: number
+  choices: Substitute[]
+  /** Finds it at a supplier. */
+  search: Record<string, string> | null
+  form: Record<string, string>
+}
+
+export interface PartData {
+  /** Nothing if the app cannot tell. */
+  kind: string
+  kinds: PartKind[]
+  values: DatasheetValue[]
+  companions: Companion[]
+}
+
+/** A part that a calculator can start from. */
+export interface UsablePart {
+  part: Part
+  calculator: CalculatorKind | ''
+  /** What the calculator takes over from it. */
+  fill: Record<string, string>
+  values: DatasheetValue[]
+  companions: number
+}
+
+export type CalculatorKind = 'divider' | 'led' | 'filter' | 'feedback' | 'crystal'
 
 /** One place in a circuit: a single part, or two resistors that take its place. */
 export interface Branch {
@@ -367,8 +424,10 @@ export interface Calculation {
     /** `power` is what a resistor has to take, if that is much. `search` finds a value that is not in stock at a supplier. */
     values: { name: string; text: string; power: string | null; search: Record<string, string> | null }[]
   } | null
-  /** The sizes of the resistors in stock. */
+  /** The sizes of the resistors in stock, or of the capacitors for a crystal. */
   sizes: string[]
+  /** What the chosen part cannot take. */
+  warnings: string[]
 }
 
 export interface CatalogResult {
