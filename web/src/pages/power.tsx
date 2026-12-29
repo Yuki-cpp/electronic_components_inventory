@@ -301,7 +301,8 @@ function Loads({ project, rails, loads, onMakeRail }: { project: string; rails: 
 }
 
 function LoadRow({ project, rails, load, onMakeRail }: { project: string; rails: Rail[]; load: Load; onMakeRail: () => void }) {
-  const change = useChange((values: LoadInput) => saveLoad(project, load.line_id, values))
+  // The fields can be filled in faster than they are saved, and a current asleep needs the one while active.
+  const change = useChange((values: LoadInput) => saveLoad(project, load.line_id, values), { queue: `load ${load.line_id}` })
   const { known, part_number, supply } = load
   // What gives power has no current of its own to enter: what it takes follows from what it gives.
   const isSupply = !!supply && load.current_a === null

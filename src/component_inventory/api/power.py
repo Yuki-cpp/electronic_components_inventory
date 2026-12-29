@@ -294,6 +294,9 @@ def change_load(project_id, line_id):
 
 def set_load(project_id, line_id, form):
     """Set what one piece of a part draws, and from which rail. What the form leaves out stays."""
+    db = get_db()
+    # Two changes at once must not both start from the same values, or the second one would undo the first.
+    db.execute('BEGIN IMMEDIATE')
     require_project(project_id)
     require_line(project_id, line_id)
     rails = list_rails(project_id)
@@ -323,7 +326,6 @@ def set_load(project_id, line_id, form):
             feeding_order([{**rail, 'fed_by': load['rail_id']} if rail['id'] == made['id'] else rail for rail in rails])
         except ValueError as error:
             raise ApiError(str(error)) from None
-    db = get_db()
     db.execute(
         f"""INSERT INTO project_loads (line_id, {', '.join(LOAD_COLUMNS)})
         VALUES (?, {', '.join('?' for _ in LOAD_COLUMNS)})

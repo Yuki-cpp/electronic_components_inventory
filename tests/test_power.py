@@ -1,8 +1,12 @@
 """The power budget of a project: its rails, what the parts draw, and the battery life."""
 
+import threading
 import unittest
+from unittest.mock import patch
 
 from helpers import AppTestCase
+
+from component_inventory.api import power
 
 
 class PowerTests(AppTestCase):
@@ -45,6 +49,33 @@ class PowerTests(AppTestCase):
         shown = self.get(self.path())
         self.assertEqual((shown['rails'], shown['battery_hours']), ([], None))
         self.assertEqual([load['pieces'] for load in shown['loads']], [1, 2])
+
+    def test_two_changes_at_once_are_both_kept(self):
+        source = self.source()
+        has_read, other_is_done = threading.Event(), threading.Event()
+        read = power.get_load
+
+        def read_slowly(line_id):
+            load = read(line_id)
+            if not has_read.is_set():
+                has_read.set()
+                # The other change can only finish here if it does not wait for this one.
+                other_is_done.wait(0.5)
+            return load
+
+        other = self.signed_in_client()
+        path = self.path(f'/loads/{self.lines["MCU"]}')
+        thread = threading.Thread(
+            target=self.call, args=('PATCH', path, None, {'rail_id': source}), kwargs={'client': other}
+        )
+        with patch.object(power, 'get_load', read_slowly):
+            thread.start()
+            self.assertTrue(has_read.wait(5))
+            self.load('MCU', current_a='20 mA')
+            other_is_done.set()
+            thread.join()
+        load = self.loads()['MCU']
+        self.assertEqual((load['rail_id'], load['current_a']), (source, '0.02'))
 
     def test_a_linear_regulator_passes_the_current_on(self):
         source = self.source(max_current_a='100 mA')

@@ -79,6 +79,31 @@ test('a power budget shows the load on each rail and the battery life', async ({
   await expect(summary).toContainText('14 hours')
 })
 
+test('fields that are filled in while the app is slow to save are all kept', async ({ page, open }) => {
+  await openBudget(page, open, 'Slow bus', [{ component_id: 'MCP2551-I/SN', quantity: 1 }])
+  await page.getByRole('button', { name: 'Add the power source' }).click()
+  await page.getByLabel('Name').fill('USB')
+  await page.getByLabel('Voltage (V)').fill('5')
+  await page.getByRole('button', { name: 'Add the source' }).click()
+  await expect(page.getByRole('listitem', { name: 'USB' })).toBeVisible()
+  // The current asleep is refused if it arrives before the one while active.
+  await page.route('**/power/loads/*', async (route) => {
+    if ('current_a' in route.request().postDataJSON()) await new Promise((resolve) => setTimeout(resolve, 400))
+    await route.continue()
+  })
+  await page.getByLabel('Rail of MCP2551-I/SN').selectOption('USB')
+  await page.getByLabel('Current of MCP2551-I/SN', { exact: true }).fill('20')
+  await page.getByLabel('Current of MCP2551-I/SN asleep').fill('10 uA')
+  await page.getByLabel('Percent of the time that MCP2551-I/SN is active').fill('50')
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Percent of the time that MCP2551-I/SN is active')).toHaveValue('50%')
+  await page.reload()
+  await expect(page.getByLabel('Current of MCP2551-I/SN', { exact: true })).toHaveValue('20 mA')
+  await expect(page.getByLabel('Current of MCP2551-I/SN asleep')).toHaveValue('10 µA')
+  await expect(page.getByLabel('Percent of the time that MCP2551-I/SN is active')).toHaveValue('50%')
+  await expect(page.getByLabel('Rail of MCP2551-I/SN')).toHaveValue(/\d+/)
+})
+
 test('a current is offered from another project, and a deleted rail leaves it', async ({ page, open }) => {
   const part = [{ component_id: 'MCP2551-I/SN', quantity: 1 }]
   const addSource = async () => {

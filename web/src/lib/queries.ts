@@ -117,11 +117,14 @@ export function useChange<Reply, Input = void>(
     quiet?: boolean
     /** What no longer exists after the change, and its ID. */
     gone?: (reply: Reply) => Gone | undefined
+    /** Changes with the same name wait for each other, so that they arrive in order. */
+    queue?: string
   } = {},
 ) {
   const client = useQueryClient()
   return useMutation<Reply, unknown, Input>({
     mutationFn: change,
+    scope: options.queue ? { id: options.queue } : undefined,
     onSuccess: options.onSuccess,
     onError: options.quiet ? undefined : showProblem,
     onSettled: (reply, error) => refreshData(client, error || !reply ? undefined : options.gone?.(reply)),
