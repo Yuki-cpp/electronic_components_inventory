@@ -7,17 +7,28 @@ from flask import Blueprint
 
 from ..database import get_db
 from ..forms import ABOVE_ZERO, decimal_input
-from ..part_data import FIELDS
-from ..power import LOAD_COLUMNS, feeding_order, get_load, known_currents, list_loads, list_rails, power_budget
+from ..power import LOAD_COLUMNS, feeding_order, get_load, known_currents, list_loads, list_rails
 from ..power_sources import (
     FOLLOWING,
     MAX_RAILS,
     find_made_rail,
-    list_supplies,
     list_warnings,
     module_currents,
     set_opted_out,
     sync_rails,
+)
+from ..project_power import (
+    connection_key,
+    describe_line,
+    describe_supplies,
+    evaluate_project,
+    find_output,
+    input_keys,
+    list_lines,
+    load_connections,
+    output_columns,
+    profile_of,
+    stored_key,
 )
 from ..projects import touch
 from ..units import decimal_text
@@ -40,17 +51,20 @@ PREFIXES = {'': Decimal(1), 'm': Decimal('1e-3'), 'u': Decimal('1e-6'), 'n': Dec
 @bp.get('')
 def show_power(project_id):
     project = require_project(project_id)
-    rails, loads = list_rails(project_id), list_loads(project_id)
-    figures, hours = power_budget(rails, loads)
-    known, supplies = known_currents(project_id), list_supplies(project_id)
-    made, warnings = {rail['line_id']: rail['id'] for rail in rails}, list_warnings(rails, supplies)
+    power = evaluate_project(project_id)
+    rails, loads = power['rails'], list_loads(project_id)
+    figures, hours = power['figures'], power['hours']
+    known, supplies = known_currents(project_id), describe_supplies(power)
+    connections = load_connections(project_id)
+    made = {rail['line_id']: rail['id'] for rail in rails if rail['line_id'] and not rail['output_key']}
+    warnings = list_warnings(rails, power)
     names = {load['line_id']: load['part_number'] for load in loads}
     return {
         'name': project['name'],
         'rails': [
             {
                 **{key: value for key, value in rail.items() if key != 'typed'},
-                **as_floats(figures[rail['id']]),
+                **as_floats(figures.get(rail['id'], EMPTY_FIGURES)),
                 # The part that makes it.
                 'made_by': names.get(rail['line_id']),
                 'warnings': warnings[rail['id']],
@@ -62,11 +76,27 @@ def show_power(project_id):
                 **load,
                 'known': find_known(load, known, supplies[load['line_id']]) if load['current_a'] is None else None,
                 'supply': describe_supply(supplies[load['line_id']], made.get(load['line_id'])),
+                **describe_line(power['lines'][load['line_id']], power, connections),
             }
             for load in loads
         ],
         'battery_hours': None if hours is None else float(hours),
+        'problems': ['Some rails feed each other in a circle, so nothing can be added up.'] if power['circle'] else [],
     }
+
+
+# What a rail shows when the budget cannot be worked out.
+EMPTY_FIGURES = {
+    'current_a': 0,
+    'average_a': 0,
+    'power_w': 0,
+    'limit_a': None,
+    'limited_by': None,
+    'percent': None,
+    'heat_w': None,
+    'state': 'no-limit',
+    'battery_hours': None,
+}
 
 
 def find_known(load, known, supply):
@@ -85,7 +115,7 @@ def describe_supply(supply, rail_id):
         'kind': supply['kind'],
         'rail_id': rail_id,
         'has_values': supply['has_values'],
-        'missing': [FIELDS[name].label for name in supply['missing']],
+        'missing': supply['missing'],
     }
 
 
@@ -231,8 +261,8 @@ def replace_rail(project_id, rail_id, form):
         (*values.values(), rail_id),
     )
     if rail['line_id'] and rail['line_id'] != values['line_id']:
-        set_opted_out(db, rail['line_id'], True)
-    connect_maker(db, project_id, values)
+        set_opted_out(db, rail['line_id'], True, rail['output_key'])
+    connect_maker(db, project_id, values, rail['output_key'] if rail['line_id'] == values['line_id'] else '')
     touch(db, project_id)
     db.commit()
     return {'message': f'{values["name"]} was changed.'}
@@ -244,28 +274,42 @@ def read_maker(project_id, form, values, rail):
     if not text:
         return {'line_id': None, 'typed': ''}
     line_id = require_line(project_id, int(text) if text.isdecimal() else 0)['id']
-    other = find_made_rail(line_id)
+    output_key = rail['output_key'] if rail and rail['line_id'] == line_id else ''
+    other = find_made_rail(line_id, output_key)
     if other and (rail is None or other['id'] != rail['id']):
         raise ApiError(f'That part makes {other["name"]} already.')
-    supply = list_supplies(project_id)[line_id]
-    if (
-        supply['has_values']
-        and supply['columns']['kind']
-        and ((supply['kind'] == 'source') != (values['kind'] == 'source'))
-    ):
-        raise ApiError(
-            f'By its values, that part is a {"power source" if supply["kind"] == "source" else "regulator"}.'
-        )
-    columns = supply['columns']
+    power = evaluate_project(project_id)
+    state = power['lines'][line_id]
+    index = find_output(state, output_key)
+    columns = output_columns(state, index)[0] if index is not None else dict.fromkeys(FOLLOWING)
+    is_source = index is not None and state['profile']['outputs'][index]['kind'] == 'source'
+    if columns['kind'] and is_source != (values['kind'] == 'source'):
+        raise ApiError(f'By its values, that part is a {"power source" if is_source else "regulator"}.')
     return {'line_id': line_id, 'typed': ' '.join(name for name in FOLLOWING if values[name] != columns[name])}
 
 
-def connect_maker(db, project_id, values):
-    """Put the part that makes a rail on the rail that feeds it."""
-    if values['line_id']:
-        set_opted_out(db, values['line_id'], False)
+def connect_maker(db, project_id, values, output_key=''):
+    """Put the input of the part that makes a rail on the rail that feeds it."""
+    if not values['line_id']:
+        return
+    set_opted_out(db, values['line_id'], False, output_key)
+    line = next(line for line in list_lines(project_id) if line['id'] == values['line_id'])
+    profile = profile_of(line)['profile']
+    index = next(
+        (index for index, row in enumerate(profile['outputs']) if stored_key(index, row['key']) == output_key), None
+    )
+    first = profile['inputs'][0]['key'] if profile['inputs'] else ''
+    source = (profile['outputs'][index]['from'] or first) if index is not None else first
+    key = connection_key(profile, source) if source else ''
+    if key:
+        db.execute(
+            'INSERT INTO project_inputs (line_id, input_key, rail_id) VALUES (?, ?, ?) '
+            'ON CONFLICT (line_id, input_key) DO UPDATE SET rail_id = excluded.rail_id',
+            (values['line_id'], key, values['fed_by']),
+        )
+    else:
         db.execute('UPDATE project_loads SET rail_id = ? WHERE line_id = ?', (values['fed_by'], values['line_id']))
-        sync_rails(db, project_id)
+    sync_rails(db, project_id)
 
 
 @bp.delete('/rails/<int:rail_id>')
@@ -281,7 +325,7 @@ def delete_rail(project_id, rail_id):
     db.execute('DELETE FROM project_rails WHERE id = ?', (rail_id,))
     if rail['line_id']:
         # Otherwise its part would make it again.
-        set_opted_out(db, rail['line_id'], True)
+        set_opted_out(db, rail['line_id'], True, rail['output_key'])
     touch(db, project_id)
     db.commit()
     return {'message': f'{rail["name"]} was deleted.'}
@@ -292,15 +336,28 @@ def change_load(project_id, line_id):
     return set_load(project_id, line_id, body())
 
 
-def set_load(project_id, line_id, form):
-    """Set what one piece of a part draws, and from which rail. What the form leaves out stays."""
+@bp.patch('/inputs/<int:line_id>/<key>')
+def change_input(project_id, line_id, key):
+    return set_load(project_id, line_id, body(), key)
+
+
+def set_load(project_id, line_id, form, input_key=None):
+    """Set what one piece of a part draws on one of its inputs, and from which rail. Without an input, it is the first.
+    What the form leaves out stays."""
     db = get_db()
     # Two changes at once must not both start from the same values, or the second one would undo the first.
     db.execute('BEGIN IMMEDIATE')
     require_project(project_id)
     require_line(project_id, line_id)
     rails = list_rails(project_id)
-    load = get_load(line_id) or dict.fromkeys(LOAD_COLUMNS)
+    line = next(line for line in list_lines(project_id) if line['id'] == line_id)
+    profile = profile_of(line)['profile']
+    keys = input_keys(profile)
+    if input_key is not None and input_key not in keys:
+        known = ', '.join(key for key in keys if key) or 'only one, without a name'
+        raise ApiError(f'{line["component_id"] or line["part_number"]} has no input {input_key}. It has {known}.')
+    key = '' if input_key is None else connection_key(profile, input_key)
+    load = (get_load(line_id) if not key else get_input(line_id, key)) or dict.fromkeys(LOAD_COLUMNS)
     errors = []
     if 'rail_id' in form:
         rail_id = text_field(form, 'rail_id')
@@ -320,20 +377,29 @@ def set_load(project_id, line_id, form):
         errors.append('The current asleep must not be higher than the current while active.')
     if errors:
         raise ApiError(*errors)
-    made = find_made_rail(line_id)
-    if made and made['kind'] != 'source' and load['rail_id'] is not None:
-        try:
-            feeding_order([{**rail, 'fed_by': load['rail_id']} if rail['id'] == made['id'] else rail for rail in rails])
-        except ValueError as error:
-            raise ApiError(str(error)) from None
-    db.execute(
-        f"""INSERT INTO project_loads (line_id, {', '.join(LOAD_COLUMNS)})
-        VALUES (?, {', '.join('?' for _ in LOAD_COLUMNS)})
-        ON CONFLICT (line_id) DO UPDATE SET {', '.join(f'{name} = excluded.{name}' for name in LOAD_COLUMNS)}""",
-        (line_id, *(load[column] for column in LOAD_COLUMNS)),
-    )
+    check_feeding(rails, line, profile, input_key if input_key is not None else keys[0], load['rail_id'])
+    if key:
+        db.execute(
+            f"""INSERT INTO project_inputs (line_id, input_key, {', '.join(LOAD_COLUMNS)})
+            VALUES (?, ?, {', '.join('?' for _ in LOAD_COLUMNS)})
+            ON CONFLICT (line_id, input_key) DO UPDATE SET
+            {', '.join(f'{name} = excluded.{name}' for name in LOAD_COLUMNS)}""",
+            (line_id, key, *(load[column] for column in LOAD_COLUMNS)),
+        )
+        db.execute(
+            f'DELETE FROM project_inputs WHERE line_id = ? AND input_key = ? '
+            f'AND {" AND ".join(f"{name} IS NULL" for name in LOAD_COLUMNS)}',
+            (line_id, key),
+        )
+    else:
+        db.execute(
+            f"""INSERT INTO project_loads (line_id, {', '.join(LOAD_COLUMNS)})
+            VALUES (?, {', '.join('?' for _ in LOAD_COLUMNS)})
+            ON CONFLICT (line_id) DO UPDATE SET {', '.join(f'{name} = excluded.{name}' for name in LOAD_COLUMNS)}""",
+            (line_id, *(load[column] for column in LOAD_COLUMNS)),
+        )
     if is_yes(form.get('makes_rail')):
-        set_opted_out(db, line_id, False)
+        set_opted_out(db, line_id, False, text_field(form, 'output_key'))
     db.execute(
         f'DELETE FROM project_loads WHERE line_id = ? AND no_rail = 0 '
         f'AND {" AND ".join(f"{name} IS NULL" for name in LOAD_COLUMNS)}',
@@ -343,3 +409,36 @@ def set_load(project_id, line_id, form):
     touch(db, project_id)
     db.commit()
     return {'message': 'The power budget was changed.'}
+
+
+def get_input(line_id, key):
+    row = (
+        get_db().execute('SELECT * FROM project_inputs WHERE line_id = ? AND input_key = ?', (line_id, key)).fetchone()
+    )
+    return {column: row[column] for column in LOAD_COLUMNS} if row else None
+
+
+def check_feeding(rails, line, profile, input_key, rail_id):
+    """Refuse to put a part on a rail that its own outputs feed, since the rails would then feed each other."""
+    if rail_id is None:
+        return
+    first = profile['inputs'][0]['key'] if profile['inputs'] else ''
+    changed = {}
+    for index, row in enumerate(profile['outputs']):
+        if row['kind'] == 'source' or (row['from'] or first) != input_key:
+            continue
+        key = stored_key(index, row['key'])
+        made = next((rail for rail in rails if rail['line_id'] == line['id'] and rail['output_key'] == key), None)
+        if made and made['kind'] != 'source':
+            changed[made['id']] = rail_id
+    if not profile['outputs']:
+        # Without values, a rail it made still moves with it.
+        made = next((rail for rail in rails if rail['line_id'] == line['id'] and not rail['output_key']), None)
+        if made and made['kind'] != 'source':
+            changed[made['id']] = rail_id
+    if not changed:
+        return
+    try:
+        feeding_order([{**rail, 'fed_by': changed[rail['id']]} if rail['id'] in changed else rail for rail in rails])
+    except ValueError as error:
+        raise ApiError(str(error)) from None

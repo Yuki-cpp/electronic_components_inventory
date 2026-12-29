@@ -12,13 +12,22 @@ from .part_data import (
     KIND_OF,
     KINDS,
     check_order,
-    guess_kind,
-    guess_regulator,
-    load_values,
     read_field,
     read_values,
 )
-from .power import list_loads, list_rails, power_budget
+from .power import list_rails
+from .profiles import number_text
+from .project_power import (
+    FOLLOWING,
+    describe_supplies,
+    evaluate_project,
+    feeding_rail,
+    find_output,
+    load_connections,
+    opted_out,
+    output_columns,
+    stored_key,
+)
 from .units import decimal_text
 
 # The kinds of parts that make rails, with what matters for that.
@@ -27,8 +36,6 @@ SUPPLY_FIELDS = {
     'regulator': ('regulator_type', 'input_min_v', 'input_max_v', 'output_max_a')
     + ('output_v', 'efficiency_percent', 'own_current_a'),
 }
-# The columns of a rail that follow the part.
-FOLLOWING = ('name', 'kind', 'voltage_v', 'max_current_a', 'efficiency_percent', 'own_current_a', 'battery_mah')
 # For a switching regulator whose datasheet values have none.
 USUAL_EFFICIENCY = '85'
 MAX_RAILS = 30
@@ -97,52 +104,47 @@ def describe_supply(values, regulator_type=''):
     return kind, {**dict.fromkeys(FOLLOWING), **columns}, missing
 
 
-def list_supplies(project_id):
-    """Return what each part of a project gives, by the ID of its line. guess is the kind that it seems to be."""
-    db = get_db()
-    supplies = {}
-    for row in db.execute(
-        """SELECT project_parts.id, component_id, module_id, component_type, category, components.description
-        FROM project_parts LEFT JOIN components ON components.id = component_id WHERE project_id = ?""",
-        (project_id,),
-    ).fetchall():
-        values, guess, regulator_type = {}, '', ''
-        if row['module_id']:
-            values = load_project_values(row['module_id'])
-        elif row['component_id']:
-            values = {name: value['value'] for name, value in load_values(row['component_id']).items()}
-            # What is filled in tells more than the description.
-            guess = '' if values else guess_kind(row)
-            regulator_type = guess_regulator(row)
-        kind, columns, missing = describe_supply(values, regulator_type)
-        supplies[row['id']] = {
-            'kind': kind or (guess if guess in SUPPLY_FIELDS else ''),
-            'has_values': bool(kind),
-            'columns': columns,
-            'missing': missing,
-            'input': (values.get('input_min_v'), values.get('input_max_v')),
-        }
-    return supplies
+def list_supplies(project_id, power=None):
+    """Return what the first output of each part of a project gives, by the ID of its line. kind is source or
+    regulator, or what the part seems to be when it has no values yet."""
+    return describe_supplies(power or evaluate_project(project_id))
 
 
-def find_made_rail(line_id):
-    row = get_db().execute('SELECT * FROM project_rails WHERE line_id = ?', (line_id,)).fetchone()
+def find_made_rail(line_id, output_key=''):
+    row = (
+        get_db()
+        .execute('SELECT * FROM project_rails WHERE line_id = ? AND output_key = ?', (line_id, output_key))
+        .fetchone()
+    )
     return dict(row) if row else None
 
 
 def sync_rails(db, project_id):
-    """Make the rails that the parts of a project give, and update those that they made before."""
+    """Make the rails that the outputs of the parts of a project give, and update those that they made before."""
+    power = evaluate_project(project_id)
     everything = list_rails(project_id)
-    rails = {rail['line_id']: rail for rail in everything if rail['line_id']}
+    made = {(rail['line_id'], rail['output_key']): rail for rail in everything if rail['line_id']}
+    effective = {rail['id']: rail for rail in power['rails']}
     names = [rail['name'] for rail in everything]
-    loads = {load['line_id']: load for load in list_loads(project_id)}
-    for line_id, supply in list_supplies(project_id).items():
-        rail, load, columns = rails.get(line_id), loads[line_id], supply['columns']
-        # What a part draws is on a rail that feeds it. A source has none.
-        fed_by = None if (columns['kind'] or (rail and rail['kind'])) == 'source' else load['rail_id']
-        if rail:
-            changes = {'fed_by': fed_by}
-            if supply['has_values']:
+    off = opted_out(project_id)
+    connections = load_connections(project_id)
+    for line_id, state in power['lines'].items():
+        outputs = state['profile']['outputs']
+        if not outputs:
+            rail = made.get((line_id, ''))
+            if rail and effective[rail['id']]['fed_by'] != rail['fed_by']:
+                db.execute(
+                    'UPDATE project_rails SET fed_by = ? WHERE id = ?', (effective[rail['id']]['fed_by'], rail['id'])
+                )
+            continue
+        for index, row in enumerate(outputs):
+            key = stored_key(index, row['key'])
+            rail = made.get((line_id, key))
+            columns, missing = output_columns(state, index)
+            is_source = (columns['kind'] or (rail and rail['kind'])) == 'source'
+            fed_by = None if is_source else feeding_rail(state, row, connections)
+            if rail:
+                changes = {'fed_by': fed_by}
                 typed = rail['typed'].split()
                 if columns['voltage_v'] == rail['voltage_v']:
                     # Its name can be longer than that, to tell it from another one.
@@ -152,33 +154,38 @@ def sync_rails(db, project_id):
                     if name in changes and not changes[name]:
                         # A rail needs these, so the last ones stay.
                         del changes[name]
-        elif supply['has_values'] and not supply['missing'] and not has_opted_out(db, line_id):
-            if (supply['kind'] == 'regulator' and fed_by is None) or len(names) >= MAX_RAILS:
+                db.execute(
+                    f'UPDATE project_rails SET {", ".join(f"{name} = ?" for name in changes)} WHERE id = ?',
+                    (*changes.values(), rail['id']),
+                )
+                continue
+            if missing or (line_id, key) in off or len(names) >= MAX_RAILS:
+                continue
+            if not is_source and fed_by is None:
                 continue
             name = columns['name']
             if name in names:
-                name = f'{name} {load["part_number"]}'[:40]
+                name = f'{name} {state["line"]["component_id"] or state["line"]["part_number"]}'[:40]
+            if name in names and key:
+                name = f'{columns["name"]} {row["label"]}'[:40]
             names.append(name)
             db.execute(
-                f"""INSERT INTO project_rails (project_id, line_id, fed_by, {', '.join(FOLLOWING)})
-                VALUES (?, ?, ?, {', '.join('?' for _ in FOLLOWING)})""",
-                (project_id, line_id, fed_by, *({**columns, 'name': name}[column] for column in FOLLOWING)),
+                f"""INSERT INTO project_rails (project_id, line_id, output_key, fed_by, {', '.join(FOLLOWING)})
+                VALUES (?, ?, ?, ?, {', '.join('?' for _ in FOLLOWING)})""",
+                (project_id, line_id, key, fed_by, *({**columns, 'name': name}[column] for column in FOLLOWING)),
             )
-            continue
+
+
+def set_opted_out(db, line_id, is_out, output_key=''):
+    """Remember whether the user wants the rail that an output of a part makes."""
+    if output_key:
+        if is_out:
+            db.execute(
+                'INSERT OR IGNORE INTO project_rails_off (line_id, output_key) VALUES (?, ?)', (line_id, output_key)
+            )
         else:
-            continue
-        db.execute(
-            f'UPDATE project_rails SET {", ".join(f"{name} = ?" for name in changes)} WHERE id = ?',
-            (*changes.values(), rail['id']),
-        )
-
-
-def has_opted_out(db, line_id):
-    return bool(db.execute('SELECT 1 FROM project_loads WHERE line_id = ? AND no_rail = 1', (line_id,)).fetchone())
-
-
-def set_opted_out(db, line_id, is_out):
-    """Remember whether the user wants the rail that a part makes."""
+            db.execute('DELETE FROM project_rails_off WHERE line_id = ? AND output_key = ?', (line_id, output_key))
+        return
     db.execute(
         'INSERT INTO project_loads (line_id, no_rail) VALUES (?, ?) '
         'ON CONFLICT (line_id) DO UPDATE SET no_rail = excluded.no_rail',
@@ -198,25 +205,27 @@ def sync_projects_with(db, component_id=None, module_id=None):
 
 def take_over_rail(db, project_id, rail_id, line_id):
     """Connect a rail without a part to the part that made it before."""
-    if find_made_rail(line_id) is None:
-        db.execute(
-            'UPDATE project_rails SET line_id = ? WHERE id = ? AND project_id = ? AND line_id IS NULL',
-            (line_id, rail_id, project_id),
-        )
+    row = db.execute(
+        'SELECT output_key FROM project_rails WHERE id = ? AND project_id = ? AND line_id IS NULL',
+        (rail_id, project_id),
+    ).fetchone()
+    if row and find_made_rail(line_id, row['output_key']) is None:
+        db.execute('UPDATE project_rails SET line_id = ? WHERE id = ?', (line_id, rail_id))
 
 
 def release_rail(db, rail):
     """Delete the rail of a part that is removed, unless something is on it. Return whether it is gone."""
     in_use = db.execute(
-        """SELECT 1 FROM project_rails WHERE fed_by = ? UNION SELECT 1 FROM project_loads WHERE rail_id = ?""",
-        (rail['id'], rail['id']),
+        """SELECT 1 FROM project_rails WHERE fed_by = ? UNION SELECT 1 FROM project_loads WHERE rail_id = ?
+        UNION SELECT 1 FROM project_inputs WHERE rail_id = ?""",
+        (rail['id'], rail['id'], rail['id']),
     ).fetchone()
     if not in_use:
         db.execute('DELETE FROM project_rails WHERE id = ?', (rail['id'],))
     return not in_use
 
 
-def list_warnings(rails, supplies):
+def list_warnings(rails, power):
     """Return what cannot work about each rail, by its ID."""
     by_id = {rail['id']: rail for rail in rails}
     warnings = {}
@@ -231,12 +240,24 @@ def list_warnings(rails, supplies):
         volts = Decimal(feeder['voltage_v'])
         if rail['kind'] == 'linear' and Decimal(rail['voltage_v']) > volts:
             found.append(f'A linear regulator cannot make {rail["voltage_v"]} V from {feeder["voltage_v"]} V.')
-        lowest, highest = supplies.get(rail['line_id'], {}).get('input', (None, None))
+        lowest, highest = input_range(power, rail)
         if lowest and volts < Decimal(lowest):
             found.append(f'It needs at least {lowest} V, and {feeder["name"]} has {feeder["voltage_v"]} V.')
         if highest and volts > Decimal(highest):
             found.append(f'It takes at most {highest} V, and {feeder["name"]} has {feeder["voltage_v"]} V.')
     return warnings
+
+
+def input_range(power, rail):
+    """Return the lowest and the highest voltage that the regulator of a rail takes, as texts, or None."""
+    state = power['lines'].get(rail['line_id'])
+    index = find_output(state, rail['output_key']) if state else None
+    if index is None:
+        return None, None
+    row = state['profile']['outputs'][index]
+    key = row['from'] or (state['profile']['inputs'][0]['key'] if state['profile']['inputs'] else '')
+    found = state['result']['inputs'].get(key, {})
+    return number_text(found.get('min_v')), number_text(found.get('max_v'))
 
 
 def suggest_project_values(project_id):
@@ -272,12 +293,11 @@ def module_currents(project_id):
 
     The time that it is active is chosen so that the average is right.
     """
-    rails = list_rails(project_id)
-    sources = [rail for rail in rails if rail['kind'] == 'source']
-    if len(sources) != 1 or sources[0]['battery_mah']:
+    power = evaluate_project(project_id)
+    sources = [rail for rail in power['rails'] if rail['kind'] == 'source']
+    if len(sources) != 1 or sources[0]['battery_mah'] or not power['figures']:
         return None
-    figures, _hours = power_budget(rails, list_loads(project_id))
-    most, average = (figures[sources[0]['id']][name] for name in ('current_a', 'average_a'))
+    most, average = (power['figures'][sources[0]['id']][name] for name in ('current_a', 'average_a'))
     if not most:
         return None
     return {

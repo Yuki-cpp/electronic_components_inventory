@@ -214,7 +214,9 @@ def init_db(db):
             note TEXT NOT NULL DEFAULT '',
             quantity INTEGER NOT NULL CHECK (quantity > 0),
             -- Another project that is used as a part of this one.
-            module_id INTEGER REFERENCES projects(id) ON DELETE SET NULL
+            module_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+            -- What this project sets for the parameters of the part's profile, as JSON.
+            params TEXT NOT NULL DEFAULT '{}'
         );
         -- What a project gives when another one uses it as a power source, with the names of part_values.
         CREATE TABLE IF NOT EXISTS project_values (
@@ -264,7 +266,9 @@ def init_db(db):
             battery_mah TEXT,
             usable_percent TEXT,
             line_id INTEGER REFERENCES project_parts(id) ON DELETE SET NULL,
-            typed TEXT NOT NULL DEFAULT ''
+            typed TEXT NOT NULL DEFAULT '',
+            -- Which output of the part makes it. The first one has none.
+            output_key TEXT NOT NULL DEFAULT ''
         );
         -- What one piece of a part draws, and from which rail.
         CREATE TABLE IF NOT EXISTS project_loads (
@@ -305,6 +309,64 @@ def init_db(db):
             agent TEXT NOT NULL DEFAULT '',
             source TEXT NOT NULL DEFAULT '',
             page INTEGER,
+            is_checked INTEGER NOT NULL DEFAULT 1,
+            -- Only needed when this formula is true, such as inputs.VIN.voltage > 12.
+            condition TEXT NOT NULL DEFAULT '',
+            -- The value worked out in each project, instead of value and highest.
+            formula TEXT NOT NULL DEFAULT '',
+            tolerance_percent TEXT
+        );
+        -- What a part needs and gives in projects, as JSON: its inputs, outputs, parameters and script. A part without
+        -- one has the profile that its datasheet values stand for.
+        CREATE TABLE IF NOT EXISTS part_profiles (
+            component_id TEXT PRIMARY KEY REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            profile TEXT NOT NULL,
+            agent TEXT NOT NULL DEFAULT '',
+            is_checked INTEGER NOT NULL DEFAULT 1,
+            changed_at TEXT NOT NULL
+        );
+        -- The same for a project that other projects use as a part.
+        CREATE TABLE IF NOT EXISTS project_profiles (
+            project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+            profile TEXT NOT NULL,
+            agent TEXT NOT NULL DEFAULT '',
+            changed_at TEXT NOT NULL
+        );
+        -- The inputs of a part beyond its first, which is in project_loads: their rail, and what one piece draws there,
+        -- if the user typed it rather than taking it from the profile.
+        CREATE TABLE IF NOT EXISTS project_inputs (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            input_key TEXT NOT NULL,
+            rail_id INTEGER REFERENCES project_rails(id) ON DELETE SET NULL,
+            current_a TEXT,
+            sleep_current_a TEXT,
+            active_percent TEXT,
+            PRIMARY KEY (line_id, input_key)
+        );
+        -- The outputs of a part beyond its first whose rail the user deleted, so that it is not made again.
+        CREATE TABLE IF NOT EXISTS project_rails_off (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            output_key TEXT NOT NULL,
+            PRIMARY KEY (line_id, output_key)
+        );
+        -- The parts that a project needs around it when another project uses it, like part_companions.
+        CREATE TABLE IF NOT EXISTS project_companions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            type TEXT NOT NULL,
+            value TEXT,
+            highest TEXT,
+            rating TEXT,
+            part_id TEXT REFERENCES components(id) ON DELETE SET NULL ON UPDATE CASCADE,
+            name TEXT NOT NULL DEFAULT '',
+            purpose TEXT NOT NULL,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            condition TEXT NOT NULL DEFAULT '',
+            formula TEXT NOT NULL DEFAULT '',
+            tolerance_percent TEXT,
+            agent TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT '',
+            page INTEGER,
             is_checked INTEGER NOT NULL DEFAULT 1
         );
         CREATE TABLE IF NOT EXISTS sessions (
@@ -335,6 +397,8 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_part_companions_part ON part_companions(part_id);
         CREATE INDEX IF NOT EXISTS idx_build_parts_build ON build_parts(build_id);
         CREATE INDEX IF NOT EXISTS idx_build_parts_component ON build_parts(component_id);
+        CREATE INDEX IF NOT EXISTS idx_project_inputs_rail ON project_inputs(rail_id);
+        CREATE INDEX IF NOT EXISTS idx_project_companions_project ON project_companions(project_id);
         """
     )
     for statement in CAD_TABLES.values():
@@ -394,6 +458,12 @@ def init_db(db):
         ('project_rails', 'line_id', 'INTEGER REFERENCES project_parts(id) ON DELETE SET NULL'),
         ('project_rails', 'typed', "TEXT NOT NULL DEFAULT ''"),
         ('project_loads', 'no_rail', 'INTEGER NOT NULL DEFAULT 0'),
+        # Added after v1.1.0, for the profiles of parts.
+        ('project_parts', 'params', "TEXT NOT NULL DEFAULT '{}'"),
+        ('project_rails', 'output_key', "TEXT NOT NULL DEFAULT ''"),
+        ('part_companions', 'condition', "TEXT NOT NULL DEFAULT ''"),
+        ('part_companions', 'formula', "TEXT NOT NULL DEFAULT ''"),
+        ('part_companions', 'tolerance_percent', 'TEXT'),
     ):
         if column not in {row['name'] for row in db.execute(f'PRAGMA table_info({table})')}:
             db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')

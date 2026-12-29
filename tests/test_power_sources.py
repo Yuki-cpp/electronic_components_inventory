@@ -107,7 +107,7 @@ class PartTests(SourceTestCase):
         _usb, ldo = self.add('USB', 'LDO')
         five = self.rails()['5 V']['id']
         self.load(ldo, rail_id=five)
-        self.assertEqual(self.supply(ldo)['missing'], ['Fixed output voltage'])
+        self.assertEqual(self.supply(ldo)['missing'], ['Output voltage, which this project sets'])
         self.assertEqual(set(self.rails()), {'5 V'})
         rail = {
             'name': '1.8 V',

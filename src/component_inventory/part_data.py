@@ -14,6 +14,7 @@ from .categories import split_category
 from .database import get_db
 from .forms import whole_number
 from .parts import find_components
+from .scripting import check_formula
 from .stock_history import write_time
 from .units import capacitance_input, decimal_text, format_value, inductance_input
 from .values import read_value, split_search
@@ -23,6 +24,9 @@ MAX_PURPOSE = 200
 MAX_PAGE = 100_000
 MAX_COMPANIONS = 100
 MAX_PIECES = 1000
+MAX_FORMULA = 500
+# How far a part in stock may be from the value that a formula works out, unless the companion says otherwise.
+USUAL_TOLERANCE = Decimal(5)
 SHOWN_CHOICES = 5
 
 
@@ -467,6 +471,25 @@ def read_companion(form):
     companion['quantity'] = whole_number(form.get('quantity') or '1')
     if companion['quantity'] is None or not 1 <= companion['quantity'] <= MAX_PIECES:
         errors.append(f'The quantity must be a whole number from 1 to {MAX_PIECES:,}.')
+    companion['condition'] = (form.get('condition') or '').strip().removeprefix('=').strip()
+    companion['formula'] = (form.get('formula') or '').strip().removeprefix('=').strip()
+    for name, label in (('condition', 'The condition'), ('formula', 'The formula')):
+        if len(companion[name]) > MAX_FORMULA:
+            errors.append(f'{label} can have at most {MAX_FORMULA} characters.')
+        elif companion[name] and (mistake := check_formula(companion[name])):
+            errors.append(f'{label}: {mistake}')
+    companion['tolerance_percent'] = None
+    if text := (form.get('tolerance_percent') or '').strip().removesuffix('%').strip():
+        try:
+            tolerance = Decimal(text.replace(',', '.'))
+        except ArithmeticError:
+            tolerance = None
+        if tolerance is None or not 0 <= tolerance <= 50:
+            errors.append('The tolerance must be 0 to 50 percent.')
+        else:
+            companion['tolerance_percent'] = decimal_text(tolerance)
+    if companion['formula'] and kind not in VALUE_COLUMNS:
+        errors.append('Only resistors, capacitors and inductors have a value to work out.')
     companion['part_id'] = (form.get('part_id') or '').strip() or None
     if companion['part_id']:
         row = get_db().execute('SELECT id FROM components WHERE id = ?', (companion['part_id'],)).fetchone()
@@ -480,8 +503,8 @@ def read_companion(form):
                 companion[name] = read_companion_value(text, column, kind == 'Resistors')
                 if companion[name] is None:
                     errors.append(f'Enter the {label} with its unit, such as {example}.')
-        if not (form.get('value') or '').strip() and not companion['part_id']:
-            errors.append(f'Enter the value, such as {example}.')
+        if not (form.get('value') or '').strip() and not companion['part_id'] and not companion['formula']:
+            errors.append(f'Enter the value, such as {example}, or a formula that works it out.')
         if companion['value'] and companion['highest'] and Decimal(companion['value']) > Decimal(companion['highest']):
             errors.append('The highest value must not be below the value.')
         if text := (form.get('rating') or '').strip():
@@ -554,6 +577,8 @@ def companion_text(companion):
     """Return what to look for, such as "10 μF to 22 μF, at least 16 V"."""
     column = VALUE_COLUMNS.get(companion['type'], ('',))[0]
     texts = []
+    if companion.get('formula') and not companion['value']:
+        texts.append(f'= {companion["formula"]}')
     if companion['value']:
         text = format_value(column, companion['value'])
         if companion['highest'] and companion['highest'] != companion['value']:
@@ -563,7 +588,10 @@ def companion_text(companion):
         texts.append(companion['name'])
     if companion['rating']:
         texts.append(f'at least {format_value(RATINGS[companion["type"]][0], companion["rating"])}')
-    return ', '.join(texts)
+    text = ', '.join(texts)
+    if companion.get('condition'):
+        text += f', only if {companion["condition"]}'
+    return text
 
 
 def companion_form(companion):
@@ -572,7 +600,10 @@ def companion_form(companion):
     texts = {name: format_value(column, companion[name]) if companion[name] else '' for name in ('value', 'highest')}
     rating = format_value(RATINGS[companion['type']][0], companion['rating']) if companion['rating'] else ''
     return {
-        **{name: companion[name] or '' for name in ('type', 'name', 'purpose', 'source', 'part_id')},
+        **{
+            name: companion.get(name) or ''
+            for name in ('type', 'name', 'purpose', 'source', 'part_id', 'condition', 'formula', 'tolerance_percent')
+        },
         **texts,
         'rating': rating,
         'quantity': str(companion['quantity']),

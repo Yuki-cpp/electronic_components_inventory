@@ -10,8 +10,9 @@ from flask import Blueprint, request, send_file
 from ..database import get_db
 from ..forms import whole_number
 from ..part_data import FIELDS, KIND_OF, DataError, describe_kinds, value_input, value_text
+from ..part_profiles import line_params
 from ..parts import find_by_part_number, find_components, get_component
-from ..power import get_load
+from ..power import LOAD_COLUMNS, get_load, list_rails
 from ..power_sources import (
     SUPPLY_FIELDS,
     describe_supply,
@@ -270,10 +271,34 @@ def add_lines(project_id, form):
         if text_field(row, 'made_rail').isdecimal():
             # Undo after removing a part whose rail has stayed.
             take_over_rail(db, project_id, int(row['made_rail']), line_id)
+        if isinstance(row.get('restore'), dict):
+            restore_power(db, project_id, line_id, row['restore'])
     sync_rails(db, project_id)
     touch(db, project_id)
     db.commit()
     return {'message': f'Added {count_parts(len(set(ids)))}.', 'ids': ids}
+
+
+def restore_power(db, project_id, line_id, saved):
+    """Bring back what a part that was removed had in the power budget: its parameters, inputs and rails."""
+    rails = {rail['id'] for rail in list_rails(project_id)}
+    for rail_id in saved.get('made_rails') or []:
+        if isinstance(rail_id, int) and rail_id in rails:
+            take_over_rail(db, project_id, rail_id, line_id)
+    for row in saved.get('inputs') or []:
+        if not isinstance(row, dict) or not isinstance(row.get('input_key'), str) or not row['input_key']:
+            continue
+        values = [row.get(name) if isinstance(row.get(name), str) else None for name in LOAD_COLUMNS[1:]]
+        rail_id = row.get('rail_id') if row.get('rail_id') in rails else None
+        db.execute(
+            'INSERT OR REPLACE INTO project_inputs (line_id, input_key, rail_id, current_a, sleep_current_a, '
+            'active_percent) VALUES (?, ?, ?, ?, ?, ?)',
+            (line_id, row['input_key'][:40], rail_id, *values),
+        )
+    params = saved.get('params')
+    if isinstance(params, dict):
+        clean = {key: value for key, value in params.items() if isinstance(key, str) and isinstance(value, str)}
+        db.execute('UPDATE project_parts SET params = ? WHERE id = ?', (json.dumps(clean), line_id))
 
 
 @bp.post('/read-list')
@@ -342,16 +367,25 @@ def remove_part(project_id, line_id):
     line = require_line(project_id, line_id)
     load, rail = get_load(line_id), find_made_rail(line_id)
     db = get_db()
-    if rail and release_rail(db, rail):
+    kept = []
+    for made in db.execute('SELECT * FROM project_rails WHERE line_id = ? ORDER BY id', (line_id,)).fetchall():
+        if not release_rail(db, dict(made)):
+            kept.append(made['id'])
+    if rail and rail['id'] not in kept:
         rail = None
+    inputs = [
+        {key: row[key] for key in ('input_key', 'rail_id', 'current_a', 'sleep_current_a', 'active_percent')}
+        for row in db.execute('SELECT * FROM project_inputs WHERE line_id = ?', (line_id,))
+    ]
     db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
     touch(db, project_id)
     db.commit()
-    # What it draws and the rail it made are sent along, so that Undo can bring that back too.
+    # What it draws and the rails it made are sent along, so that Undo can bring that back too.
     return {
         'message': f'{line["component_id"] or line["part_number"]} was removed from the project.',
         'load': load,
         'made_rail': rail and rail['id'],
+        'restore': {'made_rails': kept, 'inputs': inputs, 'params': line_params(line)},
     }
 
 
