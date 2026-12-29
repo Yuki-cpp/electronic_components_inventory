@@ -43,7 +43,7 @@ export async function signIn(page: Page, app: App) {
   await page.goto(app.url)
   await page.getByLabel('Password').fill(app.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('heading', { name: /^Parts/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible()
 }
 
 interface Fixtures {

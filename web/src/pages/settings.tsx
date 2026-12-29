@@ -1,10 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { cn } from 'cn'
+import { CheckIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Page, PageHeader, Problem, Segmented } from '@/components/common'
 import { LabeledField } from '@/components/part-fields'
+import { ProviderLogo, type Provider } from '@/components/provider-logo'
 import { showTime } from '@/components/stock-history'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,7 +27,7 @@ import { Switch } from '@/components/ui/switch'
 import { downloadFile, errorMessages, request } from '@/lib/api'
 import { useApp, useChange, useRestore, useSession } from '@/lib/queries'
 import { count, fileSize, joinNames, openTo } from '@/lib/text'
-import { THEMES, useTheme } from '@/lib/theme'
+import { LOOKS, THEMES, useLook, useTheme } from '@/lib/theme'
 import type { Agent, Backup, DeletedPart, Session, Settings } from '@/lib/types'
 
 interface Reply {
@@ -43,10 +46,15 @@ const send = (path: string, method: string, body?: unknown) =>
 // Other pages lead to a single setting, so each tab knows what is in it.
 const TABS = [
   { key: 'access', label: 'Access', settings: ['password', 'network'], isManaged: true },
-  { key: 'suppliers', label: 'Suppliers', settings: ['digikey', 'digikey-lists', 'mouser', 'lcsc'], isManaged: true },
-  { key: 'inventory', label: 'Data', settings: ['lists', 'datasheets', 'kicad-files', 'deleted', 'backups', 'data', 'reset'] },
+  {
+    key: 'suppliers',
+    label: 'Suppliers',
+    settings: ['digikey', 'digikey-lists', 'mouser', 'lcsc', 'kicad-sources', 'kicad-files'],
+    isManaged: true,
+  },
+  { key: 'inventory', label: 'Data', settings: ['lists', 'datasheets', 'deleted', 'backups', 'data', 'reset'] },
   { key: 'agents', label: 'Agents', settings: ['ai-agents'], isManaged: true },
-  { key: 'appearance', label: 'Appearance', settings: ['theme'] },
+  { key: 'appearance', label: 'Appearance', settings: ['theme', 'look'] },
   { key: 'find-button', label: 'Find', settings: ['find'], isManaged: true },
 ]
 
@@ -98,10 +106,8 @@ export function SettingsPage() {
                 <Network key={`${data.network.address} ${data.network.clients}`} network={data.network} hasPassword={session.has_password} />
               )}
             </TabsContent>
-            <TabsContent value="suppliers" className="space-y-6">
-              <Digikey digikey={data.digikey} />
-              <Mouser mouser={data.mouser} />
-              <Lcsc lcsc={data.lcsc} />
+            <TabsContent value="suppliers">
+              <Providers data={data} wanted={wanted} />
             </TabsContent>
             <TabsContent value="agents">
               <Agents networkUrl={data.network.urls[0]} />
@@ -114,7 +120,7 @@ export function SettingsPage() {
         <TabsContent value="inventory" className="space-y-6">
           <Lists />
           <Datasheets />
-          <KicadFiles />
+          {!can_manage && <KicadFiles />}
           <Deleted />
           {data && (
             <>
@@ -163,10 +169,44 @@ function Setting({
 
 function Appearance() {
   const { theme, setTheme } = useTheme()
+  const { look, setLook } = useLook()
   return (
-    <Setting id="theme" title="Appearance" text="This is only for the browser you use now.">
-      <Segmented label="Appearance" value={theme} options={THEMES} onChange={setTheme} />
-    </Setting>
+    <div className="space-y-6">
+      <Setting id="theme" title="Light or dark" text="This is only for the browser you use now.">
+        <Segmented label="Light or dark" value={theme} options={THEMES} onChange={setTheme} />
+      </Setting>
+      <Setting id="look" title="Look" text="The colors, corners and font of the app. Each look has a light and a dark version.">
+        <div role="radiogroup" aria-label="Look" className="grid gap-3 sm:grid-cols-2">
+          {LOOKS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={look === option.value}
+              data-look-preview={option.value}
+              onClick={() => setLook(option.value)}
+              className={cn(
+                'flex items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+                look === option.value && 'border-primary bg-primary/5 ring-1 ring-primary',
+              )}
+            >
+              <span aria-hidden className="mt-0.5 flex shrink-0 overflow-hidden rounded-md border">
+                {option.swatches.map((color) => (
+                  <span key={color} className="block h-9 w-4" style={{ background: color }} />
+                ))}
+              </span>
+              <span className="min-w-0 space-y-0.5">
+                <span className="flex items-center gap-1.5 font-medium">
+                  {option.label}
+                  {look === option.value && <CheckIcon className="size-4 text-primary" aria-label="Chosen" />}
+                </span>
+                <span className="block text-xs text-muted-foreground">{option.text}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </Setting>
+    </div>
   )
 }
 
@@ -755,6 +795,110 @@ function ServerNetwork({ hasPassword }: { hasPassword: boolean }) {
         A range of devices cannot be chosen here. In a container, all devices can seem to have the same address, so the app could
         not tell them apart. Use the firewall of your network for that.
       </Note>
+    </Setting>
+  )
+}
+
+type ProviderKey = 'digikey' | 'mouser' | 'lcsc' | 'kicad'
+
+/** One tab for each supplier, with its mark and whether it is ready, so that its settings are not in a long page. */
+function Providers({ data, wanted }: { data: Settings; wanted: string }) {
+  const { digikey, mouser, lcsc } = data
+  const navigate = useNavigate()
+  const providers: { key: ProviderKey; logo: Provider; name: string; state: string; tone: 'on' | 'off' | 'half'; settings: string[] }[] = [
+    {
+      key: 'digikey',
+      logo: 'digikey',
+      name: 'DigiKey',
+      state: !digikey.is_on ? 'Off' : digikey.client_id ? 'Connected' : 'Needs a key',
+      tone: !digikey.is_on ? 'off' : digikey.client_id ? 'on' : 'half',
+      settings: ['digikey', 'digikey-lists'],
+    },
+    {
+      key: 'mouser',
+      logo: 'mouser',
+      name: 'Mouser',
+      state: !mouser.is_on ? 'Off' : mouser.has_search_key ? 'Connected' : 'Needs a key',
+      tone: !mouser.is_on ? 'off' : mouser.has_search_key ? 'on' : 'half',
+      settings: ['mouser'],
+    },
+    { key: 'lcsc', logo: 'lcsc', name: 'LCSC', state: lcsc.is_on ? 'On' : 'Off', tone: lcsc.is_on ? 'on' : 'off', settings: ['lcsc'] },
+    { key: 'kicad', logo: 'kicad', name: 'KiCad files', state: 'PartReel and EasyEDA', tone: 'on', settings: ['kicad-sources', 'kicad-files'] },
+  ]
+  const chosen = providers.find(({ settings }) => settings.includes(wanted)) ?? providers[0]
+  const dots = { on: 'bg-success', half: 'bg-warning', off: 'bg-muted-foreground/40' }
+  return (
+    <Tabs
+      value={chosen.key}
+      onValueChange={(key) => navigate(`#${key === 'kicad' ? 'kicad-sources' : key}`, { replace: true })}
+      orientation="vertical"
+      className="flex-col gap-6 md:flex-row"
+    >
+      <TabsList
+        aria-label="Suppliers"
+        className="grid h-auto! w-full grid-cols-2 gap-1 bg-transparent p-0 md:flex md:w-56 md:shrink-0 md:flex-col md:items-stretch"
+      >
+        {providers.map((provider) => (
+          <TabsTrigger
+            key={provider.key}
+            value={provider.key}
+            className="h-auto justify-start gap-3 rounded-lg border border-transparent px-3 py-2 text-left data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:shadow-sm"
+          >
+            <ProviderLogo provider={provider.logo} />
+            <span className="grid min-w-0 leading-tight">
+              <span className="font-medium">{provider.name}</span>
+              <span className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
+                <span aria-hidden className={cn('size-1.5 rounded-full', dots[provider.tone])} />
+                {provider.state}
+              </span>
+            </span>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      <div className="min-w-0 flex-1">
+        <TabsContent value="digikey" className="space-y-6">
+          <Digikey digikey={digikey} />
+        </TabsContent>
+        <TabsContent value="mouser">
+          <Mouser mouser={mouser} />
+        </TabsContent>
+        <TabsContent value="lcsc">
+          <Lcsc lcsc={lcsc} />
+        </TabsContent>
+        <TabsContent value="kicad" className="space-y-6">
+          <KicadSources />
+          <KicadFiles />
+        </TabsContent>
+      </div>
+    </Tabs>
+  )
+}
+
+function KicadSources() {
+  return (
+    <Setting
+      id="kicad-sources"
+      title="PartReel and EasyEDA"
+      text="Where the app looks for the symbol, footprint and 3D model of a part. Neither needs a key."
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(
+          [
+            ['partreel', 'PartReel', 'An open registry of KiCad files, for parts with a manufacturer part number.', 'https://partreel.com'],
+            ['easyeda', 'EasyEDA', 'The files of LCSC parts, which the app turns into KiCad files.', 'https://easyeda.com'],
+          ] as const
+        ).map(([logo, name, text, url]) => (
+          <div key={logo} className="flex items-start gap-3 rounded-lg border p-3">
+            <ProviderLogo provider={logo} />
+            <div className="min-w-0 space-y-1">
+              <p className="font-medium">
+                <OutLink href={url}>{name}</OutLink>
+              </p>
+              <p className="text-xs text-muted-foreground">{text}</p>
+            </div>
+          </div>
+        ))}
+      </div>
     </Setting>
   )
 }

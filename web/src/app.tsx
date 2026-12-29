@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { SearchXIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
+import { Link, Route, Routes, useLocation } from 'react-router'
 
 import { Empty, Loading, Page, Problem } from '@/components/common'
 import { Shell } from '@/components/shell'
@@ -13,6 +13,7 @@ import type { Session } from '@/lib/types'
 import { BuildPage } from '@/pages/build'
 import { CalculatorsPage } from '@/pages/calculators'
 import { CatalogPage } from '@/pages/catalog'
+import { HomePage } from '@/pages/home'
 import { ChoicesPage } from '@/pages/choices'
 import { ImportPage } from '@/pages/import'
 import { LibraryPage } from '@/pages/library'
@@ -81,7 +82,7 @@ function SignedIn() {
   return (
     <Shell>
       <Routes>
-        <Route path="/" element={<Navigate to="/parts" replace />} />
+        <Route path="/" element={<HomePage />} />
         <Route path="/parts" element={<PartsPage />} />
         <Route path="/parts/details" element={<PartPage />} />
         <Route path="/parts/new" element={<NewPartPage />} />

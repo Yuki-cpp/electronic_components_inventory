@@ -41,7 +41,7 @@ export function ProjectsPage() {
       {!!data?.projects.length && (
         <ul aria-label="Projects" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {data.projects.map((project) => (
-            <Card key={project.id} project={project} />
+            <ProjectCard key={project.id} project={project} />
           ))}
         </ul>
       )}
@@ -74,7 +74,7 @@ export function ProjectsPage() {
   )
 }
 
-function Card({ project }: { project: ProjectSummary }) {
+export function ProjectCard({ project }: { project: ProjectSummary }) {
   const { id, name, description, status, parts, buildable, built, cover } = project
   return (
     <li className="group relative flex flex-col overflow-hidden rounded-xl border bg-card transition-shadow focus-within:ring-[3px] focus-within:ring-ring/50 hover:shadow-md">
