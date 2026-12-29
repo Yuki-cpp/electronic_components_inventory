@@ -102,7 +102,8 @@ def read_quantity(text, unit):
     if not text:
         return None
     words = UNIT_WORDS.get(unit)
-    if match := re.fullmatch(r'(\d+)([a-zA-Z])(\d+)', text):
+    # Not e, which makes 1e5 a number with an exponent.
+    if match := re.fullmatch(r'(\d+)([a-df-zA-DF-Z])(\d+)', text):
         # The letter takes the place of the decimal point, as in 4k7, 3V3 or 2R2.
         number, letter = f'{match[1]}.{match[3]}', match[2]
         if words and re.fullmatch(words, letter, re.IGNORECASE):
@@ -605,6 +606,10 @@ def evaluate(profile, place):
             variables = interpreter.run(parse_script(profile['script']))
         except ScriptError as error:
             problems.append(f'Script: {error}')
+            # A script that stopped halfway adds nothing, so that the profile is the same as without it.
+            effects.draws.clear()
+            effects.provides.clear()
+            effects.companions.clear()
             variables = {}
     env = {**names, **{key: value for key, value in variables.items() if key not in names}}
 

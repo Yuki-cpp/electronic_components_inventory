@@ -21,6 +21,7 @@ from ..power_sources import (
     load_project_values,
     release_rail,
     save_project_values,
+    set_opted_out,
     suggest_project_values,
     sync_rails,
     take_over_rail,
@@ -307,6 +308,9 @@ def restore_power(db, project_id, line_id, saved):
             'active_percent) VALUES (?, ?, ?, ?, ?, ?)',
             (line_id, row['input_key'][:40], rail_id, *values),
         )
+    for key in saved.get('opted_out') or []:
+        if isinstance(key, str) and len(key) <= 40:
+            set_opted_out(db, line_id, True, key)
     params = saved.get('params')
     if isinstance(params, dict):
         clean = {key: value for key, value in params.items() if isinstance(key, str) and isinstance(value, str)}
@@ -389,6 +393,13 @@ def remove_part(project_id, line_id):
         {key: row[key] for key in ('input_key', 'rail_id', 'current_a', 'sleep_current_a', 'active_percent')}
         for row in db.execute('SELECT * FROM project_inputs WHERE line_id = ?', (line_id,))
     ]
+    # The rails that the user deleted, so that Undo does not make them again.
+    opted_out = [
+        row['output_key']
+        for row in db.execute('SELECT output_key FROM project_rails_off WHERE line_id = ?', (line_id,))
+    ]
+    if db.execute('SELECT 1 FROM project_loads WHERE line_id = ? AND no_rail = 1', (line_id,)).fetchone():
+        opted_out.append('')
     db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
     touch(db, project_id)
     db.commit()
@@ -397,7 +408,7 @@ def remove_part(project_id, line_id):
         'message': f'{line["component_id"] or line["part_number"]} was removed from the project.',
         'load': load,
         'made_rail': rail and rail['id'],
-        'restore': {'made_rails': kept, 'inputs': inputs, 'params': line_params(line)},
+        'restore': {'made_rails': kept, 'inputs': inputs, 'params': line_params(line), 'opted_out': opted_out},
     }
 
 

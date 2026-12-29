@@ -255,6 +255,8 @@ def replace_rail(project_id, rail_id, form):
     check_rails([{**other, **values} if other is rail else other for other in rails], rail_id)
     # Without line_id, the part that makes it stays the same.
     values |= read_maker(project_id, {'line_id': str(rail['line_id'] or ''), **form}, values, rail)
+    # A rail that another part makes now is its first output.
+    values['output_key'] = rail['output_key'] if rail['line_id'] == values['line_id'] else ''
     db = get_db()
     db.execute(
         f'UPDATE project_rails SET {", ".join(f"{column} = ?" for column in values)} WHERE id = ?',

@@ -86,6 +86,8 @@ class ReadingTests(ProfileTestCase):
             ('100nF', 'F', 100e-9),
             ('8 MHz', 'Hz', 8e6),
             ('85%', '%', 85),
+            ('2e3', '', 2000),
+            ('8e6', 'Hz', 8e6),
         ):
             with self.subTest(text):
                 self.assertAlmostEqual(read_quantity(text, unit), value)
@@ -253,6 +255,97 @@ class ProjectTests(ProfileTestCase):
         self.assertEqual((line['inputs'][1]['rail_id'], line['inputs'][1]['typed']['current_a']), (three, '0.004'))
         self.assertEqual(line['params'][0]['value'], '8')
         self.assertEqual(self.rails()['2.5 V']['line_id'], again)
+
+
+DUAL = {
+    'inputs': [{'key': 'VIN', 'label': 'Input'}],
+    'outputs': [
+        {'key': 'VOUT', 'label': 'Main', 'kind': 'linear', 'from': 'VIN', 'voltage': '3.3 V'},
+        {'key': 'AUX', 'label': 'Auxiliary', 'kind': 'linear', 'from': 'VIN', 'voltage': '1.8 V'},
+    ],
+}
+
+
+class OutputChangeTests(ProfileTestCase):
+    """What happens to the rails that a part made when its profile, its rails or the parts list change."""
+
+    def dual(self):
+        self.add_part('DUAL')
+        self.set_profile('DUAL', DUAL)
+        _usb, dual = self.add('USB', 'DUAL')
+        self.call('PATCH', f'projects/{self.project}/power/loads/{dual}', data={'rail_id': self.rails()['5 V']['id']})
+        self.assertEqual({'5 V', '3.3 V', '1.8 V'}, set(self.rails()))
+        return dual
+
+    def test_a_renamed_output_leaves_its_old_rail_as_one_of_its_own(self):
+        dual = self.dual()
+        old = self.rails()['1.8 V']
+        self.set_profile('DUAL', {**DUAL, 'outputs': [DUAL['outputs'][0], {**DUAL['outputs'][1], 'key': 'AUX2'}]})
+        rails = [rail for rail in self.power()['rails'] if rail['voltage_v'] == '1.8']
+        self.assertEqual(len(rails), 2)
+        kept = next(rail for rail in rails if rail['id'] == old['id'])
+        self.assertEqual((kept['line_id'], kept['output_key']), (None, ''))
+        self.assertEqual(next(rail for rail in rails if rail['id'] != old['id'])['line_id'], dual)
+
+    def test_a_rail_moved_to_another_part_is_its_first_output(self):
+        self.dual()
+        self.add_part('LDO2', description='IC REG LINEAR 1.8V')
+        self.call(
+            'PUT',
+            'part/values',
+            data={
+                'kind': 'regulator',
+                'values': {'regulator_type': 'linear', 'output_v': '1.8', 'output_max_a': '1 A'},
+            },
+            id='LDO2',
+        )
+        [other] = self.add('LDO2')
+        aux = self.rails()['1.8 V']
+        form = {key: str(aux[key] or '') for key in ('name', 'kind', 'voltage_v', 'max_current_a', 'fed_by')}
+        self.call('PUT', f'projects/{self.project}/power/rails/{aux["id"]}', data={**form, 'line_id': str(other)})
+        moved = next(rail for rail in self.power()['rails'] if rail['id'] == aux['id'])
+        self.assertEqual((moved['line_id'], moved['output_key']), (other, ''))
+        self.assertEqual(len([rail for rail in self.power()['rails'] if rail['line_id'] == other]), 1)
+
+    def test_undo_keeps_the_rails_that_were_deleted_away(self):
+        dual = self.dual()
+        aux = self.rails()['1.8 V']
+        self.delete(f'projects/{self.project}/power/rails/{aux["id"]}')
+        removed = self.delete(f'projects/{self.project}/parts/{dual}')
+        row = {'component_id': 'DUAL', 'quantity': 1, 'restore': removed['restore']}
+        [again] = self.post(f'projects/{self.project}/parts', {'parts': [row]})['ids']
+        # As the page does after Undo: what it drew, and from which rail.
+        self.call('PATCH', f'projects/{self.project}/power/loads/{again}', data={'rail_id': self.rails()['5 V']['id']})
+        self.assertIn('3.3 V', self.rails())
+        self.assertNotIn('1.8 V', self.rails())
+
+    def test_parameters_are_changed_one_at_a_time(self):
+        profile = {
+            'params': [
+                {'key': 'vout', 'label': 'Output', 'kind': 'number', 'unit': 'V', 'default': '5 V'},
+                {'key': 'clock', 'label': 'Clock', 'kind': 'number', 'default': '1'},
+            ],
+            'inputs': [{'key': 'VIN', 'label': 'Input'}],
+        }
+        self.add_part('ADJ2')
+        self.set_profile('ADJ2', profile)
+        [line] = self.add('ADJ2')
+        path = f'projects/{self.project}/power/params/{line}'
+        self.call('PUT', path, data={'params': {'vout': '3.3 V'}})
+        self.call('PUT', path, data={'params': {'clock': '8'}})
+        self.assertEqual(
+            {row['key']: row['value'] for row in self.line(line)['params']}, {'vout': '3.3 V', 'clock': '8'}
+        )
+        self.call('PUT', path, data={'params': {'vout': ''}})
+        self.assertEqual({row['key']: row['value'] for row in self.line(line)['params']}, {'vout': '', 'clock': '8'})
+
+    def test_a_script_that_stops_halfway_draws_nothing(self):
+        script = "draw('VDD', 0.5)\nx = values.missing"
+        self.set_profile('MCU', {**MCU, 'script': script})
+        [mcu] = self.add('MCU')
+        line = self.line(mcu)
+        self.assertEqual(line['inputs'][0]['profile']['current_a'], '0.016')
+        self.assertTrue(line['problems'])
 
 
 class CompanionTests(ProfileTestCase):

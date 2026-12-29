@@ -22,11 +22,14 @@ export const LOOKS: { value: Look; label: string; text: string; swatches: string
 const listeners = new Set<() => void>()
 const prefersDark = () => window.matchMedia('(prefers-color-scheme: dark)')
 
+// What was chosen, for browsers that keep nothing, such as some private windows.
+const chosen: Record<string, string> = {}
+
 function read(name: string) {
   try {
-    return localStorage.getItem(name)
+    return chosen[name] ?? localStorage.getItem(name)
   } catch {
-    return null
+    return chosen[name] ?? null
   }
 }
 
@@ -61,6 +64,7 @@ function subscribe(listener: () => void) {
 }
 
 function save(name: string, value: string) {
+  chosen[name] = value
   try {
     localStorage.setItem(name, value)
   } catch {

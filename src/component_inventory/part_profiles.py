@@ -99,7 +99,16 @@ def line_params(line):
 
 
 def save_line_params(db, line_id, profile, raw):
-    """Save what a project sets for the parameters of a part. Raise ProfileError for one the profile does not have."""
-    params = read_line_params(profile, raw)
+    """Change what a project sets for the parameters of a part. Those that raw leaves out stay, and an empty one goes
+    back to its default. Raise ProfileError for one the profile does not have."""
+    given = read_line_params(profile, raw)
+    keys = {param['key'] for param in profile['params']}
+    row = db.execute('SELECT params FROM project_parts WHERE id = ?', (line_id,)).fetchone()
+    params = {key: value for key, value in line_params(row or {'params': ''}).items() if key in keys}
+    for key in raw if isinstance(raw, dict) else {}:
+        if key in keys and not given.get(key):
+            # Left empty, so its default counts again.
+            params.pop(key, None)
+    params |= given
     db.execute('UPDATE project_parts SET params = ? WHERE id = ?', (json.dumps(params, ensure_ascii=False), line_id))
     return params

@@ -137,6 +137,11 @@ def sync_rails(db, project_id):
                     'UPDATE project_rails SET fed_by = ? WHERE id = ?', (effective[rail['id']]['fed_by'], rail['id'])
                 )
             continue
+        keys = {stored_key(index, row['key']) for index, row in enumerate(outputs)}
+        for (maker, key), rail in made.items():
+            if maker == line_id and key and key not in keys:
+                # Its output was renamed or removed from the profile: the rail stays, but as one of its own.
+                db.execute("UPDATE project_rails SET line_id = NULL, output_key = '' WHERE id = ?", (rail['id'],))
         for index, row in enumerate(outputs):
             key = stored_key(index, row['key'])
             rail = made.get((line_id, key))

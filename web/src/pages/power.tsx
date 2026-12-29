@@ -411,8 +411,8 @@ function PartPower({ project, rails, load, onMakeRail }: { project: string; rail
 /** What this project chooses for the parameters of a part. */
 function Params({ project, load }: { project: string; load: Load }) {
   const change = useChange((params: Record<string, string>) => saveParams(project, load.line_id, params), { queue: `params ${load.line_id}` })
-  const saved = Object.fromEntries(load.params.filter(({ value }) => value).map(({ key, value }) => [key, value]))
-  const save = (key: string, value: string) => change.mutateAsync({ ...saved, [key]: value })
+  // Only the one that changed, because the others may still be on their way. An empty one goes back to its default.
+  const save = (key: string, value: string) => change.mutateAsync({ [key]: value })
   return (
     <div className="flex flex-wrap gap-3 rounded-lg bg-muted/40 p-2.5">
       {load.params.map((param) => (

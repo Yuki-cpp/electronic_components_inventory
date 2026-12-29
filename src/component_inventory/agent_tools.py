@@ -1279,7 +1279,8 @@ def try_power_profile(form, _agent):
 )
 def set_part_parameters(form, _agent):
     """Choose what a part's profile leaves to each project, such as the output voltage of an adjustable regulator or
-    the clock of a microcontroller. get_power_budget shows its params. Those left out go back to their default."""
+    the clock of a microcontroller. get_power_budget shows its params. Those left out stay as they are, and an empty
+    one goes back to its default."""
     found, line = project_id(form), line_id(form)
     require_project(found)
     require_line(found, line)
