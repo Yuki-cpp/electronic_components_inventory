@@ -19,6 +19,7 @@ import { LibraryPage } from '@/pages/library'
 import { LocationsPage } from '@/pages/locations'
 import { MatrixPage } from '@/pages/matrix'
 import { EditPartPage, NewPartPage } from '@/pages/part-form'
+import { PartPage } from '@/pages/part'
 import { PartsPage } from '@/pages/parts'
 import { PowerPage } from '@/pages/power'
 import { ProjectPage } from '@/pages/project'
@@ -82,6 +83,7 @@ function SignedIn() {
       <Routes>
         <Route path="/" element={<Navigate to="/parts" replace />} />
         <Route path="/parts" element={<PartsPage />} />
+        <Route path="/parts/details" element={<PartPage />} />
         <Route path="/parts/new" element={<NewPartPage />} />
         <Route
           path="/parts/compare"

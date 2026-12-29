@@ -67,6 +67,12 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Unstable Docker image:** use the tag `unstable` instead of `latest` to try what is not released yet. It is built from
   each change that passes the tests. The README shows how to run it next to your usual one.
 
+### Changed
+
+- **A page for each part:** the panel beside the list now only has what you need most: the main values, the stock, the
+  footprint, and buttons to get the datasheet and the footprint. "Details" opens a page with everything about the part, where
+  you also edit, copy or delete it. The arrow keys go through the filtered list there too.
+
 ### Fixed
 
 - Tantalum capacitors from a supplier could be filled in as aluminum electrolytic ones.

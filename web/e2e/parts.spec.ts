@@ -1,11 +1,17 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from './fixtures'
+import { expect, signIn, startApp, test } from './fixtures'
 
 const row = (page: Page, id: string) => page.getByRole('row').filter({ hasText: id })
 // Beside the list on a computer, and on top of it on a phone.
 const details = (page: Page) =>
   page.getByRole('complementary', { name: 'Part details' }).or(page.getByRole('dialog', { name: /./ }))
+
+/** From the panel to the page with everything about the part. */
+async function openPage(page: Page, id: string) {
+  await details(page).getByRole('link', { name: 'Details' }).click()
+  await expect(page.getByRole('heading', { name: id, level: 1 })).toBeVisible()
+}
 
 async function addPart(page: Page, open: (path: string) => Promise<void>, id: string, more: () => Promise<void> = async () => {}) {
   await open('/parts/new?component_type=Others')
@@ -63,20 +69,21 @@ test('stock changes in the details', async ({ page, open }) => {
 })
 
 test('sections of the details fold to their title, and stay folded for other parts', async ({ page, open }) => {
-  await open('/parts?selected=SS14')
+  const main = page.getByRole('main')
+  await open('/parts/details?selected=SS14')
   for (const title of ['Specifications', 'Datasheet', 'KiCad files', 'Custom fields', 'Stock history']) {
-    const section = details(page).getByRole('region', { name: title })
+    const section = main.getByRole('region', { name: title, exact: true })
     const heading = section.getByRole('button', { name: title, exact: true })
     await expect(heading).toHaveAttribute('aria-expanded', 'true')
     await heading.click()
     await expect(heading).toHaveAttribute('aria-expanded', 'false')
     expect((await section.innerText()).trim()).toBe(title)
   }
-  await open('/parts?selected=1N4007')
-  const specs = details(page).getByRole('region', { name: 'Specifications' })
+  await open('/parts/details?selected=1N4007')
+  const specs = main.getByRole('region', { name: 'Specifications' })
   await expect(specs).toBeVisible()
   await expect(specs).not.toContainText('Category')
-  await expect(details(page).getByRole('region', { name: 'Stock', exact: true })).toBeVisible()
+  await expect(main.getByRole('region', { name: 'Stock', exact: true })).toBeVisible()
   // With the keyboard, only this one opens again.
   await specs.getByRole('button', { name: 'Specifications' }).focus()
   await page.keyboard.press('Enter')
@@ -86,7 +93,7 @@ test('sections of the details fold to their title, and stay folded for other par
   await page.keyboard.press('Space')
   await page.reload()
   await expect(specs).toContainText('Category')
-  await expect(details(page).getByRole('button', { name: 'Datasheet', exact: true })).toHaveAttribute('aria-expanded', 'false')
+  await expect(main.getByRole('button', { name: 'Datasheet', exact: true })).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('the details are made wider by dragging their edge, and stay that wide', async ({ page, open }) => {
@@ -139,8 +146,9 @@ test('a part is added, edited, renamed, deleted and brought back', async ({ page
     await page.getByLabel(/Value of custom field/).fill('Blue')
   })
   await expect(details(page)).toContainText('Shelf 9')
-  await expect(details(page)).toContainText('Blue')
-  await details(page).getByRole('link', { name: 'Edit part' }).click()
+  await openPage(page, 'EDIT-1')
+  await expect(page.getByRole('main')).toContainText('Blue')
+  await page.getByRole('link', { name: 'Edit part' }).click()
   const form = page.getByRole('form', { name: 'Edit the part' })
   await form.getByLabel('Part ID / MPN').fill('EDIT-2')
   await form.getByLabel('Component type').selectOption('Resistors')
@@ -151,9 +159,9 @@ test('a part is added, edited, renamed, deleted and brought back', async ({ page
   await expect(form.getByRole('alert')).toContainText('Tolerance')
   await form.getByLabel('Resistance (Ω)').fill('0')
   await form.getByRole('button', { name: 'Save changes' }).click()
-  await expect(details(page).getByRole('heading', { name: 'EDIT-2' })).toBeVisible()
-  await expect(details(page)).toContainText('0 Ω')
-  await details(page).getByRole('button', { name: 'More actions' }).click()
+  await expect(page.getByRole('heading', { name: 'EDIT-2', level: 1 })).toBeVisible()
+  await expect(page.getByRole('main')).toContainText('0 Ω')
+  await page.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Delete part' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete part' }).click()
   await expect(row(page, 'EDIT-2')).toHaveCount(0)
@@ -177,7 +185,7 @@ test('a part is filled in from its number, and one that is there is pointed out'
   await form.getByLabel('Part ID / MPN').fill('LOOKUP-1')
   await form.getByRole('button', { name: 'Add to inventory' }).click()
   // The datasheet arrives in the background.
-  await expect(details(page).getByRole('link', { name: 'Open datasheet' })).toBeVisible({ timeout: 15_000 })
+  await expect(details(page).getByRole('link', { name: 'Datasheet' })).toHaveAttribute('href', /^\/api\//, { timeout: 15_000 })
 })
 
 test('groups, specs, stock and KiCad files narrow the list', async ({ page, open }) => {
@@ -241,39 +249,42 @@ test('several parts change at once', async ({ page, open }) => {
 test('KiCad files are added from a zip, asked about when several fit, and removed', async ({ page, open, app, expected }) => {
   expected.errors.push(/409/)
   await addPart(page, open, 'FILES-1')
-  const input = details(page).locator('input[type=file]').first()
+  await openPage(page, 'FILES-1')
+  const input = page.getByRole('main').locator('input[type=file]').first()
   await input.setInputFiles(`${app.folder}/samples/two.zip`)
-  const choice = details(page).getByRole('combobox', { name: /Choose the one/ })
+  const choice = page.getByRole('main').getByRole('combobox', { name: /Choose the one/ })
   await expect(choice).toBeVisible()
   await choice.selectOption({ index: 1 })
-  await details(page).getByRole('button', { name: /Use|Add this|Continue|Choose/ }).last().click()
-  await expect(details(page).getByRole('button', { name: 'Remove the footprint' })).toBeVisible()
-  await expect(details(page).getByRole('button', { name: 'Remove the 3d model' })).toBeVisible()
-  await details(page).getByRole('button', { name: 'Remove the footprint' }).click()
-  await expect(details(page).getByRole('button', { name: 'Remove the footprint' })).toHaveCount(0)
+  await page.getByRole('main').getByRole('button', { name: /Use|Add this|Continue|Choose/ }).last().click()
+  await expect(page.getByRole('main').getByRole('button', { name: 'Remove the footprint' })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('button', { name: 'Remove the 3d model' })).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: 'Remove the footprint' }).click()
+  await expect(page.getByRole('main').getByRole('button', { name: 'Remove the footprint' })).toHaveCount(0)
   await input.setInputFiles(`${app.folder}/samples/datasheet.pdf`)
-  await expect(details(page).getByRole('link', { name: 'Open datasheet' })).toBeVisible()
-  await details(page).getByRole('button', { name: 'Remove saved PDF' }).click()
-  await expect(details(page).getByRole('link', { name: 'Open datasheet' })).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('link', { name: 'Open datasheet' })).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: 'Remove saved PDF' }).click()
+  await expect(page.getByRole('main').getByRole('link', { name: 'Open datasheet' })).toHaveCount(0)
 })
 
 test('a KiCad download is spotted and added with one click', async ({ page, open, app, context }) => {
   const { copyFile } = await import('node:fs/promises')
   await addPart(page, open, 'WATCH-1')
+  await openPage(page, 'WATCH-1')
   await context.route(/https:/, (route) => route.fulfill({ body: 'A made-up website' }))
   await context.exposeBinding('noop', () => {})
   const popup = context.waitForEvent('page')
-  await details(page).getByRole('button', { name: 'Component Search Engine' }).or(details(page).getByRole('link', { name: 'Component Search Engine' })).click()
+  await page.getByRole('main').getByRole('button', { name: 'Component Search Engine' }).or(page.getByRole('main').getByRole('link', { name: 'Component Search Engine' })).click()
   await (await popup).close()
   await copyFile(`${app.folder}/samples/one.zip`, `${app.folder}/downloads/LIB_WATCH-1.zip`)
-  await expect(details(page).getByText('LIB_WATCH-1.zip')).toBeVisible({ timeout: 10_000 })
-  await details(page).getByRole('button', { name: /^Add/ }).last().click()
-  await expect(details(page).getByRole('button', { name: 'Remove the symbol' })).toBeVisible()
+  await expect(page.getByRole('main').getByText('LIB_WATCH-1.zip')).toBeVisible({ timeout: 10_000 })
+  await page.getByRole('main').getByRole('button', { name: /^Add/ }).last().click()
+  await expect(page.getByRole('main').getByRole('button', { name: 'Remove the symbol' })).toBeVisible()
 })
 
 test('saving a part returns to the same list, and leaving a changed one asks first', async ({ page, open }) => {
   await open('/parts?q=0603&component_type=Resistors&selected=RC0603FR-074K7L')
-  await details(page).getByRole('link', { name: 'Edit part' }).click()
+  await openPage(page, 'RC0603FR-074K7L')
+  await page.getByRole('link', { name: 'Edit part' }).click()
   const form = page.getByRole('form', { name: 'Edit the part' })
   // Nothing changed yet, so nothing is asked.
   await page.getByRole('link', { name: 'Refill list' }).click()
@@ -286,15 +297,18 @@ test('saving a part returns to the same list, and leaving a changed one asks fir
   await question.getByRole('button', { name: 'Keep editing' }).click()
   await expect(form.getByLabel('Minimum stock')).toHaveValue('7')
   await form.getByRole('button', { name: 'Save changes' }).click()
-  await expect(details(page).getByRole('heading', { name: 'RC0603FR-074K7L' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'RC0603FR-074K7L', level: 1 })).toBeVisible()
   await expect(page).toHaveURL(/q=0603/)
   await expect(page).toHaveURL(/component_type=Resistors/)
-  await expect(row(page, 'SS14')).toHaveCount(0)
-  await details(page).getByRole('link', { name: 'Edit part' }).click()
+  await page.getByRole('link', { name: 'Edit part' }).click()
   await form.getByLabel('Minimum stock').fill('9')
   await page.goBack()
   await question.getByRole('button', { name: 'Leave without saving' }).click()
-  await expect(details(page)).toContainText('RC0603FR-074K7L')
+  await expect(page.getByRole('heading', { name: 'RC0603FR-074K7L', level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to the list' }).click()
+  await expect(details(page).getByRole('heading', { name: 'RC0603FR-074K7L' })).toBeVisible()
+  await expect(row(page, 'RC0603FR-0710KL')).toBeVisible()
+  await expect(row(page, 'SS14')).toHaveCount(0)
 })
 
 test('the keyboard goes through the parts and to the search', async ({ page, open }) => {
@@ -328,8 +342,9 @@ test('the keyboard goes through the parts and to the search', async ({ page, ope
 
 test('stock changes are listed with a note, and undone', async ({ page, open }) => {
   await addPart(page, open, 'HISTORY-1')
-  const stock = details(page).getByRole('region', { name: 'Stock', exact: true })
-  const history = details(page).getByRole('region', { name: 'Stock history' })
+  await openPage(page, 'HISTORY-1')
+  const stock = page.getByRole('main').getByRole('region', { name: 'Stock', exact: true })
+  const history = page.getByRole('main').getByRole('region', { name: 'Stock history' })
   await expect(history).toContainText('Part added')
   await stock.getByLabel('Note').fill('Desk lamp')
   await stock.getByLabel('Number of pieces').fill('3')
@@ -343,8 +358,8 @@ test('stock changes are listed with a note, and undone', async ({ page, open }) 
 })
 
 test('a part is copied, and another one like it added', async ({ page, open }) => {
-  await open('/parts?selected=RC0805FR-07220RL')
-  await details(page).getByRole('button', { name: 'More actions' }).click()
+  await open('/parts/details?selected=RC0805FR-07220RL')
+  await page.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Copy this part' }).click()
   const form = page.getByRole('form', { name: 'New part' })
   await expect(form.getByLabel('Resistance (Ω)')).toHaveValue('220')
@@ -416,14 +431,68 @@ test('a part that runs out shows substitutes from the stock', async ({ page, ope
   await add('SUB-STRONG', '3.3k', '0.5')
   await add('SUB-WEAK', '3.3k', '0.1')
   await add('SUB-GONE', '3.3k', '0.25')
-  const substitutes = details(page).getByRole('region', { name: 'Substitutes in stock' })
+  const substitutes = page.getByRole('region', { name: 'Substitutes in stock' })
+  await openPage(page, 'SUB-GONE')
   await expect(substitutes).toHaveCount(0)
-  await details(page).getByLabel('Number of pieces').fill('5')
-  await details(page).getByRole('button', { name: 'Remove', exact: true }).click()
+  await page.getByLabel('Number of pieces').fill('5')
+  await page.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(substitutes.getByRole('listitem')).toHaveCount(1)
   await expect(substitutes).toContainText('SUB-STRONG · Drawer S1')
   await expect(substitutes.getByRole('link', { name: 'Compare' })).toHaveAttribute('href', '/parts/compare?id=SUB-GONE&id=SUB-STRONG')
   await substitutes.getByRole('link', { name: /SUB-STRONG/ }).click()
-  await expect(details(page).getByRole('heading', { name: 'SUB-STRONG' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'SUB-STRONG', level: 1 })).toBeVisible()
   await expect(substitutes).toHaveCount(0)
+})
+
+test('the panel keeps to what is needed most, and the page has the rest', async ({ page, open }) => {
+  await open('/parts?q=STM32&selected=STM32F103C8T6')
+  const panel = details(page)
+  await expect(panel.getByRole('region', { name: 'Stock', exact: true })).toBeVisible()
+  await expect(panel.getByRole('img', { name: 'Footprint of STM32F103C8T6' })).toBeVisible()
+  await expect(panel.getByRole('link', { name: 'Datasheet' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Get footprint' })).toHaveCount(0)
+  await expect(panel.getByRole('region')).toHaveCount(2)
+  await openPage(page, 'STM32F103C8T6')
+  await expect(page).toHaveTitle(/^STM32F103C8T6/)
+  for (const title of ['Specifications', 'Datasheet values', 'Companion parts', 'Datasheet', 'KiCad files', 'Custom fields', 'Stock history']) {
+    await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible()
+  }
+  await page.goBack()
+  await expect(panel.getByRole('heading', { name: 'STM32F103C8T6' })).toBeVisible()
+  await expect(page).toHaveURL(/q=STM32/)
+})
+
+test('the page of a part goes through the filtered list, and back to it', async ({ page, open }) => {
+  await open('/parts/details?component_type=Diodes&selected=1N4007')
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toHaveText('1N4007')
+  await expect(page.getByRole('button', { name: 'Previous part' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Next part' }).click()
+  await expect(heading).toHaveText('BZT52C5V1')
+  await page.keyboard.press('ArrowRight')
+  await expect(heading).toHaveText('SS14')
+  await expect(page.getByRole('button', { name: 'Next part' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(details(page).getByRole('heading', { name: 'SS14' })).toBeVisible()
+  await expect(page).toHaveURL(/\/parts\?component_type=Diodes&selected=SS14/)
+})
+
+test('a part without files gets its footprint and datasheet from the panel', async ({ browser }) => {
+  // Has its own app, because other tests count on the files that parts have.
+  const [app, stop] = await startApp()
+  const page = await browser.newPage()
+  await signIn(page, app)
+  await page.goto(app.url + '/parts?selected=ATMEGA328P-AU')
+  const panel = details(page)
+  await panel.getByRole('button', { name: 'Get footprint' }).click()
+  await expect(panel.getByRole('img', { name: 'Footprint of ATMEGA328P-AU' })).toBeVisible({ timeout: 20_000 })
+  await expect(panel.getByRole('button', { name: 'Get footprint' })).toHaveCount(0)
+  await page.goto(app.url + '/parts?selected=RC0603FR-0710KL')
+  await panel.getByRole('button', { name: 'Get footprint' }).click()
+  await expect(page.getByText(/files for exactly this part number/)).toBeVisible({ timeout: 20_000 })
+  await panel.getByRole('button', { name: 'Get datasheet' }).click()
+  await page.getByRole('menuitem', { name: 'Download from DigiKey' }).click()
+  await expect(panel.getByRole('link', { name: 'Datasheet' })).toBeVisible({ timeout: 20_000 })
+  await page.close()
+  await stop()
 })

@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { UsablePartPicker } from '@/components/usable-parts'
 import { useApp, usePartData } from '@/lib/queries'
-import { partUrl } from '@/lib/text'
+import { detailsUrl, partUrl } from '@/lib/text'
 import type { Companion, Part, UsablePart } from '@/lib/types'
 
 const NOUNS: Record<string, string> = { Capacitors: 'Capacitor', Resistors: 'Resistor', Inductors: 'Inductor' }
@@ -73,7 +73,7 @@ export function CompanionFinder({ parts, id, onChoose }: { parts: UsablePart[]; 
           <Empty icon={CpuIcon} title="No companion parts yet">
             <p>Add them in the details of {id}, or ask an AI agent to read its datasheet.</p>
             <Button asChild variant="outline" size="sm" className="mt-4 pointer-coarse:h-10">
-              <Link to={partUrl(id)}>Open {id}</Link>
+              <Link to={detailsUrl(id)}>Open {id}</Link>
             </Button>
           </Empty>
         ) : (

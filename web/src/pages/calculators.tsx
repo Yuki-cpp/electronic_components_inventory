@@ -18,7 +18,7 @@ import { UsablePartPicker } from '@/components/usable-parts'
 import { request } from '@/lib/api'
 import { useDebounced, useStored } from '@/lib/hooks'
 import { useApp, useUsableParts } from '@/lib/queries'
-import { formatError, joinNames, partUrl } from '@/lib/text'
+import { detailsUrl, formatError, joinNames, partUrl } from '@/lib/text'
 import type { Branch, Calculation, CalculatorKind, CalculatorResult, UsablePart } from '@/lib/types'
 
 type Fields = Record<string, string>
@@ -211,7 +211,7 @@ function PartNote({ own: { part, fill, values }, needs }: { own: UsablePart; nee
   const missing = Object.keys(needs).filter((name) => !fill[name])
   const agents = [...new Set(values.filter(({ is_checked }) => !is_checked).map(({ agent }) => agent))]
   const link = (text: string) => (
-    <Link to={partUrl(part.id)} className="font-medium text-foreground underline underline-offset-4">
+    <Link to={detailsUrl(part.id)} className="font-medium text-foreground underline underline-offset-4">
       {text}
     </Link>
   )

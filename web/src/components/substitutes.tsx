@@ -6,7 +6,7 @@ import { FindButton } from '@/components/find-button'
 import { ValueAndSpecs } from '@/components/part-marks'
 import { Button } from '@/components/ui/button'
 import { MOST_COMPARED } from '@/lib/compare'
-import { compareUrl, partUrl } from '@/lib/text'
+import { compareUrl, detailsUrl } from '@/lib/text'
 import type { Substitute } from '@/lib/types'
 
 /** Parts of the inventory that can take the place of one that ran out or low. Without any, nothing shows. */
@@ -29,7 +29,7 @@ export function Substitutes({ id, parts }: { id: string; parts: Substitute[] }) 
         {parts.map((part) => (
           <li key={part.id} className="flex items-center gap-2 pr-4">
             <Link
-              to={partUrl(part.id)}
+              to={detailsUrl(part.id)}
               className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg py-2.5 pl-4 text-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <span className="min-w-0">

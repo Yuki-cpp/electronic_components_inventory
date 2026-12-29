@@ -30,7 +30,7 @@ test('ticked parts are compared, with what differs between them and their prices
 })
 
 test('parts are added and left out on the page', async ({ page, open }) => {
-  await open(`/parts?selected=${RESISTORS[0]}`)
+  await open(`/parts/details?selected=${RESISTORS[0]}`)
   await page.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Compare with others' }).click()
   await expect(page.getByText('Add another part')).toBeVisible()

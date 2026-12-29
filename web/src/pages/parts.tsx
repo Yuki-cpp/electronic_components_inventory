@@ -10,7 +10,7 @@ import {
   SlidersHorizontalIcon,
   XIcon,
 } from 'lucide-react'
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 
 import { BulkBar } from '@/components/bulk-bar'
@@ -27,9 +27,10 @@ import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { apiUrl } from '@/lib/api'
 import { useDebounced, useMedia, useStored, useTitle } from '@/lib/hooks'
-import { isPlainKey, SEARCH_ID } from '@/lib/keys'
-import { useApp, usePartList } from '@/lib/queries'
-import { sortParts, type Sort } from '@/lib/sort'
+import { SEARCH_ID } from '@/lib/keys'
+import { useListedParts, useStepKeys } from '@/lib/listed-parts'
+import { useApp } from '@/lib/queries'
+import type { Sort } from '@/lib/sort'
 import type { ListedPart } from '@/lib/types'
 
 const PAGE = 200
@@ -44,12 +45,7 @@ const KICAD = [
 export function PartsPage() {
   const { counts } = useApp()
   const [parameters, setParameters] = useSearchParams()
-  const query = useMemo(() => {
-    const all = Object.fromEntries(parameters)
-    delete all.selected
-    return all
-  }, [parameters])
-  const selected = parameters.get('selected') ?? ''
+  const { query, selected, list, parts, sort, setSort, place, previous, next } = useListedParts(parameters)
   const isLow = query.stock === 'low'
   useTitle(isLow ? 'Running low' : 'Parts')
 
@@ -66,8 +62,6 @@ export function PartsPage() {
       { replace },
     )
 
-  const list = usePartList(query)
-  const [sort, setSort] = useStored<Sort | null>('parts-sort', null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [shown, setShown] = useState(PAGE)
   const [isTreeOpen, setIsTreeOpen] = useState(false)
@@ -80,13 +74,8 @@ export function PartsPage() {
   const hasTable = useMedia('(min-width: 768px)')
 
   const columns = list.data?.columns
-  const listed = list.data?.parts
-  const parts = useMemo(() => sortParts(listed ?? [], columns ?? [], sort), [listed, columns, sort])
-  const place = parts.findIndex((part) => part.id === selected)
   const isListed = place >= 0
   const visible = parts.slice(0, Math.max(shown, place + 1))
-  const previous = place > 0 ? parts[place - 1].id : undefined
-  const next = place >= 0 ? parts[place + 1]?.id : undefined
   // Only parts that are still in the list count as ticked, so a change never touches what cannot be seen.
   const chosen = parts.filter((part) => picked.has(part.id)).map((part) => part.id)
 
@@ -96,19 +85,8 @@ export function PartsPage() {
   // Replaces the address, so that Back leaves the details instead of going through every part.
   const step = (id: string) => change({ selected: id }, true)
   const close = () => change({ selected: '' })
-  const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!selected || !isPlainKey(event, isDocked ? 0 : 1)) return
-    const id = event.key === 'ArrowLeft' ? previous : event.key === 'ArrowRight' ? next : undefined
-    if (id) step(id)
-    else if (event.key === 'Escape' && isDocked) close()
-    else return
-    event.preventDefault()
-  })
-  useEffect(() => {
-    const listen = (event: KeyboardEvent) => onKey(event)
-    window.addEventListener('keydown', listen)
-    return () => window.removeEventListener('keydown', listen)
-  }, [])
+  // On a small screen, the sheet itself closes with Escape.
+  useStepKeys({ isOn: !!selected, layers: isDocked ? 0 : 1, previous, next, onStep: step, onEscape: isDocked ? close : undefined })
   useEffect(() => {
     document.querySelector('[data-state=selected]')?.scrollIntoView({ block: 'nearest' })
     // Also when the list arrives after the page opened with a part.

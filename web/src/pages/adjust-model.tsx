@@ -12,7 +12,7 @@ import { request } from '@/lib/api'
 import { PLACEMENT_GROUPS as GROUPS, readNumber, round, stepBy } from '@/lib/placement'
 import { usedSource, usePlacement } from '@/lib/preview-queries'
 import { useChange, usePart } from '@/lib/queries'
-import { partUrl } from '@/lib/text'
+import { detailsUrl } from '@/lib/text'
 import type { Part, Placement } from '@/lib/types'
 
 const AXES = ['X', 'Y', 'Z']
@@ -29,7 +29,7 @@ export default function AdjustModelPage() {
   const { data, error } = usePart(id)
   return (
     <Page>
-      <PageHeader title="Adjust the 3D model" text={<Link to={partUrl(id)}>{id}</Link>} />
+      <PageHeader title="Adjust the 3D model" text={<Link to={detailsUrl(id)}>{id}</Link>} />
       <Problem error={error} />
       {data ? (
         data.part.cad.model && data.part.cad.footprint ? (
@@ -58,7 +58,7 @@ function Editor({ part, saved, supplied }: { part: Part; saved: Placement; suppl
   const [placement, setPlacement] = useState(saved)
   const leave = ({ message }: { message: string }) => {
     toast.success(message)
-    void navigate(partUrl(part.id))
+    void navigate(detailsUrl(part.id))
   }
   const query = { id: part.id, source: usedSource(part) }
   const save = useChange(
@@ -112,7 +112,7 @@ function Editor({ part, saved, supplied }: { part: Part; saved: Placement; suppl
             Save
           </BusyButton>
           <Button asChild variant="outline" className="pointer-coarse:h-11">
-            <Link to={partUrl(part.id)}>Cancel</Link>
+            <Link to={detailsUrl(part.id)}>Cancel</Link>
           </Button>
           <BusyButton
             variant="ghost"

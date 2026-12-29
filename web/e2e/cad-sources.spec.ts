@@ -3,11 +3,11 @@ import type { Page } from '@playwright/test'
 import { expect, signIn, startApp, test } from './fixtures'
 
 const PART = 'ATMEGA328P-AU'
-const details = (page: Page) => page.getByRole('complementary', { name: 'Part details' }).or(page.getByRole('dialog', { name: 'Part details' }))
+const details = (page: Page) => page.getByRole('main')
 const kicad = (page: Page) => details(page).getByRole('region', { name: 'KiCad files' })
 
 test('files are fetched from several sources, and one is chosen as a whole', async ({ page, open, app }) => {
-  await open(`/parts?selected=${PART}`)
+  await open(`/parts/details?selected=${PART}`)
   await kicad(page).scrollIntoViewIfNeeded()
   await kicad(page).getByRole('button', { name: 'Fetch from PartReel and EasyEDA' }).click()
   await expect(kicad(page).getByText('PartReel: added PartReel: CERN, PartReel: Antmicro.')).toBeVisible({ timeout: 20_000 })
@@ -41,7 +41,7 @@ test('files are fetched from several sources, and one is chosen as a whole', asy
 })
 
 test('choosing a source with the arrow keys does not leave the part', async ({ page, open }) => {
-  await open('/parts?selected=STM32F103C8T6')
+  await open('/parts/details?selected=STM32F103C8T6')
   await kicad(page).scrollIntoViewIfNeeded()
   await kicad(page).getByRole('combobox', { name: 'Use the files from' }).focus()
   await page.keyboard.press('ArrowRight')

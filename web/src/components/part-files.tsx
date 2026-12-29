@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { Combobox } from '@/components/combobox'
 import { BusyButton, ConfirmDialog, OutLink, Problem, Spinner } from '@/components/common'
 import { LabeledField } from '@/components/part-fields'
+import { ListTick } from '@/components/part-marks'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ApiError, apiUrl, request } from '@/lib/api'
@@ -67,14 +68,23 @@ export function useFiles(part: Part) {
 
 type Files = ReturnType<typeof useFiles>
 
-export function DatasheetSection({ part }: { part: Part; files: Files }) {
-  const { enabled, ready } = useApp()
-  const [error, setError] = useState<unknown>(null)
+/** Downloading the datasheet. Without a link, the user chooses the supplier to ask for one, if there are several. */
+export function useDatasheetFetch(part: Part, quiet = false) {
+  const { ready } = useApp()
   const fetchIt = useChange(
     (supplier: string) =>
       request<FilesReply>('part/datasheet', { method: 'POST', query: { id: part.id }, body: { supplier } }),
-    { quiet: true, onSuccess: ({ message }) => void toast.success(message) },
+    { quiet, onSuccess: ({ message }) => void toast.success(message) },
   )
+  const sources = part.datasheet_url || ready.length < 2 ? [{ key: '', label: 'Download PDF' }] : []
+  if (!sources.length) for (const { key, name } of ready) sources.push({ key, label: `Download from ${name}` })
+  return { fetchIt, sources }
+}
+
+export function DatasheetSection({ part }: { part: Part }) {
+  const { enabled } = useApp()
+  const [error, setError] = useState<unknown>(null)
+  const { fetchIt, sources } = useDatasheetFetch(part, true)
   const remove = useChange(
     () => request<FilesReply>('part/datasheet', { method: 'DELETE', query: { id: part.id } }),
     { onSuccess: ({ message }) => void toast.success(message) },
@@ -83,9 +93,6 @@ export function DatasheetSection({ part }: { part: Part; files: Files }) {
     setError(null)
     fetchIt.mutate(supplier, { onError: setError })
   }
-  // Without a link, the user chooses the supplier to ask for one, if there are several.
-  const sources = part.datasheet_url || ready.length < 2 ? [{ key: '', label: 'Download PDF' }] : []
-  if (!sources.length) for (const { key, name } of ready) sources.push({ key, label: `Download from ${name}` })
   return (
     <Section title="Datasheet">
       <div className="flex flex-wrap gap-2">
@@ -195,6 +202,9 @@ export function KicadSection({ part, files }: { part: Part; files: Files }) {
   ]
   return (
     <Section title="KiCad files">
+      <label className="flex w-fit items-center gap-2 text-sm">
+        <ListTick part={part} list="library" /> In the KiCad library
+      </label>
       <FetchFiles part={part} />
       {part.cad_sources.length > 0 && <Sources part={part} />}
       {/* Starts over with another source, so that its first picture shows. */}
@@ -310,12 +320,19 @@ export function KicadSection({ part, files }: { part: Part; files: Files }) {
 }
 
 /** Looks on the websites that let the app fetch files. */
-function FetchFiles({ part }: { part: Part }) {
+export function useFetchFiles(part: Part, options: { quiet?: boolean; onSuccess?: (reply: FetchReply) => void } = {}) {
   const client = useQueryClient()
-  const fetchThem = useChange(
-    () => request<FetchReply>('part/files/fetch', { method: 'POST', query: { id: part.id } }),
-    { quiet: true, onSuccess: () => void client.resetQueries({ queryKey: ['preview', part.id] }) },
-  )
+  return useChange(() => request<FetchReply>('part/files/fetch', { method: 'POST', query: { id: part.id } }), {
+    quiet: options.quiet,
+    onSuccess: (reply) => {
+      void client.resetQueries({ queryKey: ['preview', part.id] })
+      options.onSuccess?.(reply)
+    },
+  })
+}
+
+function FetchFiles({ part }: { part: Part }) {
+  const fetchThem = useFetchFiles(part, { quiet: true })
   return (
     <div className="space-y-2">
       <BusyButton variant="outline" size="sm" className="pointer-coarse:h-10" busy={fetchThem.isPending} onClick={() => fetchThem.mutate()}>

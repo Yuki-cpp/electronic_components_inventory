@@ -259,13 +259,19 @@ The search box looks for every word you type. Values can be written in any commo
 the same capacitors, and `4k7`, `4.7k` and `4700` the same resistors. If nothing is found because of a typing mistake, the
 app suggests another word. Press `/` on any page to go to the search.
 
-Click a part to see its details and change its stock. Tick parts on the left to change their location, category or
-minimum stock together, add them to a list, or delete them. Stock is only changed in a part's details.
-Click the title of a section in the details to fold it away. It stays folded for every part until you open it again.
+Click a part to see its main values and footprint, change its stock, and get its datasheet or footprint. Tick parts on the
+left to change their location, category or minimum stock together, add them to a list, or delete them.
 
-The details open beside the list, or on top of it on a small screen. The left and right arrow keys go to the previous and
-next part, and Escape closes them. Beside the list, drag their left edge to change the width, or double-click it for the
+This panel opens beside the list, or on top of it on a small screen. The left and right arrow keys go to the previous and
+next part, and Escape closes it. Beside the list, drag its left edge to change the width, or double-click it for the
 usual width.
+
+Choose **Details** in the panel for a page with everything about the part: its specifications, datasheet values, companion
+parts, files, projects and stock history. This is also where you edit, copy or delete it. The arrow keys work there too, with
+the same filters, and Escape goes back to the list. Click the title of a section to fold it away. It stays folded for every
+part until you open it again.
+
+![The page of a part, with its stock, companion parts and KiCad files](docs/screenshots/part-details.png)
 
 **Stock history** in the details lists the last 50 changes, with your notes. **Undo** takes a change back by the same number
 of pieces, so later changes stay. Changes from before the app had this list are not in it.
@@ -280,7 +286,7 @@ the list tells you to check it. Always compare the datasheets where other proper
 **Spreadsheet** saves the parts shown, with their filters, as a CSV file. **Storage locations** in the menu shows what is in
 each drawer or box.
 
-To add a part like one you have, open its **⋯** menu and choose **Copy this part**.
+To add a part like one you have, open the **⋯** menu in its details and choose **Copy this part**.
 
 ### Projects
 
@@ -432,7 +438,7 @@ locations, it has only the `location`. The address can be a device on your netwo
 
 ### KiCad
 
-Open a part and choose **Fetch from PartReel and EasyEDA** to look for its symbol, footprint and 3D model. Only files for
+Open the details of a part and choose **Fetch from PartReel and EasyEDA** to look for its symbol, footprint and 3D model. Only files for
 exactly its part number are added: the custom field `Manufacturer Part Number` if it has one, or else its ID. With a custom
 field `LCSC Part Number`, such as `C8734`, EasyEDA is asked for that part. To fetch files for many parts, tick them in the
 list and choose **Fetch KiCad files**. **Settings > Data > Fetch missing KiCad files** looks for every part that has no
@@ -455,8 +461,6 @@ part uses. The symbol, footprint and 3D model always come from the same source. 
 their zip if the app recognizes it. Otherwise they are under **My files**, or the name you enter.
 
 ![Fetched KiCad files in a part's details, with the list of sources and the 3D model](docs/screenshots/kicad-files.png)
-
-![A part's details, with its stock, specifications, datasheet and KiCad files](docs/screenshots/part-details.png)
 
 The details then show the symbol, footprint and 3D model. Enlarge a preview to zoom in or to move it; drag a 3D model to
 turn it. This needs neither KiCad nor internet access. Previews are simplified and files can be wrong, so check them in

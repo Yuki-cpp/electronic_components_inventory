@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 
 import { expect, test } from './fixtures'
 
-const CHIP = '/parts?selected=STM32F103C8T6'
-const details = (page: Page) => page.getByRole('complementary', { name: 'Part details' }).or(page.getByRole('dialog', { name: 'Part details' }))
+const CHIP = '/parts/details?selected=STM32F103C8T6'
+const details = (page: Page) => page.getByRole('main')
 const kicad = (page: Page) => details(page).getByRole('region', { name: 'KiCad files' })
 const heavy = /preview|drawing|model|occt|wasm/
 
@@ -12,6 +12,7 @@ test('nothing for the previews is loaded until they come into view, and the 3D v
   page.on('request', (request) => {
     if (heavy.test(request.url())) asked.push(new URL(request.url()).pathname)
   })
+  await page.setViewportSize({ width: 1000, height: 600 })
   await open(CHIP)
   await expect(details(page).getByRole('heading', { name: 'STM32F103C8T6' })).toBeVisible()
   await expect(kicad(page)).toBeAttached()
@@ -27,7 +28,7 @@ test('nothing for the previews is loaded until they come into view, and the 3D v
 })
 
 test('a folded section loads no previews', async ({ page, open }) => {
-  await open('/parts?selected=SS14')
+  await open('/parts/details?selected=SS14')
   await kicad(page).getByRole('button', { name: 'KiCad files', exact: true }).click()
   const asked: string[] = []
   page.on('request', (request) => {
@@ -82,12 +83,16 @@ test('changing the stock does not load a preview again', async ({ page, open }) 
   await expect.poll(() => asked.includes('/api/part')).toBe(true)
   await page.waitForLoadState('networkidle')
   expect(asked).not.toContain('/api/part/drawing')
+  // Other tests count on how many there are.
+  const stock = details(page).getByRole('region', { name: 'Stock', exact: true })
+  await stock.getByRole('button', { name: 'Undo the last change' }).click()
+  await expect(stock.getByRole('button', { name: 'Undo the last change' })).toHaveCount(0)
 })
 
 test('a broken 3D model says so, and the page keeps working', async ({ page, open, expected }) => {
   // Its made-up footprint has nothing to draw, so there is no board either.
   expected.errors.push(/400/)
-  await open('/parts?selected=MCP2551-I%2FSN')
+  await open('/parts/details?selected=MCP2551-I%2FSN')
   await kicad(page).scrollIntoViewIfNeeded()
   await kicad(page).getByRole('button', { name: '3D model', exact: true }).click()
   await expect(kicad(page).getByRole('alert')).toContainText('broken.step: it is damaged', { timeout: 20_000 })
@@ -96,7 +101,7 @@ test('a broken 3D model says so, and the page keeps working', async ({ page, ope
 })
 
 test('a new file with the same name replaces the preview', async ({ page, open, app }) => {
-  await open('/parts?selected=AMS1117-3.3')
+  await open('/parts/details?selected=AMS1117-3.3')
   await kicad(page).scrollIntoViewIfNeeded()
   await expect(page.getByRole('img', { name: 'Symbol of AMS1117-3.3' })).toContainText('Demo')
   const { readFile } = await import('node:fs/promises')
@@ -150,13 +155,13 @@ test('the 3D model can be moved on its board, and put back', async ({ page, open
   await x.fill('-1,5')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('The placement of the 3D model was saved.')).toBeVisible()
-  await expect(page).toHaveURL(/selected=STM32F103C8T6/)
+  await expect(page).toHaveURL(/details\?selected=STM32F103C8T6/)
 
   await open('/parts/model?id=STM32F103C8T6')
   await expect(x).toHaveValue('-1.5')
   await expect(page.getByRole('textbox', { name: 'Rotation Z' })).toHaveValue('90')
   await page.getByRole('button', { name: 'Use the supplier’s placement' }).click()
-  await expect(page).toHaveURL(/selected=STM32F103C8T6/)
+  await expect(page).toHaveURL(/details\?selected=STM32F103C8T6/)
   await open('/parts/model?id=STM32F103C8T6')
   await expect(x).toHaveValue('0')
 })

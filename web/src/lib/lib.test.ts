@@ -5,7 +5,7 @@ import { readDrop } from './dropped-files'
 import { groupByLocation } from './locations'
 import { copyForm, describeValues, readForm, writeForm } from './part-form'
 import { sortParts } from './sort'
-import { backToPart, count, fileSize, formatError, joinNames, partUrl, safeUrl } from './text'
+import { backToPart, count, detailsUrl, fileSize, formatError, joinNames, partUrl, safeUrl } from './text'
 import type { ListedPart } from './types'
 
 const part = (id: string, more: Partial<ListedPart> = {}) =>
@@ -164,7 +164,13 @@ it('groups parts by location in natural order', () => {
 
 it('returns to a list as it was', () => {
   expect(backToPart('/parts?q=10k&selected=old', 'R 1')).toBe('/parts?q=10k&selected=R+1')
+  expect(backToPart('/parts/details?q=10k&selected=old', 'R 1')).toBe('/parts/details?q=10k&selected=R+1')
   expect(backToPart('/matrix?type=LEDs', 'R1')).toBe('/matrix?type=LEDs')
+})
+
+it('opens the page of a part with the filters of the list', () => {
+  expect(detailsUrl('A/B #1')).toBe('/parts/details?selected=A%2FB+%231')
+  expect(detailsUrl('R2', '?q=10k&selected=R1')).toBe('/parts/details?q=10k&selected=R2')
 })
 
 it('writes file sizes short', () => {

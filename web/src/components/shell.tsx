@@ -197,11 +197,13 @@ async function signOut() {
 function NavigationItem({ to, label, icon: Icon, badge }: Item) {
   const { pathname, search } = useLocation()
   const { setOpenMobile } = useSidebar()
-  const isLow = pathname === '/parts' && new URLSearchParams(search).get('stock') === 'low'
+  // The page of a part belongs to the list it was opened from.
+  const place = pathname === '/parts/details' ? '/parts' : pathname
+  const isLow = place === '/parts' && new URLSearchParams(search).get('stock') === 'low'
   const path = to.split('?')[0]
   // A project has a page of its own, below the list.
   const isBelow = path === '/projects' && pathname.startsWith('/projects/')
-  const isCurrent = isBelow || (pathname === path && (path !== '/parts' || isLow === to.includes('stock=low')))
+  const isCurrent = isBelow || (place === path && (path !== '/parts' || isLow === to.includes('stock=low')))
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={isCurrent} tooltip={label}>

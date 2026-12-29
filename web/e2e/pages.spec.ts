@@ -244,7 +244,7 @@ test('another device sees no keys, password or reset', async ({ page, open }) =>
   for (const name of ['Password', 'Open on other devices', 'DigiKey', 'Mouser', 'Backup and restore', 'Your data', 'Reset the inventory']) {
     await expect(page.getByRole('region', { name, exact: true })).toHaveCount(0)
   }
-  await open('/parts?selected=STM32F103C8T6')
+  await open('/parts/details?selected=STM32F103C8T6')
   await expect(page.getByRole('heading', { name: 'KiCad files' })).toBeVisible()
   expect(asked).not.toContain('/api/settings')
   expect(asked).not.toContain('/api/downloads')
@@ -277,12 +277,11 @@ test('a backup is saved and restored, and the inventory from before is kept', as
   expect(download.suggestedFilename()).toMatch(/^component-inventory-\d{4}-\d\d-\d\d\.sqlite3$/)
   const file = await download.path()
 
-  await page.goto(app.url + '/parts?selected=SS14')
-  const details = page.getByRole('complementary', { name: 'Part details' })
-  await details.getByRole('button', { name: 'More actions' }).click()
+  await page.goto(app.url + '/parts/details?selected=SS14')
+  await page.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Delete part' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete part' }).click()
-  await expect(details).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /^Parts/ })).toBeVisible()
 
   await page.goto(app.url + '/settings#backups')
   const dialog = page.getByRole('alertdialog')
@@ -305,7 +304,7 @@ test('a backup is saved and restored, and the inventory from before is kept', as
 })
 
 const PATHS = [
-  '/parts', '/parts?selected=STM32F103C8T6', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill', '/calculators',
+  '/parts', '/parts?selected=STM32F103C8T6', '/parts/details?selected=STM32F103C8T6', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill', '/calculators',
   '/library', '/import', '/settings', '/settings#suppliers', '/settings#inventory', '/settings#find', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
 ]
 for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 768], ['large screen', 1920, 1080], ['wide screen', 2560, 1300]] as const) {

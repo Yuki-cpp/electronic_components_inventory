@@ -6,12 +6,10 @@ import { Link } from 'react-router'
 import { Segmented } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { useDrawing } from '@/lib/preview-queries'
 import { useApp } from '@/lib/queries'
 import type { FileKind, Part } from '@/lib/types'
-import Drawing from './drawing'
-import { Failure, Waiting } from './states'
+import DrawingPreview from './drawing-preview'
+import { Waiting } from './states'
 
 const ModelPreview = lazy(() => import('./model-preview'))
 
@@ -40,7 +38,7 @@ export default function Previews({ part }: { part: Part }) {
           <Maximize2Icon />
         </Button>
       </div>
-      <div className="h-64 overflow-hidden rounded-lg border">
+      <div className="h-64 overflow-hidden rounded-lg border sm:h-96">
         {isLarge ? null : (
           preview || (
             <div className="grid size-full place-items-center">
@@ -84,29 +82,5 @@ function Preview(props: PreviewProps) {
     <Suspense fallback={<Waiting>Loading the 3D viewer…</Waiting>}>
       <ModelPreview part={props.part} isLarge={props.isLarge} />
     </Suspense>
-  )
-}
-
-function DrawingPreview({ part, kind, isLarge }: PreviewProps & { kind: 'symbol' | 'footprint' }) {
-  const [unit, setUnit] = useState(0)
-  const { data, error } = useDrawing(part, kind)
-  if (error) return <Failure error={error} />
-  if (!data) return <Waiting>{`Loading the ${kind}…`}</Waiting>
-  const view = data.views[unit] ?? data.views[0]
-  return (
-    <div className="flex size-full flex-col">
-      {data.views.length > 1 && (
-        <NativeSelect aria-label="Unit of the symbol" value={unit} onChange={(event) => setUnit(Number(event.target.value))} className="m-2">
-          {data.views.map(({ name }, index) => (
-            <NativeSelectOption key={index} value={index}>
-              {name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      )}
-      <div className="min-h-0 flex-1">
-        <Drawing key={unit} view={view} kind={kind} label={`${kind === 'symbol' ? 'Symbol' : 'Footprint'} of ${part.id}`} isLarge={isLarge} />
-      </div>
-    </div>
   )
 }

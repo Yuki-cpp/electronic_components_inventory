@@ -23,7 +23,7 @@ test('an agent gets a key, changes the stock once it may, and is locked out agai
   await expect(page.getByText('Claude Code can now change the stock.')).toBeVisible()
   expect((await use('change_stock', change)).result.isError).toBe(false)
 
-  await page.goto(app.url + '/parts?selected=NRS5020T100MMGJ')
+  await page.goto(app.url + '/parts/details?selected=NRS5020T100MMGJ')
   const history = page.getByRole('list', { name: 'Changes of the stock' })
   await expect(history).toContainText('Agent: Claude Code, Test board')
   await history.getByRole('button', { name: 'Undo −2' }).click()

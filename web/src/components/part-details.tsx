@@ -6,28 +6,27 @@ import {
   ColumnsIcon,
   CopyIcon,
   EllipsisIcon,
+  DownloadIcon,
+  FileDownIcon,
   FileTextIcon,
   MapPinIcon,
   MinusIcon,
-  PencilIcon,
   PlusIcon,
   Trash2Icon,
   TruckIcon,
   Undo2Icon,
   XIcon,
 } from 'lucide-react'
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { cn } from 'cn'
+import { lazy, Suspense, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Problem } from '@/components/common'
 import { FindButton } from '@/components/find-button'
-import { PartDataSections } from '@/components/part-data'
-import { DatasheetSection, KicadSection, useFiles } from '@/components/part-files'
+import { useDatasheetFetch, useFetchFiles } from '@/components/part-files'
 import { ListTick } from '@/components/part-marks'
-import { StatusBadge } from '@/components/project-marks'
-import { showDelta, showTime, StockHistory, useUndo } from '@/components/stock-history'
-import { Substitutes } from '@/components/substitutes'
+import { showDelta, showTime, useUndo } from '@/components/stock-history'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -39,10 +38,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { apiUrl, request } from '@/lib/api'
+import { summarize } from '@/lib/cad-sites'
 import { useStored } from '@/lib/hooks'
 import { useApp, useChange, usePart, useRestore } from '@/lib/queries'
-import { compareUrl, safeUrl } from '@/lib/text'
-import type { Part, PartDetails as Loaded, PartProject, StockChange, Substitute } from '@/lib/types'
+import { compareUrl, detailsUrl, safeUrl } from '@/lib/text'
+import type { Part, PartDetails as Loaded, StockChange } from '@/lib/types'
+
+// Loaded apart, so that opening a part does not wait for it.
+const DrawingPreview = lazy(() => import('./previews/drawing-preview'))
 
 interface Steps {
   /** The parts before and after this one in the list. */
@@ -51,131 +54,108 @@ interface Steps {
   onStep: (id: string) => void
 }
 
-export function PartDetails({ id, onClose, previous, next, onStep }: { id: string; onClose: () => void } & Steps) {
+export function StepButtons({ previous, next, onStep }: Steps) {
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="pointer-coarse:size-11"
+        title="Previous part (←)"
+        aria-label="Previous part"
+        disabled={!previous}
+        onClick={() => previous && onStep(previous)}
+      >
+        <ChevronLeftIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="pointer-coarse:size-11"
+        title="Next part (→)"
+        aria-label="Next part"
+        disabled={!next}
+        onClick={() => next && onStep(next)}
+      >
+        <ChevronRightIcon />
+      </Button>
+    </>
+  )
+}
+
+/** The panel beside the list, with what is needed most. The rest is on the page of the part. */
+export function PartDetails({ id, onClose, ...steps }: { id: string; onClose: () => void } & Steps) {
   const { data, error } = usePart(id)
   return (
-    <div className="flex flex-col gap-6 p-4 pb-10 sm:p-6">
-      <div className="-mb-3 flex items-center justify-between gap-2">
+    <div className="flex flex-col gap-5 p-4 pb-10 sm:p-6">
+      <div className="-mb-2 flex items-center justify-between gap-2">
         {data ? <Badge variant="secondary">{data.part.component_type}</Badge> : <span />}
         <div className="-mr-2 flex">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="pointer-coarse:size-11"
-            title="Previous part (←)"
-            aria-label="Previous part"
-            disabled={!previous}
-            onClick={() => previous && onStep(previous)}
-          >
-            <ChevronLeftIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="pointer-coarse:size-11"
-            title="Next part (→)"
-            aria-label="Next part"
-            disabled={!next}
-            onClick={() => next && onStep(next)}
-          >
-            <ChevronRightIcon />
-          </Button>
+          <StepButtons {...steps} />
           <Button variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label="Close the details" onClick={onClose}>
             <XIcon />
           </Button>
         </div>
       </div>
-      {data ? <Details key={id} part={data.part} changes={data.changes} substitutes={data.substitutes} projects={data.projects} onClose={onClose} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
+      {data ? <Summary key={id} part={data.part} last={data.changes[0]} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
     </div>
   )
 }
 
-interface DetailsProps {
-  part: Part
-  changes: StockChange[]
-  substitutes: Substitute[]
-  projects: PartProject[]
-  onClose: () => void
-}
-
-function Details({ part, changes, substitutes, projects, onClose }: DetailsProps) {
-  const { pathname, search } = useLocation()
-  const files = useFiles(part)
-  const ids = { refill: useId(), library: useId() }
+function Summary({ part, last }: { part: Part; last?: StockChange }) {
+  const { search } = useLocation()
+  const used = part.cad_sources.find((source) => source.is_used)
   return (
     <>
       <div className="space-y-1">
         <h2 className="text-lg font-semibold wrap-anywhere">{part.id}</h2>
         <p className="text-sm text-muted-foreground wrap-anywhere">{part.description}</p>
       </div>
-      <Stock part={part} last={changes[0]} />
-      <Substitutes id={part.id} parts={substitutes} />
+      {part.specs.length > 0 && <MainValues specs={part.specs} />}
       <div className="flex flex-wrap gap-2">
-        <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
-          <Link to={`/parts/edit?${new URLSearchParams({ id: part.id })}`} state={{ back: pathname + search }}>
-            <PencilIcon /> Edit part
+        <Button asChild size="sm" className="pointer-coarse:h-10">
+          <Link to={detailsUrl(part.id, search)}>
+            Details
           </Link>
         </Button>
-        <OpenDatasheet part={part} />
-        <MoreActions part={part} onDeleted={onClose} />
+        <DatasheetButton part={part} />
+        {!part.cad.footprint && <GetFootprint part={part} />}
       </div>
-      <div className="space-y-3 text-sm">
-        <label htmlFor={ids.refill} className="flex items-center gap-2">
-          <ListTick id={ids.refill} part={part} list="refill" /> On the refill list
-        </label>
-        <label htmlFor={ids.library} className="flex items-center gap-2">
-          <ListTick id={ids.library} part={part} list="library" /> In the KiCad library
-        </label>
-      </div>
-      <div className="divide-y border-y">
-        <Section title="Specifications">
-          <Definitions
-            rows={[
-              ['Category', part.category_text || '—'],
-              ...part.specs,
-            ]}
-          />
-        </Section>
-        {(part.component_type === 'LEDs' || part.component_type === 'Others') && <PartDataSections part={part} />}
-        <DatasheetSection part={part} files={files} />
-        <KicadSection part={part} files={files} />
-        <Section title="Custom fields">
-          {part.custom_fields.length ? (
-            <Definitions rows={part.custom_fields.map((field) => [field.name, field.value])} />
-          ) : (
-            <p className="text-sm text-muted-foreground">None.</p>
-          )}
-        </Section>
-        {projects.length > 0 && (
-          <Section title="Projects">
-            <ul className="space-y-2 text-sm">
-              {projects.map(({ id, name, status, quantity }) => (
-                <li key={id} className="flex items-center justify-between gap-3">
-                  <Link to={`/projects/${id}`} className="min-w-0 font-medium underline-offset-4 wrap-anywhere hover:underline">
-                    {name}
-                  </Link>
-                  <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
-                    {quantity.toLocaleString('en-US')} per unit <StatusBadge status={status} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
-        <Section title="Stock history">
-          <StockHistory id={part.id} changes={changes} />
-        </Section>
-      </div>
+      <Stock part={part} last={last} />
+      {part.cad.footprint && (
+        <section aria-label="Footprint" className="space-y-2">
+          <h3 className="text-sm font-semibold">Footprint</h3>
+          {/* Starts over with another source, whose footprint is another one. */}
+          <div key={used?.name} className="h-56 overflow-hidden rounded-lg border">
+            <Suspense>
+              <DrawingPreview part={part} kind="footprint" />
+            </Suspense>
+          </div>
+        </section>
+      )}
     </>
   )
 }
 
+function MainValues({ specs }: { specs: Part['specs'] }) {
+  return (
+    <dl aria-label="Main values" className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-x-4 gap-y-3">
+      {specs.map(([label, value]) => (
+        <div key={label} className="min-w-0">
+          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dd className="font-semibold wrap-anywhere">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 /** Folds down to its title. A folded section stays folded for every part, and nothing in it is loaded. */
-export function Section({ title, children }: { title: string; children: ReactNode }) {
-  const [isOpen, setIsOpen] = useStored(`section-open-${title}`, true)
+export function Section({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
+  const [isOpen, setIsOpen] = useStored(`page-section-open-${title}`, true)
   return (
     <Collapsible asChild open={isOpen} onOpenChange={setIsOpen}>
-      <section aria-label={title}>
+      <section aria-label={title} className={cn('rounded-xl border bg-card px-5 py-2', className)}>
         <h3 className="text-sm font-semibold">
           <CollapsibleTrigger className="group flex min-h-11 w-full items-center justify-between gap-2 rounded text-left outline-none hover:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
             {title}
@@ -185,7 +165,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
             />
           </CollapsibleTrigger>
         </h3>
-        <CollapsibleContent className="space-y-3 pt-2 pb-6">{children}</CollapsibleContent>
+        <CollapsibleContent className="space-y-3 pt-2 pb-3">{children}</CollapsibleContent>
       </section>
     </Collapsible>
   )
@@ -206,15 +186,67 @@ export function Definitions({ rows }: { rows: [string, ReactNode][] }) {
   )
 }
 
-function OpenDatasheet({ part }: { part: Part }) {
+/** Opens the datasheet, or gets it when there is none yet. */
+export function DatasheetButton({ part }: { part: Part }) {
+  const { ready } = useApp()
+  const { fetchIt, sources } = useDatasheetFetch(part)
   const url = part.has_datasheet ? apiUrl('part/datasheet', { id: part.id }) : safeUrl(part.datasheet_url)
-  if (!url) return null
+  if (url) {
+    return (
+      <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
+        <a href={url} target="_blank" rel="noopener noreferrer">
+          <FileTextIcon /> Datasheet
+        </a>
+      </Button>
+    )
+  }
+  // Nobody to ask for one.
+  if (!ready.length) return null
+  const button = (
+    <BusyButton
+      variant="outline"
+      size="sm"
+      className="pointer-coarse:h-10"
+      busy={fetchIt.isPending}
+      onClick={sources.length === 1 ? () => fetchIt.mutate(sources[0].key) : undefined}
+    >
+      <FileDownIcon /> Get datasheet
+    </BusyButton>
+  )
+  if (sources.length === 1) return button
   return (
-    <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
-      <a href={url} target="_blank" rel="noopener noreferrer">
-        <FileTextIcon /> Datasheet
-      </a>
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {sources.map(({ key, label }) => (
+          <DropdownMenuItem key={key} className="pointer-coarse:py-3" onSelect={() => fetchIt.mutate(key)}>
+            {label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function GetFootprint({ part }: { part: Part }) {
+  const fetchThem = useFetchFiles(part, {
+    onSuccess: ({ sites }) => {
+      const text = sites.map(summarize).join(' ')
+      if (sites.some(({ added }) => added.length)) toast.success(text)
+      else toast.info(text, { duration: 10_000 })
+    },
+  })
+  return (
+    <BusyButton
+      variant="outline"
+      size="sm"
+      className="pointer-coarse:h-10"
+      title="Looks for the KiCad files on PartReel and EasyEDA"
+      busy={fetchThem.isPending}
+      onClick={() => fetchThem.mutate()}
+    >
+      <DownloadIcon /> Get footprint
+    </BusyButton>
   )
 }
 
@@ -265,7 +297,7 @@ function LastChange({ id, change }: { id: string; change?: StockChange }) {
   )
 }
 
-function Stock({ part, last }: { part: Part; last?: StockChange }) {
+export function Stock({ part, last }: { part: Part; last?: StockChange }) {
   const client = useQueryClient()
   const amountId = useId()
   const noteId = useId()
@@ -380,12 +412,15 @@ function Stock({ part, last }: { part: Part; last?: StockChange }) {
         />
       </div>
       <LastChange id={part.id} change={last} />
+      <label className="flex w-fit items-center gap-2 text-sm">
+        <ListTick part={part} list="refill" /> On the refill list
+      </label>
     </section>
   )
 }
 
 /** What is needed less often. Delete is not right beside Edit. */
-function MoreActions({ part, onDeleted }: { part: Part; onDeleted: () => void }) {
+export function MoreActions({ part, onDeleted }: { part: Part; onDeleted: () => void }) {
   const { pathname, search } = useLocation()
   const [isAsking, setIsAsking] = useState(false)
   const restore = useRestore()

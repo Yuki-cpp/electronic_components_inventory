@@ -3,7 +3,7 @@ import { expect, test } from './fixtures'
 const LED = 'LTST-C191KRKT'
 
 test('an LED fills in its calculator, and what an agent read is checked', async ({ page, open }) => {
-  await open(`/parts?selected=${LED}`)
+  await open(`/parts/details?selected=${LED}`)
   const values = page.getByRole('region', { name: 'Datasheet values' })
   await expect(values).toContainText('Claude Code, not checked')
   await values.getByRole('link', { name: 'Calculate its resistor' }).click()
@@ -63,7 +63,7 @@ test('the companion parts of a chip are found in the stock and added to a projec
 })
 
 test('a companion part is added, changed and removed', async ({ page, open }) => {
-  await open('/parts?selected=AMS1117-3.3')
+  await open('/parts/details?selected=AMS1117-3.3')
   const section = page.getByRole('region', { name: 'Companion parts' })
   await section.getByRole('button', { name: 'Add a companion' }).click()
   const form = page.getByRole('dialog')

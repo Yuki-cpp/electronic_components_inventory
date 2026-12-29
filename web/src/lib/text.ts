@@ -14,18 +14,25 @@ export function joinNames(names: string[], word = 'and') {
 
 export const partUrl = (id: string) => `/parts?${new URLSearchParams({ selected: id })}`
 
+/** The page with everything about a part. It takes the filters of the list too, to go through its parts and back to it. */
+export function detailsUrl(id: string, filters = '') {
+  const parameters = new URLSearchParams(filters)
+  parameters.set('selected', id)
+  return `/parts/details?${parameters}`
+}
+
 /** A calculator, filled in from this part. */
 export const calculatorUrl = (type: string, part: string) => `/calculators?${new URLSearchParams({ type, part })}`
 
 export const compareUrl = (ids: string[]) => `/parts/compare?${new URLSearchParams(ids.map((id) => ['id', id]))}`
 
-/** Returns to a list as it was, with this part open. The list is the only page that shows a part's details. */
+/** Returns to a list as it was, with this part open, or to the page of the part. */
 export function backToPart(back: string, id: string) {
   const [path, query] = back.split('?')
-  if (path !== '/parts') return back
+  if (path !== '/parts' && path !== '/parts/details') return back
   const parameters = new URLSearchParams(query)
   parameters.set('selected', id)
-  return `/parts?${parameters}`
+  return `${path}?${parameters}`
 }
 
 /** Only web pages may be opened: a link could come from a KiCad file or a supplier. */
