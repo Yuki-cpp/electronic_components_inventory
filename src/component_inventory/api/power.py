@@ -399,7 +399,9 @@ def set_load(project_id, line_id, form, input_key=None):
             (line_id, *(load[column] for column in LOAD_COLUMNS)),
         )
     if is_yes(form.get('makes_rail')):
-        set_opted_out(db, line_id, False, text_field(form, 'output_key'))
+        wanted = text_field(form, 'output_key')
+        index = next((index for index, row in enumerate(profile['outputs']) if row['key'] == wanted), 0)
+        set_opted_out(db, line_id, False, stored_key(index, wanted) if wanted else '')
     db.execute(
         f'DELETE FROM project_loads WHERE line_id = ? AND no_rail = 0 '
         f'AND {" AND ".join(f"{name} IS NULL" for name in LOAD_COLUMNS)}',
