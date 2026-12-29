@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { CalculatorIcon } from 'lucide-react'
+import { ArrowLeftIcon, CalculatorIcon } from 'lucide-react'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 
@@ -23,7 +23,7 @@ import type { Branch, Calculation, CalculatorKind, CalculatorResult, UsablePart 
 
 type Fields = Record<string, string>
 
-const KINDS: { value: CalculatorKind; label: string; text: string; places: string[] }[] = [
+export const KINDS: { value: CalculatorKind; label: string; text: string; places: string[] }[] = [
   { value: 'divider', label: 'Voltage divider', text: 'Two resistors that turn a voltage into a lower one.', places: ['R1', 'R2'] },
   { value: 'led', label: 'LED resistor', text: 'The resistor that limits the current through an LED.', places: ['R'] },
   { value: 'filter', label: 'RC filter', text: 'A resistor and a capacitor that let only low or only high frequencies pass.', places: ['R', 'C'] },
@@ -66,16 +66,27 @@ export function CalculatorsPage() {
   const [parameters, setParameters] = useSearchParams()
   const type = parameters.get('type') === COMPANIONS ? COMPANIONS : (KINDS.find(({ value }) => value === parameters.get('type')) ?? KINDS[0]).value
   const usable = useUsableParts()
+  const project = parameters.get('project')
   return (
     <Page>
+      {project && (
+        <Link to={`/projects/${project}/calculators`} className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeftIcon className="size-4" aria-hidden /> Back to the project
+        </Link>
+      )}
       <PageHeader title="Calculators" text="They choose from the values you have in stock, and show how close each one gets." />
-      <Segmented label="Calculator" value={type} options={TABS} onChange={(value) => setParameters({ type: value }, { replace: true })} />
+      <Segmented
+        label="Calculator"
+        value={type}
+        options={TABS}
+        onChange={(value) => setParameters({ type: value, ...(project && { project }) }, { replace: true })}
+      />
       <Problem error={usable.error} />
       {type === COMPANIONS ? (
         <CompanionFinder
           parts={usable.data?.parts ?? []}
           id={parameters.get('part') ?? ''}
-          onChoose={(part) => setParameters({ type, ...(part && { part }) }, { replace: true })}
+          onChoose={(part) => setParameters({ type, ...(part && { part }), ...(project && { project }) }, { replace: true })}
         />
       ) : (
         <Calculator kind={type as CalculatorKind} usable={usable.data?.parts} isFresh={!usable.isFetching} />
@@ -92,17 +103,19 @@ function Calculator({ kind, usable, isFresh }: { kind: CalculatorKind; usable?: 
   const change = (changes: Fields) => setSaved({ ...saved, [kind]: { ...fields, ...changes } })
   const parts = usable?.filter(({ calculator }) => calculator === kind) ?? []
   const own = parts.find(({ part }) => part.id === fields.part)
-  // A part's details lead here with the part in the address.
+  // A part's details lead here with the part in the address, and a project also with what it knows, such as the supply.
   const wanted = parameters.get('part')
+  const given = Object.fromEntries(Object.keys(DEFAULTS[kind]).flatMap((name) => (parameters.get(name) ? [[name, parameters.get(name)!]] : [])))
+  const project = parameters.get('project')
   useEffect(() => {
     // What was loaded before can lack the values that were just filled in.
-    if (!wanted || !usable || !isFresh) return
-    const found = usable.find(({ part, calculator }) => part.id === wanted && calculator === kind)
-    if (found) change(takeOver(kind, found))
-    setParameters({ type: kind }, { replace: true })
+    if ((!wanted && !Object.keys(given).length) || !usable || !isFresh) return
+    const found = wanted && usable.find(({ part, calculator }) => part.id === wanted && calculator === kind)
+    change({ ...(found ? takeOver(kind, found) : {}), ...given })
+    setParameters({ type: kind, ...(project && { project }) }, { replace: true })
     // Only once for each part that is asked for.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [wanted, usable, kind, isFresh])
+  }, [wanted, JSON.stringify(given), usable, kind, isFresh])
   const query = useDebounced(JSON.stringify({ kind, fields }))
   const { data, error } = useQuery({
     queryKey: ['calculators', query],

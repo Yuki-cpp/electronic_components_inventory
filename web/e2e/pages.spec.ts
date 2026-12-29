@@ -165,6 +165,8 @@ test('the settings save, connect and disconnect', async ({ page, open, expected 
   expected.errors.push(/40\d/)
   await open('/settings')
   await page.getByRole('tab', { name: 'Suppliers' }).click()
+  // Each supplier has a tab of its own.
+  await page.getByRole('tab', { name: /^Mouser/ }).click()
   const mouser = page.getByRole('region', { name: 'Mouser' })
   await mouser.getByRole('switch').click()
   await expect(mouser).toContainText('Your keys are kept')
@@ -173,6 +175,7 @@ test('the settings save, connect and disconnect', async ({ page, open, expected 
   await mouser.getByLabel('Search API key').fill('wrong')
   await mouser.getByRole('button', { name: 'Test and save' }).click()
   await expect(mouser.getByRole('alert')).toBeVisible()
+  await page.getByRole('tab', { name: /^DigiKey/ }).click()
   const digikey = page.getByRole('region', { name: 'DigiKey' })
   await digikey.getByLabel(/country/).selectOption({ index: 3 })
   await expect(digikey).toContainText('Signed in')

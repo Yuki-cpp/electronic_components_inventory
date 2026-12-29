@@ -1,19 +1,21 @@
 /** In a part's details: what its datasheet says, and the parts that it needs around it. */
-import { CalculatorIcon, CheckIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { CalculatorIcon, CheckIcon, PencilIcon, PlugIcon, PlugZapIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
-import { BusyButton, LoadingRows, Problem } from '@/components/common'
+import { BusyButton, LoadingRows, Problem, Segmented } from '@/components/common'
 import { OriginNote } from '@/components/origin'
 import { Section } from '@/components/part-details'
 import { LabeledField } from '@/components/part-fields'
 import { PartValuesForm } from '@/components/values-form'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
+import { useProfile } from '@/lib/profiles'
 import { useChange, usePartData } from '@/lib/queries'
 import { calculatorUrl, joinNames } from '@/lib/text'
 import type { Companion, Origin, Part, PartData } from '@/lib/types'
@@ -31,6 +33,11 @@ export function PartDataSections({ part }: { part: Part }) {
   return (
     <>
       <Section title="Datasheet values">{data ? <Values part={part} data={data} /> : waiting}</Section>
+      {(!isLed || !!data?.values.length) && (
+        <Section title="Power in projects">
+          <PowerProfile part={part} />
+        </Section>
+      )}
       {(!isLed || !!data?.companions.length) && (
         <Section title="Companion parts">{data ? <Companions part={part} companions={data.companions} /> : waiting}</Section>
       )}
@@ -78,6 +85,63 @@ function Values({ part, data: { kind, kinds, values, suggested } }: { part: Part
       {isEditing && (
         <PartValuesForm part={part} data={{ kind, kinds, values, suggested }} onClose={() => setIsEditing(false)} />
       )}
+    </>
+  )
+}
+
+/** What the part needs and gives in a project, and where that comes from. */
+function PowerProfile({ part }: { part: Part }) {
+  const { data, error } = useProfile({ kind: 'part', id: part.id, name: part.id })
+  if (error) return <Problem error={error} />
+  if (!data) return <LoadingRows rows={1} />
+  const { profile } = data
+  const isEmpty = !profile.inputs.length && !profile.outputs.length && !profile.params.length && !profile.script.trim()
+  return (
+    <>
+      {data.is_own && !data.is_checked && data.agent && (
+        <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+          {data.agent} filled in its power profile. Check it against the datasheet.
+        </p>
+      )}
+      {isEmpty ? (
+        <p className="text-sm text-muted-foreground">
+          Nothing yet. Say what its inputs draw, the rails its outputs make, and what each project chooses, and projects plan their power by themselves.
+        </p>
+      ) : (
+        <ul className="space-y-1 text-sm">
+          {profile.inputs.map((input) => (
+            <li key={`in ${input.key}`} className="flex items-start gap-2">
+              <PlugIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Input" />
+              <span className="min-w-0 wrap-anywhere">
+                <b className="font-medium">{input.label || input.key}</b>
+                {[input.min_v && input.max_v && `${input.min_v} to ${input.max_v}`, input.current && `draws ${input.current}`].filter(Boolean).map((text) => ` · ${text}`)}
+              </span>
+            </li>
+          ))}
+          {profile.outputs.map((output) => (
+            <li key={`out ${output.key}`} className="flex items-start gap-2">
+              <PlugZapIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-label="Output" />
+              <span className="min-w-0 wrap-anywhere">
+                <b className="font-medium">{output.label || output.key}</b>
+                {[output.voltage && `gives ${output.voltage}`, output.max_current && `up to ${output.max_current}`].filter(Boolean).map((text) => ` · ${text}`)}
+              </span>
+            </li>
+          ))}
+          {(profile.params.length > 0 || profile.script.trim()) && (
+            <li className="text-xs text-muted-foreground">
+              {[profile.params.length && `${profile.params.length} ${profile.params.length === 1 ? 'parameter' : 'parameters'} for each project`, profile.script.trim() && 'a script']
+                .filter(Boolean)
+                .join(', ')}
+            </li>
+          )}
+        </ul>
+      )}
+      <p className="text-xs text-muted-foreground">{data.is_own ? 'Its own profile.' : 'From its datasheet values.'}</p>
+      <Button asChild variant="outline" size="sm" className="w-fit pointer-coarse:h-10">
+        <Link to={`/parts/profile?${new URLSearchParams({ id: part.id })}`}>
+          <PencilIcon /> {data.is_own ? 'Edit the profile' : 'Make a profile'}
+        </Link>
+      </Button>
     </>
   )
 }
@@ -155,7 +219,15 @@ function Companions({ part, companions }: { part: Part; companions: Companion[] 
           </Button>
         )}
       </div>
-      {editing && <CompanionForm part={part} companion={editing === 'new' ? undefined : editing} onClose={() => setEditing(undefined)} />}
+      {editing && (
+        <CompanionForm
+          path="part/companions"
+          query={{ id: part.id }}
+          owner={part.id}
+          companion={editing === 'new' ? undefined : editing}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
     </>
   )
 }
@@ -167,21 +239,48 @@ const EXAMPLES: Record<string, [string, string]> = {
   Inductors: ['10 uH', '15 uH'],
 }
 
-function CompanionForm({ part, companion, onClose }: { part: Part; companion?: Companion; onClose: () => void }) {
-  const [values, setValues] = useState<Record<string, string>>(
-    companion?.form ?? { type: 'Capacitors', value: '', highest: '', rating: '', name: '', quantity: '1', purpose: '', part_id: '', source: '', page: '' },
-  )
+const BLANK = { type: 'Capacitors', value: '', highest: '', rating: '', name: '', quantity: '1', purpose: '', part_id: '', source: '', page: '' }
+
+/** Adds or changes a companion of a part, or of a project that others use. */
+export function CompanionForm({
+  path,
+  query,
+  owner,
+  companion,
+  onClose,
+}: {
+  /** Where its companions are, such as part/companions. */
+  path: string
+  query?: Record<string, string>
+  /** What it goes with, for the text of the dialog. */
+  owner: string
+  companion?: { id: number; form: Record<string, string> }
+  onClose: () => void
+}) {
+  const [values, setValues] = useState<Record<string, string>>({
+    ...BLANK,
+    condition: '',
+    formula: '',
+    tolerance_percent: '',
+    ...companion?.form,
+  })
+  const [isWorkedOut, setIsWorkedOut] = useState(!!companion?.form.formula)
+  const [isConditional, setIsConditional] = useState(!!companion?.form.condition)
   const save = useChange(
     () =>
-      request(companion ? `part/companions/${companion.id}` : 'part/companions', {
+      request(companion ? `${path}/${companion.id}` : path, {
         method: companion ? 'PUT' : 'POST',
-        query: { id: part.id },
-        body: values,
+        query,
+        body: {
+          ...values,
+          ...(isWorkedOut ? { value: '', highest: '' } : { formula: '', tolerance_percent: '' }),
+          ...(!isConditional && { condition: '' }),
+        },
       }),
     { quiet: true, onSuccess: onClose },
   )
   const examples = EXAMPLES[values.type]
-  const text = (name: string, label: string, placeholder: string, options: { required?: boolean; type?: string; className?: string } = {}) => (
+  const text = (name: string, label: string, placeholder: string, options: { required?: boolean; type?: string; className?: string; code?: boolean } = {}) => (
     <LabeledField label={label} optional={!options.required} className={options.className}>
       {(id) => (
         <Input
@@ -190,7 +289,9 @@ function CompanionForm({ part, companion, onClose }: { part: Part; companion?: C
           min={options.type && 1}
           required={options.required}
           autoComplete="off"
+          spellCheck={options.code ? false : undefined}
           placeholder={placeholder}
+          className={options.code ? 'font-mono text-[0.8rem]' : undefined}
           value={values[name]}
           onChange={(event) => setValues({ ...values, [name]: event.target.value })}
         />
@@ -199,10 +300,10 @@ function CompanionForm({ part, companion, onClose }: { part: Part; companion?: C
   )
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto" onInteractOutside={(event) => event.preventDefault()}>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl" onInteractOutside={(event) => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{companion ? 'Change a companion part' : 'New companion part'}</DialogTitle>
-          <DialogDescription>What one {part.id} needs around it.</DialogDescription>
+          <DialogDescription>What one {owner} needs around it.</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-5"
@@ -219,7 +320,10 @@ function CompanionForm({ part, companion, onClose }: { part: Part; companion?: C
                   id={id}
                   value={values.type}
                   // A value or rating of another type would make no sense.
-                  onChange={(event) => setValues({ ...values, type: event.target.value, value: '', highest: '', rating: '' })}
+                  onChange={(event) => {
+                    setValues({ ...values, type: event.target.value, value: '', highest: '', rating: '' })
+                    if (!EXAMPLES[event.target.value]) setIsWorkedOut(false)
+                  }}
                 >
                   {Object.entries(TYPES).map(([type, label]) => (
                     <NativeSelectOption key={type} value={type}>
@@ -232,8 +336,32 @@ function CompanionForm({ part, companion, onClose }: { part: Part; companion?: C
             {text('quantity', 'How many', '1', { required: true, type: 'number' })}
             {examples ? (
               <>
-                {text('value', 'Value', `e.g. ${examples[0]}`, { required: !values.part_id })}
-                {text('highest', 'Or up to', `e.g. ${examples[1]}`)}
+                <div className="space-y-2 sm:col-span-2">
+                  <Segmented
+                    label="Its value"
+                    value={isWorkedOut ? 'formula' : 'fixed'}
+                    options={[
+                      { value: 'fixed', label: 'A fixed value' },
+                      { value: 'formula', label: 'Worked out in each project' },
+                    ]}
+                    onChange={(value) => setIsWorkedOut(value === 'formula')}
+                  />
+                </div>
+                {isWorkedOut ? (
+                  <>
+                    {text('formula', 'Formula, in ohms, farads or henries', "e.g. nearest((inputs.A.voltage - 2) / 0.01, 'E24', 'up')", {
+                      required: true,
+                      className: 'sm:col-span-2',
+                      code: true,
+                    })}
+                    {text('tolerance_percent', 'How far a part may be from it (%)', '5')}
+                  </>
+                ) : (
+                  <>
+                    {text('value', 'Value', `e.g. ${examples[0]}`, { required: !values.part_id })}
+                    {text('highest', 'Or up to', `e.g. ${examples[1]}`)}
+                  </>
+                )}
                 {values.type === 'Capacitors' && text('rating', 'Lowest voltage rating', 'e.g. 16 V')}
                 {values.type === 'Inductors' && text('rating', 'Lowest current rating', 'e.g. 2 A')}
                 {text('name', 'What else matters', 'e.g. X7R')}
@@ -242,10 +370,22 @@ function CompanionForm({ part, companion, onClose }: { part: Part; companion?: C
               text('name', 'What it is', 'e.g. 8 MHz crystal', { required: !values.part_id, className: 'sm:col-span-2' })
             )}
             {text('purpose', 'What it is for', 'e.g. Decoupling, one at each VDD pin', { required: true, className: 'sm:col-span-2' })}
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <Checkbox checked={isConditional} onCheckedChange={(value) => setIsConditional(value === true)} />
+              Only needed in some projects
+            </label>
+            {isConditional &&
+              text('condition', 'Only when this is true', 'e.g. inputs.VIN.voltage > 12', { required: true, className: 'sm:col-span-2', code: true })}
             {text('part_id', 'Always this part of your inventory', 'Its part ID', { className: 'sm:col-span-2' })}
             {text('source', 'Place in the datasheet', 'e.g. Figure 12')}
             {text('page', 'Page', 'e.g. 27', { type: 'number' })}
           </div>
+          {(isWorkedOut || isConditional) && (
+            <p className="text-xs text-muted-foreground">
+              Formulas read the same names as its power profile, such as inputs.VIN.voltage, params.vout and values.forward_v, and the names its script
+              assigns.
+            </p>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
