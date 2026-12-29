@@ -266,6 +266,10 @@ class ReadingTests(AgentTestCase):
             'get_power_budget': {'project_id': project},
             'match_parts_list': {'list': 'R1'},
             'calculate': {'kind': 'led', 'supply': '5', 'forward': '2', 'current': '1m'},
+            'get_power_profile': {'part': 'R1'},
+            'get_profile_template': {'template': 'led'},
+            'get_project_companions': {'project_id': project},
+            'try_power_profile': {'profile': {'inputs': [{'key': 'A', 'current': '1 mA'}]}},
         }
         for name in self.tools():
             if name.startswith(READING) and name != 'read_datasheet':
@@ -275,7 +279,7 @@ class ReadingTests(AgentTestCase):
                     self.assertNotIn('hash', answer)
 
 
-READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_')
+READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_', 'try_')
 
 
 class ProjectTests(AgentTestCase):
@@ -529,3 +533,84 @@ class StockTests(AgentTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ProfileToolTests(AgentTestCase):
+    """The power profiles that agents can fill in, try and use in projects."""
+
+    PROFILE = {
+        'params': [{'key': 'clock', 'label': 'Clock in MHz', 'default': '16'}],
+        'inputs': [
+            {'key': 'VDD', 'label': 'Digital', 'current': '=0.001 * params.clock'},
+            {'key': 'VDDA', 'label': 'Analog', 'current': '2 mA'},
+        ],
+        'script': "companion('Capacitors', 100e-9, 'Decoupling')",
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.add_part('MCU', description='IC MCU')
+        self.add_part('USB', description='USB socket')
+        self.call('PUT', 'part/values', data={'kind': 'source', 'values': SOURCE}, id='USB')
+
+    def test_an_agent_fills_in_a_profile_that_the_user_checks(self):
+        tried = self.use('try_power_profile', profile=self.PROFILE, params={'clock': '48'})
+        self.assertAlmostEqual(tried['inputs']['VDD']['current'], 0.048)
+        self.assertEqual(tried['companions'][0]['purpose'], 'Decoupling')
+        self.use('set_power_profile', part='MCU', profile=self.PROFILE)
+        shown = self.use('get_power_profile', part='MCU')
+        self.assertEqual((shown['is_own'], shown['filled_in_by']), (True, 'Claude Code'))
+        self.assertIn('led', [row['key'] for row in shown['templates']])
+        self.assertFalse(self.get('part/profile', id='MCU')['is_checked'])
+        self.post('part/profile/checked', id='MCU')
+        message = self.use_wrongly('set_power_profile', part='MCU', profile={'inputs': []})
+        self.assertIn('stays', message)
+
+    def test_a_wrong_profile_is_explained(self):
+        message = self.use_wrongly(
+            'set_power_profile', part='MCU', profile={'inputs': [{'key': 'VDD', 'current': '=1 +'}]}
+        )
+        self.assertIn('not a formula', message)
+        self.assertIn('Give part', self.use_wrongly('get_power_profile'))
+        self.assertIn('There is no such template', self.use_wrongly('get_profile_template', template='nope'))
+        self.assertEqual(self.use('get_profile_template', template='led')['key'], 'led')
+
+    def test_a_project_uses_the_profile_with_its_parameters(self):
+        self.use('set_power_profile', part='MCU', profile=self.PROFILE)
+        project = self.use(
+            'create_project', name='Board', parts=[{'part': 'USB', 'quantity': 1}, {'part': 'MCU', 'quantity': 1}]
+        )['project_id']
+        budget = self.use('get_power_budget', project_id=project)
+        [five] = budget['rails']
+        mcu = next(load for load in budget['loads'] if load['part_number'] == 'MCU')
+        self.use('set_part_power', project_id=project, line_id=mcu['line_id'], rail_id=five['id'])
+        self.use('set_part_power', project_id=project, line_id=mcu['line_id'], input='VDDA', rail_id=five['id'])
+        self.use('set_part_parameters', project_id=project, line_id=mcu['line_id'], params={'clock': '100'})
+        [five] = self.use('get_power_budget', project_id=project)['rails']
+        self.assertAlmostEqual(five['current_a'], 0.102)
+        wrong = self.use_wrongly('set_part_parameters', project_id=project, line_id=mcu['line_id'], params={'x': '1'})
+        self.assertIn('no parameter x', wrong)
+        [group] = [
+            group for group in self.use('get_project_companions', project_id=project)['parts'] if group['part'] == 'MCU'
+        ]
+        self.assertEqual((group['companions'][0]['purpose'], group['companions'][0]['needed']), ('Decoupling', 1))
+
+    def test_companions_can_have_conditions_and_formulas(self):
+        companions = [
+            {
+                'type': 'Resistors',
+                'formula': "nearest((inputs.VDD.voltage - 2) / 0.01, 'E24', 'up')",
+                'condition': 'inputs.VDD.connected',
+                'purpose': 'Series resistor',
+                'source': 'Page 3',
+            }
+        ]
+        self.use('set_power_profile', part='MCU', profile={'inputs': [{'key': 'VDD', 'label': 'Supply'}]})
+        self.use('set_companion_parts', part='MCU', companions=companions)
+        [row] = self.use('get_power_profile', part='MCU')['companions']
+        self.assertEqual((row['condition'], row['formula']), (companions[0]['condition'], companions[0]['formula']))
+        project = self.use(
+            'create_project', name='Lamp', parts=[{'part': 'USB', 'quantity': 1}, {'part': 'MCU', 'quantity': 1}]
+        )['project_id']
+        groups = self.use('get_project_companions', project_id=project)['parts']
+        self.assertFalse(groups[-1]['companions'][0]['is_needed'])
