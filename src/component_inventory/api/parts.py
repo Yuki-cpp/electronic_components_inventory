@@ -33,6 +33,7 @@ from ..parts import (
     suggest_search,
     update_component,
 )
+from ..projects import list_projects_with
 from ..refill import add_component
 from ..stock_history import MAX_NOTE, change_stock, list_changes, record_change, undo_change
 from ..substitutes import find_substitutes
@@ -105,6 +106,7 @@ def show_part():
         'form': form,
         'changes': list_changes(component['id']),
         'substitutes': [describe_part(other) for other in find_substitutes(component)],
+        'projects': list_projects_with(component['id']),
     }
 
 

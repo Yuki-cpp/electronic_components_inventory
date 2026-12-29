@@ -3,6 +3,7 @@ import {
   BoxesIcon,
   CircuitBoardIcon,
   FileDownIcon,
+  FolderKanbanIcon,
   Grid3x3Icon,
   LogOutIcon,
   MonitorIcon,
@@ -123,6 +124,7 @@ function Navigation() {
     {
       label: 'Use parts',
       items: [
+        { to: '/projects', label: 'Projects', icon: FolderKanbanIcon, badge: counts.projects },
         { to: '/refill', label: 'Refill list', icon: ShoppingCartIcon, badge: counts.refill },
         { to: '/library', label: 'KiCad library', icon: CircuitBoardIcon, badge: counts.library },
       ],
@@ -195,7 +197,9 @@ function NavigationItem({ to, label, icon: Icon, badge }: Item) {
   const { setOpenMobile } = useSidebar()
   const isLow = pathname === '/parts' && new URLSearchParams(search).get('stock') === 'low'
   const path = to.split('?')[0]
-  const isCurrent = pathname === path && (path !== '/parts' || isLow === to.includes('stock=low'))
+  // A project has a page of its own, below the list.
+  const isBelow = path === '/projects' && pathname.startsWith('/projects/')
+  const isCurrent = isBelow || (pathname === path && (path !== '/parts' || isLow === to.includes('stock=low')))
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={isCurrent} tooltip={label}>

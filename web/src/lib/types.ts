@@ -95,7 +95,7 @@ export interface Overview {
   /** Whether the app runs on a machine of its own, for other devices. */
   is_server: boolean
   suppliers: Supplier[]
-  counts: { parts: number; low: number; refill: number; library: number }
+  counts: { parts: number; low: number; refill: number; library: number; projects: number }
   component_types: string[]
   diode_types: string[]
   units: { capacitance: string[]; inductance: string[] }
@@ -173,7 +173,7 @@ export interface StockChange {
   changed_at: string
   delta: number
   quantity: number
-  reason: 'added' | 'step' | 'change' | 'edit' | 'order' | 'undo'
+  reason: 'added' | 'step' | 'change' | 'edit' | 'order' | 'build' | 'undo'
   note: string
   is_undone: boolean
   can_undo: boolean
@@ -190,7 +190,94 @@ export interface PartDetails {
   changes: StockChange[]
   /** What can replace the part while it is out of stock or below its minimum, best first. */
   substitutes: Substitute[]
+  projects: PartProject[]
   form: RawForm
+}
+
+export type ProjectStatus = 'idea' | 'building' | 'done'
+
+/** A project that uses a part, with how many of it one unit needs. */
+export interface PartProject {
+  id: number
+  name: string
+  status: ProjectStatus
+  quantity: number
+}
+
+export interface ProjectSummary {
+  id: number
+  name: string
+  description: string
+  status: ProjectStatus
+  changed_at: string
+  parts: number
+  /** For how many units the stock is enough. Nothing for a project without parts. */
+  buildable: number | null
+  /** How many units were built. */
+  built: number
+  /** The photo on its card. */
+  cover: number | null
+}
+
+export interface ProjectList {
+  projects: ProjectSummary[]
+  deleted: { id: number; name: string; deleted_at: string }[]
+}
+
+export interface ProjectLink {
+  title: string
+  url: string
+}
+
+export interface ProjectLine {
+  id: number
+  /** Nothing for a part that is not in the inventory. */
+  component: Part | null
+  part_number: string
+  description: string
+  note: string
+  /** For one unit. */
+  quantity: number
+  /** For as many units as asked for. */
+  needed: number
+  missing: number
+  /** Parts that can replace it, with enough in stock for the whole line. */
+  substitutes: Substitute[]
+}
+
+export interface ProjectFile {
+  id: number
+  filename: string
+  size: number
+  is_photo: boolean
+}
+
+export interface ProjectBuild {
+  id: number
+  built_at: string
+  units: number
+  note: string
+  is_undone: boolean
+  parts: { part_number: string; quantity: number }[]
+}
+
+export interface ProjectDetails {
+  project: ProjectSummary & { notes: string; links: ProjectLink[] }
+  units: number
+  lines: ProjectLine[]
+  files: ProjectFile[]
+  /** Newest first. */
+  builds: ProjectBuild[]
+}
+
+/** One line of a pasted list, with the parts of the inventory it can mean. */
+export interface ReadPart {
+  part_number: string
+  description: string
+  note: string
+  quantity: number
+  matches: { id: string; description: string; quantity: number }[]
+  is_exact: boolean
 }
 
 export interface Lookup {

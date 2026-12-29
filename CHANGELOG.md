@@ -7,6 +7,13 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Projects:** a new page for what your parts are for. A project has a description, a status, notes, links, photos and files,
+  and a list of the parts that one unit needs. Pick the parts from your inventory, add ones you do not own yet, or paste a
+  list from a spreadsheet. You can also tick parts in the parts list and choose "Add to a project".
+- **Can I build it?** Enter how many units you want, and the project shows which parts are short. It offers substitutes that
+  you own, and one button puts what is missing on the refill list. Parts that are on order already are left out.
+- **Build a project:** the app lists the parts drawer by drawer, so that you can tick them off on your phone, and then takes
+  them from your stock. A build can be undone as a whole, and past builds stay listed.
 - **Backup and restore:** Settings > Data saves everything as one file, and restores such a file. Use it to be safe, or to move
   to another computer or a server. Your password and the network access stay as they are when you restore.
 - **Automatic backups:** before a new version upgrades your inventory, the app saves a copy of it. It does the same before you

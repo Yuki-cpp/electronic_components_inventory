@@ -194,6 +194,52 @@ def init_db(db):
             supplier TEXT NOT NULL,
             ordered_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS projects (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL,
+            notes TEXT NOT NULL DEFAULT '',
+            links TEXT NOT NULL DEFAULT '[]',
+            changed_at TEXT NOT NULL,
+            deleted_at TEXT
+        );
+        -- The parts for one unit. One that is not in the inventory, or no longer, only has its number and description.
+        CREATE TABLE IF NOT EXISTS project_parts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            component_id TEXT REFERENCES components(id) ON DELETE SET NULL ON UPDATE CASCADE,
+            part_number TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            quantity INTEGER NOT NULL CHECK (quantity > 0)
+        );
+        -- A photo has the type of its picture. Any other file has none.
+        CREATE TABLE IF NOT EXISTS project_files (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            filename TEXT NOT NULL,
+            photo_type TEXT NOT NULL DEFAULT '',
+            size INTEGER NOT NULL,
+            content BLOB NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS project_builds (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            built_at TEXT NOT NULL,
+            units INTEGER NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            is_undone INTEGER NOT NULL DEFAULT 0
+        );
+        -- What a build took from the stock, and the entry in the part's stock history.
+        CREATE TABLE IF NOT EXISTS build_parts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            build_id INTEGER NOT NULL REFERENCES project_builds(id) ON DELETE CASCADE,
+            component_id TEXT REFERENCES components(id) ON DELETE SET NULL ON UPDATE CASCADE,
+            part_number TEXT NOT NULL,
+            quantity INTEGER NOT NULL,
+            change_id INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             renewed_at REAL NOT NULL,
@@ -204,6 +250,12 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_stock_changes_component ON stock_changes(component_id);
         CREATE INDEX IF NOT EXISTS idx_imported_lines_component ON imported_lines(component_id);
         CREATE INDEX IF NOT EXISTS idx_imported_lines_change ON imported_lines(change_id);
+        CREATE INDEX IF NOT EXISTS idx_project_parts_project ON project_parts(project_id);
+        CREATE INDEX IF NOT EXISTS idx_project_parts_component ON project_parts(component_id);
+        CREATE INDEX IF NOT EXISTS idx_project_files_project ON project_files(project_id);
+        CREATE INDEX IF NOT EXISTS idx_project_builds_project ON project_builds(project_id);
+        CREATE INDEX IF NOT EXISTS idx_build_parts_build ON build_parts(build_id);
+        CREATE INDEX IF NOT EXISTS idx_build_parts_component ON build_parts(component_id);
         """
     )
     for statement in CAD_TABLES.values():

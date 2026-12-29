@@ -40,8 +40,17 @@ def find_substitutes(component):
     """
     if component['component_type'] not in SAME_VALUE or not (component['quantity'] == 0 or is_low(component)):
         return []
+    return find_replacements(component, find_components({'component_type': component['component_type']})[0])
+
+
+def find_replacements(component, others):
+    """Return those of the other parts that are in stock and can replace a part, best first."""
+    if component['component_type'] not in SAME_VALUE:
+        return []
     found = []
-    for other in find_components({'component_type': component['component_type']})[0]:
+    for other in others:
+        if other['component_type'] != component['component_type']:
+            continue
         if other['id'] == component['id'] or other['quantity'] == 0:
             continue
         unchecked = compare(component, other)

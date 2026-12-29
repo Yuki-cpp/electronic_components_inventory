@@ -20,6 +20,7 @@ COUNTS = {
     'low': f'components WHERE {IS_LOW}',
     'refill': 'refill_items',
     'library': 'library_items',
+    'projects': 'projects WHERE deleted_at IS NULL',
 }
 
 

@@ -27,7 +27,7 @@ class PartTests(AppTestCase):
     def test_new_inventory_is_empty_and_an_id_is_required(self):
         overview = self.overview()
         self.assertEqual(overview['version'], __version__)
-        self.assertEqual(overview['counts'], {'parts': 0, 'low': 0, 'refill': 0, 'library': 0})
+        self.assertEqual(overview['counts'], {'parts': 0, 'low': 0, 'refill': 0, 'library': 0, 'projects': 0})
         reply = self.call('POST', 'parts', 400, {'component_type': 'Others', 'quantity': '2'})
         self.assertEqual(reply['errors'], ['Part ID / MPN is required.', 'Description is required.'])
 

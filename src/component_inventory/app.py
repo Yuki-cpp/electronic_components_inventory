@@ -8,7 +8,21 @@ from werkzeug.exceptions import HTTPException
 
 from . import auth, frontend
 from .api import backups as backups_api
-from .api import catalog, choices, files, find, library, matrix, orders, overview, parts, refill, session, settings
+from .api import (
+    catalog,
+    choices,
+    files,
+    find,
+    library,
+    matrix,
+    orders,
+    overview,
+    parts,
+    projects,
+    refill,
+    session,
+    settings,
+)
 from .api.common import ApiError
 from .backups import back_up_before_upgrade
 from .cad_search import new_cad_job
@@ -74,6 +88,7 @@ def create_app(config=None):
         catalog,
         library,
         matrix,
+        projects,
         choices,
         find,
         settings,
@@ -138,6 +153,7 @@ def explain_http_error(error):
         limit = {
             'files.add_files': files.MAX_CAD_UPLOAD,
             'orders.upload_order': orders.MAX_UPLOAD,
+            'projects.add_files': projects.MAX_UPLOAD,
             'backups.restore_upload': backups_api.MAX_BACKUP,
         }.get(request.endpoint, orders.MAX_ORDER_PDF)
         what = 'PDFs' if request.endpoint == 'orders.upload_order' else 'files'

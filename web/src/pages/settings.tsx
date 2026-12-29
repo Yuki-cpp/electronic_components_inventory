@@ -1113,7 +1113,7 @@ function Reset({ word }: { word: string }) {
     <Setting
       id="reset"
       title="Reset the inventory"
-      text="Removes every part, including stock, files and recently deleted parts. Your settings and the values you added to the dropdown lists stay. This cannot be undone."
+      text="Removes every part and project, including stock, files and recently deleted parts. Your settings and the values you added to the dropdown lists stay. This cannot be undone."
     >
       <form
         className="flex flex-wrap items-end gap-3"
@@ -1132,7 +1132,7 @@ function Reset({ word }: { word: string }) {
       <ConfirmDialog
         open={isAsking}
         title="Remove every part?"
-        text="All parts, their stock and their files will be gone. This cannot be undone."
+        text="All parts, their stock and files, and all projects will be gone. This cannot be undone."
         action="Remove every part"
         busy={reset.isPending}
         onConfirm={() => reset.mutate()}

@@ -211,7 +211,7 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
           void navigate(backToPart(back, id))
         }
       },
-      gone: ({ id }) => (id === oldId ? undefined : oldId),
+      gone: ({ id }) => (id === oldId || !oldId ? undefined : ['part', oldId]),
     },
   )
   const text = (name: string, props: Omit<React.ComponentProps<typeof Input>, 'name'>) => (id: string) => (

@@ -15,6 +15,7 @@ computer.
 - **Stock matrices** that show what you have by value and size, voltage, current or power
 - **DigiKey, Mouser and LCSC import** from an order number, a photo of the label on a bag, DigiKey order PDFs or an LCSC order
   file, with part details, and with datasheets from DigiKey and Mouser
+- **Projects** with a parts list, notes, photos and files. See what is missing, and take the parts from your stock when you build
 - **Search and refill** from an empty matrix cell or your parts list, with the prices of DigiKey and Mouser, and one DigiKey
   list or Mouser cart for many parts
 - **KiCad files** for each part, fetched from PartReel and EasyEDA or added by you, merged into one symbol library and one footprint library with the 3D
@@ -276,6 +277,24 @@ the list tells you to check it. Always compare the datasheets where other proper
 each drawer or box.
 
 To add a part like one you have, open its **⋯** menu and choose **Copy this part**.
+
+### Projects
+
+A project lists the parts that **one unit** needs. Search for parts in your inventory, or add a part number you do not own yet.
+**Paste a list** takes one part on each line, such as `4x 10k 0603`, or rows copied from a spreadsheet or CSV file. Check what
+the app found before you add it. When you later add or import a part with a listed number, the project uses it from then on.
+
+Enter how many **units to build** to see what is short. If you own enough of a part with the same value and size, and with
+ratings that are at least as good, the app offers it as a substitute. **Add what is missing to the refill list** leaves out
+what is on order already. Each project is checked on its own: parts are not set aside, so two projects can count the same ones.
+
+**Build** lists the parts by storage location. Tick them off as you collect them, and change a number if you used more or fewer.
+**Take the parts from the stock** then changes the stock. Undo a build on the project's page, not in the history of a part.
+
+Large photos are made smaller before they are saved. A deleted project can be restored from the list of projects, which keeps
+the last ten.
+
+![A project, with its parts, what is missing for two units, and its notes](docs/screenshots/project.png)
 
 ### Refill
 

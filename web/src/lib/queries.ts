@@ -9,7 +9,7 @@ import {
 import { toast } from 'sonner'
 
 import { ApiError, errorMessages, request } from './api'
-import type { Overview, PartDetails, PartList, Session } from './types'
+import type { Overview, PartDetails, PartList, ProjectDetails, ProjectList, Session } from './types'
 
 export function createQueryClient() {
   return new QueryClient({
@@ -56,12 +56,26 @@ export const usePartList = (query: Record<string, string>) =>
 export const usePart = (id: string) =>
   useQuery({ queryKey: ['part', id], queryFn: () => request<PartDetails>('part', { query: { id } }), enabled: !!id })
 
+export const useProjects = (enabled = true) =>
+  useQuery({ queryKey: ['projects'], queryFn: () => request<ProjectList>('projects'), enabled })
+
+/** A project, with what is missing for a number of units. */
+export const useProject = (id: string, units: number) =>
+  useQuery({
+    queryKey: ['project', id, units],
+    queryFn: ({ signal }) => request<ProjectDetails>(`projects/${encodeURIComponent(id)}`, { query: { units }, signal }),
+    // Only while the number of units changes, never from another project.
+    placeholderData: (old, query) => (query?.queryKey[1] === id ? old : undefined),
+  })
+
 // These ask a supplier, take long to prepare or belong to one visit, so a change elsewhere must not load them again.
 const KEPT = new Set(['session', 'preview', 'prices', 'catalog', 'review', 'lookup'])
 
-/** Loads everything again that a change can affect, except a part that has just gone while its details still show. */
-export function refreshData(client: QueryClient, gone?: string) {
-  const isGone = (key: readonly unknown[]) => key[0] === 'part' && key[1] === gone
+type Gone = ['part' | 'project', string]
+
+/** Loads everything again that a change can affect, except what has just gone while its details still show. */
+export function refreshData(client: QueryClient, gone?: Gone) {
+  const isGone = (key: readonly unknown[]) => !!gone && key[0] === gone[0] && key[1] === gone[1]
   return client.invalidateQueries({
     predicate: ({ queryKey }) => !KEPT.has(String(queryKey[0])) && !isGone(queryKey),
   })
@@ -77,8 +91,8 @@ export function useChange<Reply, Input = void>(
   change: (input: Input) => Promise<Reply>,
   options: Pick<UseMutationOptions<Reply, unknown, Input>, 'onSuccess'> & {
     quiet?: boolean
-    /** The ID that no longer exists after the change. */
-    gone?: (reply: Reply) => string | undefined
+    /** What no longer exists after the change, and its ID. */
+    gone?: (reply: Reply) => Gone | undefined
   } = {},
 ) {
   const client = useQueryClient()

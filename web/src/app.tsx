@@ -10,6 +10,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { onSignedOut } from '@/lib/api'
 import { useOverview, useSession } from '@/lib/queries'
 import type { Session } from '@/lib/types'
+import { BuildPage } from '@/pages/build'
 import { CatalogPage } from '@/pages/catalog'
 import { ChoicesPage } from '@/pages/choices'
 import { ImportPage } from '@/pages/import'
@@ -18,6 +19,8 @@ import { LocationsPage } from '@/pages/locations'
 import { MatrixPage } from '@/pages/matrix'
 import { EditPartPage, NewPartPage } from '@/pages/part-form'
 import { PartsPage } from '@/pages/parts'
+import { ProjectPage } from '@/pages/project'
+import { ProjectsPage } from '@/pages/projects'
 import { RefillPage } from '@/pages/refill'
 import { SettingsPage } from '@/pages/settings'
 import { SetupPage, SignInPage } from '@/pages/sign-in'
@@ -88,6 +91,9 @@ function SignedIn() {
         />
         <Route path="/locations" element={<LocationsPage />} />
         <Route path="/matrix" element={<MatrixPage />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/projects/:id" element={<ProjectPage />} />
+        <Route path="/projects/:id/build" element={<BuildPage />} />
         <Route path="/refill" element={<RefillPage />} />
         <Route path="/library" element={<LibraryPage />} />
         <Route path="/import" element={<ImportPage />} />

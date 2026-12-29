@@ -33,6 +33,8 @@ PART_TABLES = (
 # letting others use an account, so the app only opens this page for the user.
 COMPONENT_SEARCH_URL = 'https://componentsearchengine.com/search?term='
 MAX_DELETED_PARTS = 20
+# Custom fields that hold the maker's number of a part.
+NUMBER_FIELDS = ('manufacturer part number', 'mpn')
 TEXT_FILTERS = (
     'id',
     'description',
@@ -244,8 +246,7 @@ def find_by_part_number(components, part_number):
         and (
             component['id'].strip().casefold() == wanted
             or any(
-                field['name'].strip().casefold() in ('manufacturer part number', 'mpn')
-                and field['value'].strip().casefold() == wanted
+                field['name'].strip().casefold() in NUMBER_FIELDS and field['value'].strip().casefold() == wanted
                 for field in component['custom_fields']
             )
         )
@@ -256,6 +257,7 @@ def insert_component(db, component, custom_fields):
     marks = ', '.join('?' for _ in component)
     db.execute(f'INSERT INTO components ({", ".join(component)}) VALUES ({marks})', list(component.values()))
     insert_custom_fields(db, component['id'], custom_fields)
+    link_to_projects(db, component['id'], custom_fields)
     return component['id']
 
 
@@ -265,12 +267,26 @@ def update_component(db, component_id, component, custom_fields):
     assignments = ', '.join(f'{column} = ?' for column in component)
     db.execute(f'UPDATE components SET {assignments} WHERE id = ?', [*component.values(), component_id])
     insert_custom_fields(db, component['id'], custom_fields)
+    link_to_projects(db, component['id'], custom_fields)
 
 
 def insert_custom_fields(db, component_id, custom_fields):
     db.executemany(
         'INSERT INTO component_fields (component_id, name, value) VALUES (?, ?, ?)',
         [(component_id, name, value) for name, value in custom_fields],
+    )
+
+
+def link_to_projects(db, component_id, custom_fields):
+    """Connect a part to the projects that list its number, but were made before it was in the inventory."""
+    numbers = [component_id, *(value for name, value in custom_fields if name.casefold() in NUMBER_FIELDS)]
+    db.executemany(
+        'UPDATE project_parts SET component_id = ? WHERE component_id IS NULL AND part_number = ? COLLATE NOCASE',
+        [(component_id, number) for number in numbers],
+    )
+    db.execute(
+        'UPDATE build_parts SET component_id = ? WHERE component_id IS NULL AND part_number = ?',
+        (component_id, component_id),
     )
 
 
@@ -298,6 +314,12 @@ def move_to_deleted(db, component_id):
         'DELETE FROM deleted_parts WHERE id NOT IN (SELECT id FROM deleted_parts ORDER BY id DESC LIMIT ?)',
         (MAX_DELETED_PARTS,),
     )
+    # Projects go on listing the part, but as one that is not in the inventory.
+    db.execute(
+        'UPDATE project_parts SET part_number = ?, description = ? WHERE component_id = ?',
+        (component_id, tables['components'][0]['description'], component_id),
+    )
+    db.execute('UPDATE build_parts SET part_number = ? WHERE component_id = ?', (component_id, component_id))
     db.execute('DELETE FROM components WHERE id = ?', (component_id,))
     return cursor.lastrowid
 
@@ -316,3 +338,6 @@ def restore_rows(db, tables):
             values = [base64.b64decode(value['base64']) if isinstance(value, dict) else value for value in row.values()]
             marks = ', '.join('?' for _ in values)
             db.execute(f'INSERT INTO {table} ({", ".join(row)}) VALUES ({marks})', values)
+    custom_fields = [(row['name'], row['value']) for row in tables.get('component_fields', [])]
+    for component in tables['components']:
+        link_to_projects(db, component['id'], custom_fields)

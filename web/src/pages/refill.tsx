@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { ShoppingCartIcon, XIcon } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
 
 import { BusyButton, Empty, Loading, LoadingRows, OutLink, Page, PageHeader, Problem, Spinner } from '@/components/common'
 import { LabeledField } from '@/components/part-fields'
+import { QuantityInput } from '@/components/quantity-input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -233,6 +234,7 @@ function Item({
   onSupplier: (supplier: SupplierKey) => void
   onRemove: () => void
 }) {
+  const quantityId = useId()
   return (
     <li className="grid gap-x-6 gap-y-4 p-4 text-sm lg:grid-cols-[minmax(14rem,1fr)_auto_auto] lg:items-start">
       <div className="flex min-w-0 items-start justify-between gap-2">
@@ -260,7 +262,18 @@ function Item({
           <XIcon />
         </Button>
       </div>
-      <QuantityInput item={item} max={maxQuantity} onChange={onQuantity} />
+      <div className="flex items-center gap-3 lg:block lg:space-y-1">
+        <label htmlFor={quantityId} className="text-xs text-muted-foreground lg:block">
+          Quantity
+        </label>
+        <QuantityInput
+          id={quantityId}
+          aria-label={`Quantity of ${item.part_number}`}
+          value={item.quantity}
+          max={maxQuantity}
+          onSave={onQuantity}
+        />
+      </div>
       <div className="flex items-start gap-2">
         <div role={suppliers.length > 1 ? 'radiogroup' : undefined} aria-label={`Where to buy ${item.part_number}`} className="grid flex-1 grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2 lg:flex">
           {suppliers.map(({ key, name }) => (
@@ -288,46 +301,6 @@ function Item({
         </Button>
       </div>
     </li>
-  )
-}
-
-function QuantityInput({ item, max, onChange }: { item: RefillItem; max: number; onChange: (quantity: number) => void }) {
-  const [text, setText] = useState(String(item.quantity))
-  const id = useId()
-  const sent = useRef(item.quantity)
-  useEffect(() => {
-    sent.current = item.quantity
-    setText(String(item.quantity))
-  }, [item.quantity])
-  const number = Number(text)
-  const isValid = Number.isInteger(number) && number >= 1 && number <= max
-  const save = () => {
-    if (!isValid) setText(String(sent.current))
-    else if (number !== sent.current) {
-      sent.current = number
-      onChange(number)
-    }
-  }
-  return (
-    <div className="flex items-center gap-3 lg:block lg:space-y-1">
-      <label htmlFor={id} className="text-xs text-muted-foreground lg:block">
-        Quantity
-      </label>
-      <Input
-        id={id}
-        type="number"
-        min={1}
-        max={max}
-        step={1}
-        className="w-28"
-        aria-label={`Quantity of ${item.part_number}`}
-        aria-invalid={!isValid}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        onBlur={save}
-        onKeyDown={(event) => event.key === 'Enter' && save()}
-      />
-    </div>
   )
 }
 

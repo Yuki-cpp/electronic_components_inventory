@@ -60,6 +60,16 @@ def add_component(component):
     )
 
 
+def add_missing(quantity, component_id=None, part_number=None, description=''):
+    """Put what a project lacks on the list. A part that is on it already gets at least this quantity."""
+    get_db().execute(
+        f"""INSERT INTO refill_items (component_id, part_number, description, quantity) VALUES (?, ?, ?, ?)
+        ON CONFLICT ({'component_id' if component_id else 'part_number'})
+        DO UPDATE SET quantity = MAX(quantity, excluded.quantity)""",
+        (component_id, None if component_id else part_number, description or None, min(quantity, MAX_QUANTITY)),
+    )
+
+
 def add_found_part(part_number, numbers, description, component_type):
     """Put a part found at a supplier on the list. It need not be in the inventory yet.
 

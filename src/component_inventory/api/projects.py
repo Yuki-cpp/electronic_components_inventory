@@ -1,0 +1,432 @@
+"""Projects: their details, parts, files and builds."""
+
+import io
+import json
+import re
+from datetime import UTC, datetime
+
+from flask import Blueprint, request, send_file
+
+from ..database import get_db
+from ..forms import whole_number
+from ..parts import find_by_part_number, find_components, get_component
+from ..projects import (
+    MAX_DELETED,
+    MAX_LINES,
+    MAX_QUANTITY,
+    MAX_UNITS,
+    STATUSES,
+    StockError,
+    add_line,
+    build,
+    get_project,
+    list_builds,
+    list_lines,
+    list_projects,
+    match_parts,
+    read_list,
+    refill_missing,
+    touch,
+    undo_build,
+)
+from ..stock_history import MAX_NOTE, write_time
+from ..web import is_pdf
+from .common import ApiError, body, count_parts, read_form, text_field
+from .parts import describe_part
+
+bp = Blueprint('projects', __name__, url_prefix='/api/projects')
+
+MAX_NAME = 80
+MAX_DESCRIPTION = 500
+MAX_NOTES = 50_000
+MAX_LINKS = 50
+MAX_UPLOAD = 50 * 1024 * 1024
+NOT_FOUND = 'Project not found.'
+NO_LINE = 'That part is no longer in the project.'
+# How the pictures start that every browser can show.
+PHOTOS = (
+    (re.compile(rb'\xff\xd8\xff'), 'image/jpeg'),
+    (re.compile(rb'\x89PNG\r\n\x1a\n'), 'image/png'),
+    (re.compile(rb'RIFF....WEBP', re.DOTALL), 'image/webp'),
+    (re.compile(rb'GIF8[79]a'), 'image/gif'),
+)
+
+
+def require_project(project_id):
+    project = get_project(project_id)
+    if project is None:
+        raise ApiError(NOT_FOUND, status=404)
+    return project
+
+
+def read_units(text):
+    units = whole_number(text)
+    if units is None or not 1 <= units <= MAX_UNITS:
+        raise ApiError(f'The number of units must be a whole number from 1 to {MAX_UNITS:,}.')
+    return units
+
+
+def read_quantity(text):
+    quantity = whole_number(text)
+    if quantity is None or not 1 <= quantity <= MAX_QUANTITY:
+        raise ApiError(f'The quantity must be a whole number from 1 to {MAX_QUANTITY:,}.')
+    return quantity
+
+
+def read_note(form):
+    note = text_field(form, 'note')
+    if len(note) > MAX_NOTE:
+        raise ApiError(f'The note can have at most {MAX_NOTE} characters.')
+    return note
+
+
+@bp.get('')
+def show_projects():
+    deleted = get_db().execute(
+        'SELECT id, name, deleted_at FROM projects WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id DESC'
+    )
+    return {'projects': list_projects(), 'deleted': [dict(row) for row in deleted]}
+
+
+@bp.post('')
+def create_project():
+    values = read_details(body())
+    db = get_db()
+    project_id = db.execute(
+        f"""INSERT INTO projects ({', '.join(values)}, changed_at) VALUES ({', '.join('?' for _ in values)}, ?)""",
+        (*values.values(), write_time(datetime.now(UTC))),
+    ).lastrowid
+    db.commit()
+    return {'id': project_id, 'message': f'{values["name"]} was added.'}, 201
+
+
+def read_details(form):
+    """Return the columns of a project from a form with all of its details."""
+    errors = []
+    values = {name: text_field(form, name) for name in ('name', 'description', 'notes')}
+    values['status'] = text_field(form, 'status') or 'idea'
+    if not values['name']:
+        errors.append('Enter a name for the project.')
+    for name, limit in (('name', MAX_NAME), ('description', MAX_DESCRIPTION), ('notes', MAX_NOTES)):
+        if len(values[name]) > limit:
+            verb = 'have' if name == 'notes' else 'has'
+            errors.append(f'The {name} {verb} more than {limit:,} characters.')
+    if values['status'] not in STATUSES:
+        errors.append('Choose a status.')
+    links = form.get('links')
+    rows = [read_form(row) for row in links] if isinstance(links, list) else []
+    rows = [{'title': text_field(row, 'title'), 'url': text_field(row, 'url')} for row in rows]
+    rows = [row for row in rows if any(row.values())]
+    if len(rows) > MAX_LINKS:
+        errors.append(f'A project can have at most {MAX_LINKS} links.')
+    if not all(re.fullmatch(r'https?://\S+', row['url'], re.IGNORECASE) for row in rows):
+        errors.append('Each link must start with http:// or https://.')
+    if errors:
+        raise ApiError(*errors)
+    return {**values, 'links': json.dumps(rows)}
+
+
+@bp.get('/<int:project_id>')
+def show_project(project_id):
+    """Return a project, with what is missing for as many units as asked for."""
+    project = require_project(project_id)
+    units = read_units(request.args.get('units', '1'))
+    db = get_db()
+    files = db.execute(
+        'SELECT id, filename, photo_type, size FROM project_files WHERE project_id = ? ORDER BY id', (project_id,)
+    )
+    summary = next(row for row in list_projects() if row['id'] == project_id)
+    return {
+        'project': {**project, **summary},
+        'units': units,
+        'lines': [
+            {
+                **line,
+                'component': describe_part(line['component']) if line['component'] else None,
+                'substitutes': [describe_part(part) for part in line['substitutes']],
+            }
+            for line in list_lines(project_id, units)
+        ],
+        'files': [
+            {**{key: row[key] for key in ('id', 'filename', 'size')}, 'is_photo': bool(row['photo_type'])}
+            for row in files
+        ],
+        'builds': list_builds(project_id),
+    }
+
+
+@bp.put('/<int:project_id>')
+def edit_project(project_id):
+    """Change a project's details. What the request leaves out stays."""
+    project = require_project(project_id)
+    values = read_details(
+        {**{key: project[key] for key in ('name', 'description', 'status', 'notes', 'links')}, **body()}
+    )
+    db = get_db()
+    db.execute(
+        f'UPDATE projects SET {", ".join(f"{column} = ?" for column in values)} WHERE id = ?',
+        (*values.values(), project_id),
+    )
+    touch(db, project_id)
+    db.commit()
+    return {'message': f'{values["name"]} was changed.'}
+
+
+@bp.delete('/<int:project_id>')
+def delete_project(project_id):
+    """Put a project aside, so that it can be brought back. Only the last few are kept."""
+    project = require_project(project_id)
+    db = get_db()
+    db.execute('UPDATE projects SET deleted_at = ? WHERE id = ?', (write_time(datetime.now(UTC)), project_id))
+    db.execute(
+        """DELETE FROM projects WHERE deleted_at IS NOT NULL AND id NOT IN (
+            SELECT id FROM projects WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id DESC LIMIT ?
+        )""",
+        (MAX_DELETED,),
+    )
+    db.commit()
+    return {'message': f'{project["name"]} was deleted.'}
+
+
+@bp.post('/<int:project_id>/restore')
+def restore_project(project_id):
+    db = get_db()
+    restored = db.execute(
+        'UPDATE projects SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL', (project_id,)
+    ).rowcount
+    db.commit()
+    if not restored:
+        raise ApiError('That project can no longer be restored.', status=409)
+    return {'message': f'{require_project(project_id)["name"]} was restored.'}
+
+
+@bp.post('/<int:project_id>/parts')
+def add_parts(project_id):
+    """Add parts of the inventory, and others by their part number. All of them, or none if one is wrong."""
+    require_project(project_id)
+    rows = body().get('parts')
+    rows = [read_form(row) for row in rows] if isinstance(rows, list) else []
+    if not rows:
+        raise ApiError('Choose at least one part.')
+    if len(rows) > MAX_LINES:
+        raise ApiError(f'Add at most {MAX_LINES} parts at a time.')
+    everything = find_components({})[0]
+    components = {component['id']: component for component in everything}
+    lines = []
+    for row in rows:
+        component_id, part_number = text_field(row, 'component_id'), text_field(row, 'part_number')
+        if component_id:
+            component = components.get(component_id)
+            if component is None:
+                raise ApiError(f'{component_id} is no longer in the inventory.', status=404)
+        elif part_number:
+            component = next(iter(find_by_part_number(everything, part_number)), None)
+        else:
+            raise ApiError('Enter a part number.')
+        lines.append(
+            (component, part_number, text_field(row, 'description'), read_note(row), read_quantity(row.get('quantity')))
+        )
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    ids = [add_line(db, project_id, *line) for line in lines]
+    touch(db, project_id)
+    db.commit()
+    return {'message': f'Added {count_parts(len(set(ids)))}.', 'ids': ids}
+
+
+@bp.post('/read-list')
+def read_pasted_list():
+    """Tell which parts a pasted list has. Nothing is saved."""
+    text = body().get('text')
+    rows = read_list(text) if isinstance(text, str) else []
+    if not rows:
+        raise ApiError('No parts were found in this text. Put each part on a line of its own.')
+    if len(rows) > MAX_LINES:
+        raise ApiError(f'This list has more than {MAX_LINES} parts. Paste it in pieces.')
+    return {'parts': match_parts(rows)}
+
+
+def require_line(project_id, line_id):
+    row = (
+        get_db()
+        .execute('SELECT * FROM project_parts WHERE id = ? AND project_id = ?', (line_id, project_id))
+        .fetchone()
+    )
+    if row is None:
+        raise ApiError(NO_LINE, status=404)
+    return row
+
+
+@bp.patch('/<int:project_id>/parts/<int:line_id>')
+def change_part(project_id, line_id):
+    """Change the quantity or note of a part, or use another part instead."""
+    require_project(project_id)
+    require_line(project_id, line_id)
+    form = body()
+    changes = {}
+    if 'quantity' in form:
+        changes['quantity'] = read_quantity(form['quantity'])
+    if 'note' in form:
+        changes['note'] = read_note(form)
+    if 'component_id' in form:
+        component = get_component(text_field(form, 'component_id'))
+        if component is None:
+            raise ApiError('That part is no longer in the inventory.', status=404)
+        changes |= {
+            'component_id': component['id'],
+            'part_number': component['id'],
+            'description': component['description'],
+        }
+    if not changes:
+        raise ApiError('Choose what to change.')
+    db = get_db()
+    db.execute(
+        f'UPDATE project_parts SET {", ".join(f"{column} = ?" for column in changes)} WHERE id = ?',
+        (*changes.values(), line_id),
+    )
+    touch(db, project_id)
+    db.commit()
+    return {'message': 'The parts list was changed.'}
+
+
+@bp.delete('/<int:project_id>/parts/<int:line_id>')
+def remove_part(project_id, line_id):
+    require_project(project_id)
+    line = require_line(project_id, line_id)
+    db = get_db()
+    db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
+    touch(db, project_id)
+    db.commit()
+    return {'message': f'{line["component_id"] or line["part_number"]} was removed from the project.'}
+
+
+@bp.post('/<int:project_id>/refill')
+def refill_project(project_id):
+    """Put on the refill list what is missing for a number of units."""
+    require_project(project_id)
+    count = refill_missing(list_lines(project_id, read_units(body().get('units'))))
+    get_db().commit()
+    if not count:
+        return {'message': 'Nothing is missing that is not on order already.', 'count': 0}
+    return {'message': f'The refill list now has {count_parts(count)} for this project.', 'count': count}
+
+
+@bp.post('/<int:project_id>/builds')
+def build_project(project_id):
+    """Take the parts of a build from the stock. The numbers can differ from what the project needs."""
+    project = require_project(project_id)
+    form = body()
+    units, note = read_units(form.get('units')), read_note(form)
+    listed = {
+        row['component_id']
+        for row in get_db().execute('SELECT component_id FROM project_parts WHERE project_id = ?', (project_id,))
+    }
+    taken = {}
+    parts = form.get('parts')
+    for row in map(read_form, parts if isinstance(parts, list) else []):
+        component_id, quantity = text_field(row, 'component_id'), whole_number(row.get('quantity'))
+        if not component_id or component_id not in listed:
+            raise ApiError('The parts list was changed in the meantime. Load the page again.', status=409)
+        if quantity is None or quantity < 0:
+            raise ApiError(f'Enter how many of {component_id} you take, or 0.')
+        if quantity:
+            taken[component_id] = taken.get(component_id, 0) + quantity
+    if not taken:
+        raise ApiError('Take at least one part.')
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        build_id = build(db, project, units, note, taken)
+    except StockError as error:
+        db.rollback()
+        raise ApiError(str(error), status=409) from None
+    touch(db, project_id)
+    db.commit()
+    what = 'unit was' if units == 1 else 'units were'
+    return {'message': f'{units:,} {what} built. {count_parts(len(taken))} left the stock.', 'id': build_id}, 201
+
+
+@bp.post('/<int:project_id>/builds/<int:build_id>/undo')
+def undo_project_build(project_id, build_id):
+    require_project(project_id)
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        if not db.execute(
+            'SELECT 1 FROM project_builds WHERE id = ? AND project_id = ? AND is_undone = 0', (build_id, project_id)
+        ).fetchone():
+            raise ApiError('That build can no longer be undone.', status=409)
+        gone = undo_build(db, build_id)
+    except StockError as error:
+        db.rollback()
+        raise ApiError(f'The build was not undone. {error}', status=409) from None
+    except ApiError:
+        db.rollback()
+        raise
+    touch(db, project_id)
+    db.commit()
+    message = 'The build was undone, and its parts are back in stock.'
+    if gone:
+        message = f'The build was undone. No longer in the inventory, so not put back: {", ".join(gone)}.'
+    return {'message': message, 'is_problem': bool(gone)}
+
+
+@bp.post('/<int:project_id>/files')
+def add_files(project_id):
+    """Add photos and other files."""
+    request.max_content_length = MAX_UPLOAD
+    require_project(project_id)
+    uploads = [
+        (upload.filename.replace('\\', '/').rsplit('/', 1)[-1], upload.read())
+        for upload in request.files.getlist('files')
+        if upload.filename
+    ]
+    if not uploads:
+        raise ApiError('Choose at least one file.')
+    if not all(content for _name, content in uploads):
+        raise ApiError('An empty file cannot be added.')
+    db = get_db()
+    db.executemany(
+        'INSERT INTO project_files (project_id, filename, photo_type, size, content) VALUES (?, ?, ?, ?, ?)',
+        [(project_id, name[:200], photo_type(content), len(content), content) for name, content in uploads],
+    )
+    touch(db, project_id)
+    db.commit()
+    return {'message': f'Added {len(uploads)} file{"" if len(uploads) == 1 else "s"}.'}, 201
+
+
+def photo_type(content):
+    return next((kind for start, kind in PHOTOS if start.match(content)), '')
+
+
+@bp.get('/<int:project_id>/files/<int:file_id>')
+def send_project_file(project_id, file_id):
+    """Send a file. Only pictures and PDFs open in the browser, because others could run as part of the app."""
+    require_project(project_id)
+    row = (
+        get_db()
+        .execute('SELECT * FROM project_files WHERE id = ? AND project_id = ?', (file_id, project_id))
+        .fetchone()
+    )
+    if row is None:
+        raise ApiError('That file is no longer in the project.', status=404)
+    kind = row['photo_type'] or ('application/pdf' if is_pdf(row['content']) else '')
+    return send_file(
+        io.BytesIO(row['content']),
+        mimetype=kind or 'application/octet-stream',
+        download_name=row['filename'],
+        as_attachment=not kind,
+    )
+
+
+@bp.delete('/<int:project_id>/files/<int:file_id>')
+def delete_project_file(project_id, file_id):
+    require_project(project_id)
+    db = get_db()
+    deleted = db.execute('DELETE FROM project_files WHERE id = ? AND project_id = ?', (file_id, project_id)).rowcount
+    if deleted:
+        touch(db, project_id)
+    db.commit()
+    if not deleted:
+        raise ApiError('That file is no longer in the project.', status=404)
+    return {'message': 'The file was deleted.'}

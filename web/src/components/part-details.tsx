@@ -23,6 +23,7 @@ import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Problem } from '@/comp
 import { FindButton } from '@/components/find-button'
 import { DatasheetSection, KicadSection, useFiles } from '@/components/part-files'
 import { ListTick } from '@/components/part-marks'
+import { StatusBadge } from '@/components/project-marks'
 import { showDelta, showTime, StockHistory, useUndo } from '@/components/stock-history'
 import { Substitutes } from '@/components/substitutes'
 import { Badge } from '@/components/ui/badge'
@@ -39,7 +40,7 @@ import { apiUrl, request } from '@/lib/api'
 import { useStored } from '@/lib/hooks'
 import { useApp, useChange, usePart, useRestore } from '@/lib/queries'
 import { safeUrl } from '@/lib/text'
-import type { Part, PartDetails as Loaded, StockChange, Substitute } from '@/lib/types'
+import type { Part, PartDetails as Loaded, PartProject, StockChange, Substitute } from '@/lib/types'
 
 interface Steps {
   /** The parts before and after this one in the list. */
@@ -82,7 +83,7 @@ export function PartDetails({ id, onClose, previous, next, onStep }: { id: strin
           </Button>
         </div>
       </div>
-      {data ? <Details key={id} part={data.part} changes={data.changes} substitutes={data.substitutes} onClose={onClose} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
+      {data ? <Details key={id} part={data.part} changes={data.changes} substitutes={data.substitutes} projects={data.projects} onClose={onClose} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
     </div>
   )
 }
@@ -91,10 +92,11 @@ interface DetailsProps {
   part: Part
   changes: StockChange[]
   substitutes: Substitute[]
+  projects: PartProject[]
   onClose: () => void
 }
 
-function Details({ part, changes, substitutes, onClose }: DetailsProps) {
+function Details({ part, changes, substitutes, projects, onClose }: DetailsProps) {
   const { pathname, search } = useLocation()
   const files = useFiles(part)
   const ids = { refill: useId(), library: useId() }
@@ -141,6 +143,22 @@ function Details({ part, changes, substitutes, onClose }: DetailsProps) {
             <p className="text-sm text-muted-foreground">None.</p>
           )}
         </Section>
+        {projects.length > 0 && (
+          <Section title="Projects">
+            <ul className="space-y-2 text-sm">
+              {projects.map(({ id, name, status, quantity }) => (
+                <li key={id} className="flex items-center justify-between gap-3">
+                  <Link to={`/projects/${id}`} className="min-w-0 font-medium underline-offset-4 wrap-anywhere hover:underline">
+                    {name}
+                  </Link>
+                  <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
+                    {quantity.toLocaleString('en-US')} per unit <StatusBadge status={status} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
         <Section title="Stock history">
           <StockHistory id={part.id} changes={changes} />
         </Section>
@@ -375,7 +393,7 @@ function MoreActions({ part, onDeleted }: { part: Part; onDeleted: () => void })
         toast.success(message, { duration: 15_000, action: { label: 'Undo', onClick: () => restore.mutate(deleted) } })
         onDeleted()
       },
-      gone: () => part.id,
+      gone: () => ['part', part.id],
     },
   )
   return (

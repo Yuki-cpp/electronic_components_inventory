@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { Combobox } from '@/components/combobox'
@@ -8,13 +9,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
-import { useApp, useChange, useRestore } from '@/lib/queries'
+import { useApp, useChange, useProjects, useRestore } from '@/lib/queries'
 import { count } from '@/lib/text'
 
 const ACTIONS = {
   location: 'Change storage location',
   category: 'Change category',
   minimum_quantity: 'Change minimum stock',
+  project: 'Add to a project',
   refill: 'Add to refill list',
   library: 'Add to KiCad library',
   fetch: 'Fetch KiCad files',
@@ -24,6 +26,7 @@ const ACTIONS = {
 /** What can be done with all the ticked parts at once. */
 export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) {
   const { suggestions } = useApp()
+  const navigate = useNavigate()
   const [action, setAction] = useState<keyof typeof ACTIONS>('location')
   const [value, setValue] = useState('')
   const [isAsking, setIsAsking] = useState(false)
@@ -35,6 +38,21 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
       onDone()
     },
   })
+  const projects = useProjects(action === 'project')
+  // Which quantity each part needs is set on the project's page.
+  const addToProject = useChange(
+    () =>
+      request<{ message: string }>(`projects/${value}/parts`, {
+        method: 'POST',
+        body: { parts: ids.map((id) => ({ component_id: id, quantity: 1 })) },
+      }),
+    {
+      onSuccess: ({ message }) => {
+        toast.success(message, { action: { label: 'Open project', onClick: () => void navigate(`/projects/${value}`) } })
+        onDone()
+      },
+    },
+  )
   const apply = useChange(
     () =>
       request<{ message: string; deleted?: number[] }>('parts/change', { method: 'POST', body: { ids, action, value } }),
@@ -56,6 +74,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
         event.preventDefault()
         if (action === 'delete') setIsAsking(true)
         else if (action === 'fetch') fetchFiles.mutate()
+        else if (action === 'project') addToProject.mutate()
         else apply.mutate()
       }}
       className="sticky bottom-3 z-10 mx-auto flex w-full max-w-4xl flex-wrap items-center gap-2 rounded-xl border bg-popover p-3 shadow-lg"
@@ -89,6 +108,18 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
           options={suggestions.locations}
         />
       )}
+      {action === 'project' && (
+        <div className="min-w-52 flex-1">
+          <NativeSelect aria-label="Project" required value={value} onChange={(event) => setValue(event.target.value)}>
+            <NativeSelectOption value="">{projects.data?.projects.length === 0 ? 'No projects yet' : 'Choose a project…'}</NativeSelectOption>
+            {projects.data?.projects.map(({ id, name }) => (
+              <NativeSelectOption key={id} value={id}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
       {action === 'category' && (
         <div className="min-w-52 flex-1">
           <CategoryInput label="New category" value={value} onChange={setValue} />
@@ -107,7 +138,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
         />
       )}
       <div className="ml-auto flex gap-2">
-        <BusyButton type="submit" busy={apply.isPending || fetchFiles.isPending} variant={action === 'delete' ? 'destructive' : 'default'}>
+        <BusyButton type="submit" busy={apply.isPending || fetchFiles.isPending || addToProject.isPending} variant={action === 'delete' ? 'destructive' : 'default'}>
           {action === 'delete' ? 'Delete' : 'Apply'}
         </BusyButton>
         <Button type="button" variant="ghost" onClick={onDone}>

@@ -76,6 +76,32 @@ SIZES |= {
 }
 STOCK = {'STM32F103C8T6': 3}
 MINIMUMS = {'RC0603FR-071KL': 50, 'RC0402FR-07100RL': 100, 'STM32F103C8T6': 5}
+# The name and details of each project, and its parts: number, quantity, note, and whether it is in the inventory.
+PROJECTS = [
+    (
+        'Desk lamp',
+        {'description': 'A dimmable lamp with a knob', 'status': 'done'},
+        [('LTST-C191KGKT', 2, '', True), ('RC0805FR-07220RL', 2, '', True)],
+    ),
+    (
+        'CAN bus logger',
+        {
+            'description': 'Records the messages of a car on an SD card',
+            'status': 'building',
+            'notes': 'Runs from the 12 V socket.\nLeave room for a second connector.',
+            'links': [{'title': 'How CAN works', 'url': 'https://example.com/can'}],
+        },
+        [
+            ('STM32F103C8T6', 1, 'U1', True),
+            ('MCP2551-I/SN', 1, 'U2', True),
+            ('AMS1117-3.3', 1, 'U3', True),
+            ('RC0402FR-0710KL', 4, 'R1–R4', True),
+            ('RC0603FR-071KL', 20, 'R5–R24', True),
+            ('GRM155R71H104KE14D', 8, 'Beside each chip', True),
+            ('SD card socket', 1, 'J2', False),
+        ],
+    ),
+]
 FOOTPRINT = b'(footprint "Demo" (version 20241229) (layer "F.Cu") (pad "1" smd rect (at 0 0) (size 1 1)))'
 FONT = '(effects (font (size 1.27 1.27)))'
 SYMBOL = (
@@ -195,6 +221,7 @@ def fill(app):
     def call(method, path, **options):
         reply = client.open(f'/api/{path}', method=method, headers={HEADER: '1'}, **options)
         assert reply.status_code < 300, reply.get_data(as_text=True)
+        return reply.get_json()
 
     for index, item in enumerate(PARTS):
         size = next((size for start, size in SIZES.items() if item['description'].startswith(start)), None)
@@ -220,6 +247,15 @@ def fill(app):
         call('POST', 'library/items', json={'id': name})
     for name in ('RC0603FR-071KL', 'RC0402FR-07100RL', 'STM32F103C8T6', 'LTST-C191KRKT'):
         call('POST', 'refill/items', json={'component_id': name})
+    for name, details, parts in PROJECTS:
+        reply = call('POST', 'projects', json={'name': name, 'description': details.pop('description')})
+        if details:
+            call('PUT', f'projects/{reply["id"]}', json=details)
+        lines = [
+            {'component_id' if owned else 'part_number': part, 'quantity': quantity, 'note': note}
+            for part, quantity, note, owned in parts
+        ]
+        call('POST', f'projects/{reply["id"]}/parts', json={'parts': lines})
     call('DELETE', 'session')
 
 
