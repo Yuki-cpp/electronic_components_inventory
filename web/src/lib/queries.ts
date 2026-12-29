@@ -1,6 +1,7 @@
 import {
   keepPreviousData,
   QueryClient,
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
@@ -53,8 +54,10 @@ export const usePartList = (query: Record<string, string>) =>
     placeholderData: keepPreviousData,
   })
 
-export const usePart = (id: string) =>
-  useQuery({ queryKey: ['part', id], queryFn: () => request<PartDetails>('part', { query: { id } }), enabled: !!id })
+export const partQuery = (id: string) =>
+  queryOptions({ queryKey: ['part', id], queryFn: () => request<PartDetails>('part', { query: { id } }), enabled: !!id })
+
+export const usePart = (id: string) => useQuery(partQuery(id))
 
 export const useProjects = (enabled = true) =>
   useQuery({ queryKey: ['projects'], queryFn: () => request<ProjectList>('projects'), enabled })

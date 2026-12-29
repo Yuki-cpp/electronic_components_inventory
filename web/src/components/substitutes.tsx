@@ -1,19 +1,29 @@
+import { ColumnsIcon } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { StockNumber } from '@/components/common'
 import { FindButton } from '@/components/find-button'
 import { ValueAndSpecs } from '@/components/part-marks'
-import { partUrl } from '@/lib/text'
+import { Button } from '@/components/ui/button'
+import { MOST_COMPARED } from '@/lib/compare'
+import { compareUrl, partUrl } from '@/lib/text'
 import type { Substitute } from '@/lib/types'
 
 /** Parts of the inventory that can take the place of one that ran out or low. Without any, nothing shows. */
-export function Substitutes({ parts }: { parts: Substitute[] }) {
+export function Substitutes({ id, parts }: { id: string; parts: Substitute[] }) {
   if (!parts.length) return null
   return (
     <section aria-label="Substitutes in stock" className="rounded-xl border">
-      <div className="border-b px-4 py-3">
-        <h3 className="text-sm font-semibold">Substitutes in stock</h3>
-        <p className="text-xs text-muted-foreground">Same value and size, with equal or better ratings.</p>
+      <div className="flex items-center gap-2 border-b px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold">Substitutes in stock</h3>
+          <p className="text-xs text-muted-foreground">Same value and size, with equal or better ratings.</p>
+        </div>
+        <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
+          <Link to={compareUrl([id, ...parts.map((part) => part.id)].slice(0, MOST_COMPARED))}>
+            <ColumnsIcon /> Compare
+          </Link>
+        </Button>
       </div>
       <ul className="divide-y">
         {parts.map((part) => (

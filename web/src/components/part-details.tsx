@@ -3,6 +3,7 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  ColumnsIcon,
   CopyIcon,
   EllipsisIcon,
   FileTextIcon,
@@ -39,7 +40,7 @@ import { Input } from '@/components/ui/input'
 import { apiUrl, request } from '@/lib/api'
 import { useStored } from '@/lib/hooks'
 import { useApp, useChange, usePart, useRestore } from '@/lib/queries'
-import { safeUrl } from '@/lib/text'
+import { compareUrl, safeUrl } from '@/lib/text'
 import type { Part, PartDetails as Loaded, PartProject, StockChange, Substitute } from '@/lib/types'
 
 interface Steps {
@@ -107,7 +108,7 @@ function Details({ part, changes, substitutes, projects, onClose }: DetailsProps
         <p className="text-sm text-muted-foreground wrap-anywhere">{part.description}</p>
       </div>
       <Stock part={part} last={changes[0]} />
-      <Substitutes parts={substitutes} />
+      <Substitutes id={part.id} parts={substitutes} />
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
           <Link to={`/parts/edit?${new URLSearchParams({ id: part.id })}`} state={{ back: pathname + search }}>
@@ -408,6 +409,11 @@ function MoreActions({ part, onDeleted }: { part: Part; onDeleted: () => void })
           <DropdownMenuItem asChild className="pointer-coarse:py-3">
             <Link to={`/parts/new?${new URLSearchParams({ copy: part.id })}`} state={{ back: pathname + search }}>
               <CopyIcon /> Copy this part
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild className="pointer-coarse:py-3">
+            <Link to={compareUrl([part.id])}>
+              <ColumnsIcon /> Compare with others
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" className="pointer-coarse:py-3" onSelect={() => setIsAsking(true)}>

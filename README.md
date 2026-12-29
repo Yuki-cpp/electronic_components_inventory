@@ -12,6 +12,7 @@ computer.
 
 - **Parts list** with a search that understands values such as 100nF or 4k7, a category tree, storage locations, datasheets and custom fields
 - **Stock history** with notes and undo, and a page of what is in each storage location
+- **Comparison** of up to four parts side by side, with specifications, prices, and 3D models at the same scale
 - **Stock matrices** that show what you have by value and size, voltage, current or power
 - **Calculators** for voltage dividers, LED resistors, RC filters and regulator feedback, which choose from the values you own
 - **DigiKey, Mouser and LCSC import** from an order number, a photo of the label on a bag, DigiKey order PDFs or an LCSC order
@@ -338,6 +339,19 @@ capacitors lose capacitance with voltage. So check the datasheets where it matte
 
 ![The voltage divider calculator, with the circuit, the parts to use and other choices](docs/screenshots/calculators.png)
 
+### Compare parts
+
+Tick two to four parts in the list and choose **Compare** to see them side by side. You can also start from a part's **⋯**
+menu, or from its substitutes, and add or leave out parts on the page. What is the same for all of them is gray, and **Only
+differences** hides it.
+
+The 3D models and footprints are at the same scale, so you see which part is larger. Drag one model to turn them all. The
+size under them is measured from the 3D model, with its pins, so check it against the datasheet. The prices are what the
+number of pieces you enter costs at the suppliers you connected. **Cheapest** marks the part that costs the least at a
+supplier with enough of it in stock.
+
+![Three chips side by side, with their 3D models at the same scale](docs/screenshots/compare.png)
+
 ### Refill
 
 Tick **Refill** next to the parts you want more of, or add everything that runs low, then open **Refill list** to set
@@ -411,10 +425,10 @@ you allow that, and need your password. It has no tracking and does not check fo
 Its only cookie keeps you signed in.
 
 It contacts DigiKey or Mouser only when you use a feature that needs them: connecting in Settings, looking up a part,
-importing an order, searching from a stock matrix, opening the refill list, creating a DigiKey list or a Mouser cart, or
-getting KiCad files or a missing datasheet link. It sends your key and only what that feature needs, such as part
+importing an order, searching from a stock matrix, opening the refill list, comparing parts, creating a DigiKey list or a
+Mouser cart, or getting KiCad files or a missing datasheet link. It sends your key and only what that feature needs, such as part
 numbers, an order number, or the quantities for a list or cart. A Mouser cart also gets your own part numbers as
-references. With both suppliers connected, the refill list asks both for prices. Everything else goes only to the one you
+references. With both suppliers connected, the refill list and the page that compares parts ask both for prices. Everything else goes only to the one you
 choose. A supplier that is turned off or has no key is never contacted, but some buttons open the website of one that is
 turned on in your browser. Component Search Engine is only ever opened in your browser, with the part number to look for.
 

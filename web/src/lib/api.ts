@@ -15,12 +15,14 @@ export class ApiError extends Error {
   }
 }
 
-type Query = Record<string, string | number | null | undefined>
+/** A list is sent as one parameter for each of its values. */
+type Query = Record<string, string | number | string[] | null | undefined>
 
 export function apiUrl(path: string, query: Query = {}) {
   const parameters = new URLSearchParams()
   for (const [name, value] of Object.entries(query)) {
-    if (value !== undefined && value !== null && value !== '') parameters.set(name, String(value))
+    if (Array.isArray(value)) value.forEach((item) => parameters.append(name, item))
+    else if (value !== undefined && value !== null && value !== '') parameters.set(name, String(value))
   }
   const text = parameters.toString()
   return `/api/${path}${text ? `?${text}` : ''}`

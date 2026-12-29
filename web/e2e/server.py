@@ -132,7 +132,7 @@ def details(item, cheap=0.012):
     parameters['Package / Case'] = '0603 (1608 Metric)'
     return product(
         item['id'],
-        prices=((1, cheap * 8), (100, cheap)),
+        prices=((1, round(cheap * 8, 4)), (100, cheap)),
         Manufacturer={'Name': 'Example Inc.'},
         Description={'ProductDescription': item['description']},
         DatasheetUrl=f'https://example.com/{item["id"].replace("/", "_")}.pdf',

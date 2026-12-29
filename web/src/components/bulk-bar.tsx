@@ -1,5 +1,6 @@
+import { ColumnsIcon } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { Combobox } from '@/components/combobox'
@@ -9,8 +10,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
+import { MOST_COMPARED } from '@/lib/compare'
 import { useApp, useChange, useProjects, useRestore } from '@/lib/queries'
-import { count } from '@/lib/text'
+import { compareUrl, count } from '@/lib/text'
 
 const ACTIONS = {
   location: 'Change storage location',
@@ -138,6 +140,13 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
         />
       )}
       <div className="ml-auto flex gap-2">
+        {ids.length > 1 && ids.length <= MOST_COMPARED && (
+          <Button asChild variant="outline">
+            <Link to={compareUrl(ids)}>
+              <ColumnsIcon /> Compare
+            </Link>
+          </Button>
+        )}
         <BusyButton type="submit" busy={apply.isPending || fetchFiles.isPending || addToProject.isPending} variant={action === 'delete' ? 'destructive' : 'default'}>
           {action === 'delete' ? 'Delete' : 'Apply'}
         </BusyButton>

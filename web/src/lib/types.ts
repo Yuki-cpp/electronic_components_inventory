@@ -433,6 +433,13 @@ export interface RefillPrices {
   >
 }
 
+/** Like on the refill list, but each row is a part, by its ID. */
+export interface ComparedPrices extends Omit<RefillPrices, 'rows'> {
+  rows: { id: string; supplier: SupplierKey | ''; offers: Partial<Record<SupplierKey, Offer>> }[]
+  /** The parts that cost the least, or none if that cannot be told. */
+  cheapest: string[]
+}
+
 export interface CreatedReply {
   message: string
   link: { url: string; label: string }

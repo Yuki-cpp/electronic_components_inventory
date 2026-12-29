@@ -27,8 +27,9 @@ import { RefillPage } from '@/pages/refill'
 import { SettingsPage } from '@/pages/settings'
 import { SetupPage, SignInPage } from '@/pages/sign-in'
 
-// With the 3D viewer, which no other page needs.
+// With the previews, which no other page needs at once.
 const AdjustModelPage = lazy(() => import('@/pages/adjust-model'))
+const ComparePage = lazy(() => import('@/pages/compare'))
 
 export function App() {
   return (
@@ -82,6 +83,14 @@ function SignedIn() {
         <Route path="/" element={<Navigate to="/parts" replace />} />
         <Route path="/parts" element={<PartsPage />} />
         <Route path="/parts/new" element={<NewPartPage />} />
+        <Route
+          path="/parts/compare"
+          element={
+            <Suspense>
+              <ComparePage />
+            </Suspense>
+          }
+        />
         <Route path="/parts/edit" element={<EditPartPage />} />
         <Route
           path="/parts/model"

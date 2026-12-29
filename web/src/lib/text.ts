@@ -14,6 +14,8 @@ export function joinNames(names: string[], word = 'and') {
 
 export const partUrl = (id: string) => `/parts?${new URLSearchParams({ selected: id })}`
 
+export const compareUrl = (ids: string[]) => `/parts/compare?${new URLSearchParams(ids.map((id) => ['id', id]))}`
+
 /** Returns to a list as it was, with this part open. The list is the only page that shows a part's details. */
 export function backToPart(back: string, id: string) {
   const [path, query] = back.split('?')

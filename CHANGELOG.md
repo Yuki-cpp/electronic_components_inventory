@@ -46,6 +46,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Calculators that know your stock:** a new page for voltage dividers, LED resistors, RC filters and the feedback resistors
   of regulators. Each one suggests the best values you own, shows the error, draws the circuit with them and says where the
   parts are. It leaves out resistors that cannot take the power. If you like, two resistors can take the place of one.
+- **Compare parts:** tick two to four parts and choose "Compare" to see them side by side: stock, specifications, size, and
+  what they cost at your suppliers for the number of pieces you enter. Their 3D models and footprints are at the same scale,
+  and the models turn together. "Only differences" hides what is the same. You can also start from the "⋯" menu in a part's
+  details, or compare a part that runs out with its substitutes.
 - **Unstable Docker image:** use the tag `unstable` instead of `latest` to try what is not released yet. It is built from
   each change that passes the tests. The README shows how to run it next to your usual one.
 

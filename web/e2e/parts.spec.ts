@@ -422,6 +422,7 @@ test('a part that runs out shows substitutes from the stock', async ({ page, ope
   await details(page).getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(substitutes.getByRole('listitem')).toHaveCount(1)
   await expect(substitutes).toContainText('SUB-STRONG · Drawer S1')
+  await expect(substitutes.getByRole('link', { name: 'Compare' })).toHaveAttribute('href', '/parts/compare?id=SUB-GONE&id=SUB-STRONG')
   await substitutes.getByRole('link', { name: /SUB-STRONG/ }).click()
   await expect(details(page).getByRole('heading', { name: 'SUB-STRONG' })).toBeVisible()
   await expect(substitutes).toHaveCount(0)

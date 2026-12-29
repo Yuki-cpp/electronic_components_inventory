@@ -4,11 +4,11 @@ import { useQuery } from '@tanstack/react-query'
 import { loadModel } from '@/lib/model'
 import { KEEP, useDrawing, usedSource, usePlacement } from '@/lib/preview-queries'
 import type { Part, Placement } from '@/lib/types'
-import ModelView from './model-view'
+import ModelView, { type Linking } from './model-view'
 import { Failure, Waiting } from './states'
 
 /** Shows the model where it was saved, or where a page that changes the placement wants it. */
-export default function ModelPreview({ part, isLarge, placement }: { part: Part; isLarge: boolean; placement?: Placement }) {
+export default function ModelPreview({ part, isLarge, placement, ...linking }: { part: Part; isLarge: boolean; placement?: Placement } & Linking) {
   const filename = part.cad.model ?? ''
   const source = usedSource(part)
   const model = useQuery({
@@ -31,6 +31,7 @@ export default function ModelPreview({ part, isLarge, placement }: { part: Part;
       placement={placement ?? saved.data.placement}
       label={`3D model of ${part.id}`}
       isLarge={isLarge}
+      {...linking}
     />
   )
 }
