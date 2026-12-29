@@ -18,7 +18,7 @@ interface Chosen {
 }
 
 export function MatrixPage() {
-  const { matrix_types, ready, enabled } = useApp()
+  const { matrix_types, ready, shops } = useApp()
   const [parameters, setParameters] = useSearchParams()
   const { pathname, search } = useLocation()
   const type = parameters.get('type') ?? matrix_types[0]
@@ -31,7 +31,7 @@ export function MatrixPage() {
     placeholderData: keepPreviousData,
   })
   const most = Math.max(1, ...(data?.rows ?? []).flatMap((row) => row.cells.map((cell) => cell.total)))
-  const suppliers = ready.length ? ready : enabled
+  const suppliers = ready.length ? ready : shops
   const names = suppliers.map(({ name }) => name)
   const back = { back: pathname + search }
   const open = (title: string, cell: MatrixCell) => {

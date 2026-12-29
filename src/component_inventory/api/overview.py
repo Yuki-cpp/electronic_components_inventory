@@ -51,6 +51,7 @@ def describe_supplier(supplier):
     return {
         'key': supplier.key,
         'name': supplier.name,
+        'is_shop': supplier.is_shop,
         'can_sort': supplier.can_sort,
         'is_on': is_on,
         'is_ready': is_on and supplier.is_ready(),

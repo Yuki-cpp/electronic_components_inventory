@@ -47,6 +47,7 @@ def show_settings():
             'has_search_key': bool(get_setting('mouser_search_key')),
             'has_order_key': bool(get_setting('mouser_order_key')),
         },
+        'lcsc': {'is_on': is_enabled('lcsc')},
         'find': {'url': get_setting('find_url')},
         'network': describe_access(),
         'data_folder': str(Path(current_app.config['DATABASE']).parent),

@@ -28,9 +28,10 @@ export function ImportPage() {
 }
 
 function ChooseOrder() {
-  const { enabled, can_manage, is_server } = useApp()
+  const { enabled, shops, can_manage, is_server } = useApp()
   const navigate = useNavigate()
   const readers = enabled.filter((supplier) => supplier.can_read_orders)
+  const lcsc = enabled.find(({ key }) => key === 'lcsc')
   const digikey = enabled.find(({ key }) => key === 'digikey')
   const [number, setNumber] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -52,7 +53,7 @@ function ChooseOrder() {
     <Page className="max-w-3xl">
       <PageHeader
         title="Import an order"
-        text={`Enter the order number, scan a label${digikey ? ' or choose DigiKey order PDFs' : ''}. Then check the details and choose which lines to add or restock.`}
+        text={`Enter the order number, scan a label${digikey || lcsc ? ' or choose order files' : ''}. Then check the details and choose which lines to add or restock.`}
       />
       <Card>
         <CardHeader>
@@ -103,7 +104,7 @@ function ChooseOrder() {
             </form>
           )}
           {enabled
-            .filter((supplier) => !supplier.can_read_orders)
+            .filter((supplier) => !supplier.can_read_orders && supplier.is_shop)
             .map(({ key, name }) => (
               <p key={key} className="text-sm text-muted-foreground">
                 {key === 'mouser' ? (
@@ -118,9 +119,9 @@ function ChooseOrder() {
                 )}
               </p>
             ))}
-          {!enabled.length && (
+          {!shops.length && (
             <p className="text-sm text-muted-foreground">
-              To import an order, {settings('digikey', 'turn on DigiKey or Mouser')}.
+              To import an order from its number, {settings('digikey', 'turn on DigiKey or Mouser')}.
             </p>
           )}
         </CardContent>
@@ -164,8 +165,61 @@ function ChooseOrder() {
           </CardContent>
         </Card>
       )}
+      {lcsc && <LcscFile onStart={start} />}
       <ImportedOrders />
     </Page>
+  )
+}
+
+function LcscFile({ onStart }: { onStart: { quiet: boolean; onSuccess: (reply: { token: string }) => void } }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [number, setNumber] = useState('')
+  const read = useChange((chosen: File) => {
+    const body = new FormData()
+    body.append('file', chosen)
+    body.append('order_number', number)
+    return request<{ token: string }>('orders/file', { method: 'POST', body })
+  }, onStart)
+  return (
+    <Card role="region" aria-label="From an LCSC order file">
+      <CardHeader>
+        <CardTitle>From an LCSC order file</CardTitle>
+        <CardDescription>
+          Open the order on LCSC's website and export it as a CSV file. The app needs its columns “LCSC Part Number” and “Order
+          Qty.”. The file is not saved.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (file) read.mutate(file)
+          }}
+        >
+          <Problem error={read.error} />
+          <LabeledField label="LCSC order file">
+            {(id) => (
+              <Input
+                id={id}
+                type="file"
+                required
+                accept=".csv,text/csv"
+                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              />
+            )}
+          </LabeledField>
+          <LabeledField label="Number of the LCSC order" optional>
+            {(id) => (
+              <Input id={id} autoComplete="off" maxLength={40} value={number} onChange={(event) => setNumber(event.target.value)} />
+            )}
+          </LabeledField>
+          <BusyButton type="submit" busy={read.isPending} disabled={!file}>
+            <FileUpIcon /> Read the file
+          </BusyButton>
+        </form>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -214,9 +268,10 @@ function ReviewForm({ token, review }: { token: string; review: Review }) {
   const { suggestions, can_manage } = useApp()
   const navigate = useNavigate()
   const { supplier } = review
+  const hasDatasheets = supplier.is_shop && supplier.is_ready
   const [lines, setLines] = useState(() => review.rows.map(readLine))
   const [location, setLocation] = useState('')
-  const [wantsDatasheets, setWantsDatasheets] = useState(supplier.is_ready)
+  const [wantsDatasheets, setWantsDatasheets] = useState(hasDatasheets)
   const [wantsCadFiles, setWantsCadFiles] = useState(true)
   const change = useCallback(
     (index: number, update: (line: Line) => Line) =>
@@ -230,7 +285,7 @@ function ReviewForm({ token, review }: { token: string; review: Review }) {
         body: {
           token,
           lines: lines.map(({ action, targetId, form }) => ({ ...writeForm(form), action, target_id: targetId })),
-          download_datasheets: supplier.is_ready && wantsDatasheets,
+          download_datasheets: hasDatasheets && wantsDatasheets,
           fetch_cad_files: wantsCadFiles,
         },
       }),
@@ -331,7 +386,7 @@ function ReviewForm({ token, review }: { token: string; review: Review }) {
       <div className="sticky bottom-0 z-10 -mx-4 space-y-3 border-t bg-background p-4 md:-mx-6 md:px-6">
         <Problem error={commit.error} />
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          {supplier.is_ready && (
+          {hasDatasheets && (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={wantsDatasheets} onCheckedChange={(checked) => setWantsDatasheets(checked === true)} />
               Download datasheets afterwards

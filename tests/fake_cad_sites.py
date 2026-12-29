@@ -108,7 +108,12 @@ class FakeCadSites:
         if address.path == '/api/v1/parts.json':
             return Reply(json.dumps({'parts': self.parts}).encode(), is_packed=True)
         if address.hostname == 'jlcsearch.tscircuit.com':
-            wanted = parse_qs(address.query)['q'][0]
+            query = parse_qs(address.query)
+            if address.path == '/components/list.json':
+                wanted = query['search'][0]
+                found = [p for p in self.numbers if wanted in p['mfr'] or wanted.upper() == f'C{p["lcsc"]}']
+                return Reply(json.dumps({'components': found}).encode())
+            wanted = query['q'][0]
             return Reply(json.dumps({'components': [p for p in self.numbers if wanted in p['mfr']]}).encode())
         if address.hostname == 'easyeda.com':
             component = self.components.get(address.path.split('/')[3])

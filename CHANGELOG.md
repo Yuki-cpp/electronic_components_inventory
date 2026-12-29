@@ -17,6 +17,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **No order imported twice:** the app remembers the orders you import. If you open one again, from its number, a PDF or a label,
   it tells you and skips what you already have. "Import an order" lists your imported orders and their parts. It only knows
   orders that you import from this version on.
+- **LCSC:** turn it on in Settings > Suppliers to fill in parts from their LCSC number, scan the labels on LCSC bags, and import
+  the CSV file of an LCSC order. It needs no key. Part details come from JLCSearch and EasyEDA, without datasheets or prices.
 - **Fetch KiCad files:** in a part's details, "Fetch from PartReel and EasyEDA" looks for the symbol, footprint and 3D model
   of exactly that part number and adds what it finds. EasyEDA's drawings are converted to KiCad. To fetch files for many
   parts, tick them in the list and choose "Fetch KiCad files". Adding your own files works as before.
@@ -33,6 +35,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that are at least as good. If a rating is missing, the app tells you to check it.
 - **Unstable Docker image:** use the tag `unstable` instead of `latest` to try what is not released yet. It is built from
   each change that passes the tests. The README shows how to run it next to your usual one.
+
+### Fixed
+
+- Tantalum capacitors from a supplier could be filled in as aluminum electrolytic ones.
 
 ## [1.1.0] - 2026-12-28
 

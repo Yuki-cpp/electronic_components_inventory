@@ -34,7 +34,7 @@ const send = (path: string, method: string, body?: unknown) =>
 // Other pages lead to a single setting, so each tab knows what is in it.
 const TABS = [
   { key: 'access', label: 'Access', settings: ['password', 'network'], isManaged: true },
-  { key: 'suppliers', label: 'Suppliers', settings: ['digikey', 'digikey-lists', 'mouser'], isManaged: true },
+  { key: 'suppliers', label: 'Suppliers', settings: ['digikey', 'digikey-lists', 'mouser', 'lcsc'], isManaged: true },
   { key: 'inventory', label: 'Data', settings: ['lists', 'datasheets', 'kicad-files', 'deleted', 'backups', 'data', 'reset'] },
   { key: 'appearance', label: 'Appearance', settings: ['theme'] },
   { key: 'find-button', label: 'Find', settings: ['find'], isManaged: true },
@@ -90,6 +90,7 @@ export function SettingsPage() {
             <TabsContent value="suppliers" className="space-y-6">
               <Digikey digikey={data.digikey} />
               <Mouser mouser={data.mouser} />
+              <Lcsc lcsc={data.lcsc} />
             </TabsContent>
             <TabsContent value="find-button">
               <Find url={data.find.url} />
@@ -710,6 +711,29 @@ function DigikeyLists({ digikey }: { digikey: Settings['digikey'] }) {
   )
 }
 
+function Lcsc({ lcsc }: { lcsc: Settings['lcsc'] }) {
+  return (
+    <Setting
+      id="lcsc"
+      title="LCSC"
+      text={
+        lcsc.is_on
+          ? 'The app can fill in parts from their number, read the labels on LCSC bags and import order files. No key is needed.'
+          : 'Off. Turn it on to fill in parts from LCSC numbers and to import LCSC orders. No key is needed.'
+      }
+      action={<SupplierSwitch supplier="lcsc" name="LCSC" isOn={lcsc.is_on} />}
+    >
+      {lcsc.is_on && (
+        <Note>
+          Part details come from <OutLink href="https://jlcsearch.tscircuit.com/">JLCSearch</OutLink> and EasyEDA, which are not
+          LCSC's official service and do not know every part. They have no datasheets or LCSC prices, so LCSC is not in the refill
+          list.
+        </Note>
+      )}
+    </Setting>
+  )
+}
+
 function Mouser({ mouser }: { mouser: Settings['mouser'] }) {
   const { has_search_key: hasSearch, has_order_key: hasOrder } = mouser
   const [searchKey, setSearchKey] = useState('')
@@ -815,7 +839,7 @@ function Lists() {
 }
 
 function Datasheets() {
-  const { ready, enabled, datasheet_job: job } = useApp()
+  const { ready, shops, datasheet_job: job } = useApp()
   const { data } = useQuery({
     queryKey: ['datasheets', job.running],
     queryFn: () => request<{ missing: number; with_link: number }>('datasheets'),
@@ -842,7 +866,7 @@ function Datasheets() {
             ? `${count(data.missing, 'part')} without a saved datasheet PDF.${
                 ready.length
                   ? ''
-                  : ` Until you connect to ${joinNames(enabled.map(({ name }) => name), 'or') || 'DigiKey or Mouser'}, only parts with a datasheet link can be downloaded (${data.with_link} now).`
+                  : ` Until you connect to ${joinNames(shops.map(({ name }) => name), 'or') || 'DigiKey or Mouser'}, only parts with a datasheet link can be downloaded (${data.with_link} now).`
               }`
             : 'Every part has a saved datasheet PDF.'
       }

@@ -13,9 +13,9 @@ computer.
 - **Parts list** with a search that understands values such as 100nF or 4k7, a category tree, storage locations, datasheets and custom fields
 - **Stock history** with notes and undo, and a page of what is in each storage location
 - **Stock matrices** that show what you have by value and size, voltage, current or power
-- **DigiKey and Mouser import** from an order number, a photo of the label on a bag, or one or more DigiKey order PDFs,
-  with part details and datasheets
-- **Search and refill** from an empty matrix cell or your parts list, with the prices of both suppliers, and one DigiKey
+- **DigiKey, Mouser and LCSC import** from an order number, a photo of the label on a bag, DigiKey order PDFs or an LCSC order
+  file, with part details, and with datasheets from DigiKey and Mouser
+- **Search and refill** from an empty matrix cell or your parts list, with the prices of DigiKey and Mouser, and one DigiKey
   list or Mouser cart for many parts
 - **KiCad files** for each part, fetched from PartReel and EasyEDA or added by you, merged into one symbol library and one footprint library with the 3D
   models inside, and previews of the symbol, footprint and 3D model in the part's details
@@ -211,16 +211,31 @@ differs in a few ways:
   it finds and tells you when one leaves something out.
 - Prices are in the currency of your Mouser account.
 
+### LCSC
+
+LCSC is off until you turn it on in **Settings**. It works without a key, because LCSC has to approve each user of its API. The
+app can:
+
+- fill in a part from its LCSC number, such as `C25804`, or the manufacturer's
+- read the labels on LCSC bags
+- import an order from a CSV file. Export it from the order on LCSC's website, and choose it under **Import an order**. It needs
+  the columns `LCSC Part Number` and `Order Qty.` or `Quantity`.
+
+Part details come from [JLCSearch](https://jlcsearch.tscircuit.com/), and the manufacturer from EasyEDA. Neither is LCSC's
+official service. They do not know every part, and they only list its values, not what each value means. The app leaves
+out what could mean two things, so check the specifications before you save. There are no datasheets, prices or stock from
+LCSC, so it is not in the refill list or the search from a stock matrix, and the app cannot open an order by its number.
+
 ### Scan an order
 
 Open the app [on your phone](#other-devices), choose **Import an order > Scan a label** and take a photo of the square barcode
-on a DigiKey or Mouser bag. Several bags can be in one photo. Then choose:
+on a DigiKey, Mouser or LCSC bag. Several bags can be in one photo. Then choose:
 
 - **Get whole order** asks the supplier for the order that the bag belongs to, so one bag is enough. It needs the same keys as
   importing by order number. For Mouser it does not work if you gave the order a purchase order number of your own, because
-  the label then has that one instead.
+  the label then has that one instead. It does not work for LCSC.
 - **Import only these bags** uses the part numbers and quantities on the labels, so scan each bag. It works without any key.
-  With one, the app looks up the details of the parts.
+  With one, or for LCSC, the app looks up the details of the parts.
 
 You check the lines before anything is saved. The photo is read on your phone and not sent anywhere.
 
@@ -341,6 +356,9 @@ numbers, an order number, or the quantities for a list or cart. A Mouser cart al
 references. With both suppliers connected, the refill list asks both for prices. Everything else goes only to the one you
 choose. A supplier that is turned off or has no key is never contacted, but some buttons open the website of one that is
 turned on in your browser. Component Search Engine is only ever opened in your browser, with the part number to look for.
+
+With LCSC turned on, looking up a part or importing an order there sends the part numbers to JLCSearch, and the LCSC numbers
+to EasyEDA. LCSC itself is only ever opened in your browser.
 
 When you choose to fetch KiCad files, the app contacts PartReel, JLCSearch and EasyEDA. It sends them no more than the part
 number or the numbers they gave for it. After an import this happens in the background, unless you untick the box.

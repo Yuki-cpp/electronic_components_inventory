@@ -1,6 +1,6 @@
 /** What the API sends. The Python side is in src/component_inventory/api. */
 
-export type SupplierKey = 'digikey' | 'mouser'
+export type SupplierKey = 'digikey' | 'mouser' | 'lcsc'
 export type FileKind = 'symbol' | 'footprint' | 'model'
 
 /** Where some of a part's KiCad files are from. The files of different sources are never mixed. */
@@ -57,6 +57,8 @@ export interface Session {
 export interface Supplier {
   key: SupplierKey
   name: string
+  /** Whether it can be searched, and has prices and datasheets. */
+  is_shop: boolean
   can_sort: boolean
   is_on: boolean
   is_ready: boolean
@@ -335,7 +337,7 @@ export interface Review {
   rows: ReviewRow[]
   files: { name: string; lines?: number; error: string }[]
   lookup_error: string
-  supplier: { key: SupplierKey; name: string; is_ready: boolean }
+  supplier: { key: SupplierKey; name: string; is_shop: boolean; is_ready: boolean }
   targets: { id: string; description: string; component_type: string; quantity: number }[]
 }
 
@@ -378,6 +380,7 @@ export interface Settings {
     sites: { key: string; name: string; currency: string }[]
   }
   mouser: { is_on: boolean; has_search_key: boolean; has_order_key: boolean }
+  lcsc: { is_on: boolean }
   network: {
     is_on: boolean
     urls: string[]

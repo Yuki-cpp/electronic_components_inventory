@@ -1,17 +1,20 @@
 """The suppliers the app can use, behind one interface, so that the pages do not depend on which one it is."""
 
-from . import digikey, mouser
+from . import digikey, lcsc, mouser
 from .catalog import search_digikey, search_mouser
 from .connection import connect_digikey
 from .database import get_setting
 from .web import SupplierError
 
 NEEDS_ORDER_KEY = 'Add the Mouser key for carts and orders in Settings first.'
+NO_LCSC_ORDERS = 'The app cannot open LCSC orders. Scan the bags, or choose the file of the order.'
 
 
 class DigiKey:
     key = 'digikey'
     name = 'DigiKey'
+    # Whether it can be searched, and has prices and datasheets.
+    is_shop = True
     can_sort = True
 
     def __init__(self):
@@ -46,6 +49,7 @@ class DigiKey:
 class Mouser:
     key = 'mouser'
     name = 'Mouser'
+    is_shop = True
     can_sort = False
     # Mouser's prices follow the account, not a setting.
     site = ''
@@ -90,7 +94,31 @@ class Mouser:
         return next((product['currency'] for product in products if product and product['currency']), '')
 
 
-SUPPLIERS = {supplier.key: supplier for supplier in (DigiKey, Mouser)}
+class Lcsc:
+    """Only what works without LCSC's API: part details, and importing bags and order files."""
+
+    key = 'lcsc'
+    name = 'LCSC'
+    is_shop = False
+    can_sort = False
+    site = ''
+
+    @staticmethod
+    def is_ready():
+        return True
+
+    @staticmethod
+    def can_read_orders():
+        return False
+
+    can_create = can_read_orders
+
+    def finder(self, wanted):
+        return lcsc.Finder()
+
+
+SUPPLIERS = {supplier.key: supplier for supplier in (DigiKey, Mouser, Lcsc)}
+SHOPS = {key: supplier for key, supplier in SUPPLIERS.items() if supplier.is_shop}
 
 
 def is_enabled(key):
@@ -103,8 +131,8 @@ def enabled_suppliers():
 
 
 def ready_suppliers():
-    """Return the suppliers that are turned on and connected. The user chooses if there are several."""
-    return [supplier for supplier in enabled_suppliers() if supplier.is_ready()]
+    """Return the shops that are turned on and connected. The user chooses if there are several."""
+    return [supplier for supplier in enabled_suppliers() if supplier.is_shop and supplier.is_ready()]
 
 
 def names(suppliers):
@@ -118,8 +146,9 @@ def connect(key='', for_orders=False):
 
 def choose_supplier(key='', for_orders=False):
     """Like connect, but without contacting the supplier."""
-    enabled = enabled_suppliers()
-    if not enabled:
+    # Without a choice only a shop will do, because LCSC cannot do everything.
+    enabled = [supplier for supplier in enabled_suppliers() if supplier.is_shop or supplier.key == key]
+    if not enabled and key not in SUPPLIERS:
         raise SupplierError('Turn on DigiKey or Mouser in Settings first.')
     usable = [supplier for supplier in enabled if (supplier.can_read_orders() if for_orders else supplier.is_ready())]
     if key:
@@ -128,6 +157,8 @@ def choose_supplier(key='', for_orders=False):
         if SUPPLIERS[key] not in usable:
             if key == 'mouser' and for_orders:
                 raise SupplierError(NEEDS_ORDER_KEY)
+            if key == 'lcsc':
+                raise SupplierError(NO_LCSC_ORDERS)
             raise SupplierError(f'Connect to {SUPPLIERS[key].name} in Settings first.')
         return SUPPLIERS[key]
     if not usable:
@@ -136,4 +167,4 @@ def choose_supplier(key='', for_orders=False):
 
 
 def search_url(key, part_number):
-    return {'digikey': digikey, 'mouser': mouser}[key].search_url(part_number)
+    return {'digikey': digikey, 'mouser': mouser, 'lcsc': lcsc}[key].search_url(part_number)

@@ -237,10 +237,11 @@ def parse_capacitor_type_from_text(normalized):
     dielectric_match = re.search(r'\b(X7R|X5R|X6S|X7S|X8R|C0G|NP0|Y5V|Z5U)\b', normalized)
     if dielectric_match:
         return dielectric_match.group(1)
-    if 'ALUM' in normalized or 'ELECTROLYTIC' in normalized:
-        return 'Aluminum Electrolytic'
+    # First, because "tantalum" ends like "aluminum" starts.
     if 'TANT' in normalized:
         return 'Tantalum'
+    if 'ALUM' in normalized or 'ELECTROLYTIC' in normalized:
+        return 'Aluminum Electrolytic'
     if 'FILM' in normalized:
         return 'Film'
     if 'POLY' in normalized:

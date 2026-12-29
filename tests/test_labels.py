@@ -44,11 +44,26 @@ class LabelTests(unittest.TestCase):
         # The customer's own number is of no use to find the order.
         self.check(code('KP0-1337', *MOUSER[1:]), order_number='', manufacturer_part_number='LDK320ADU33R')
 
+    def test_lcsc_labels(self):
+        self.check(
+            '{pbn:PICK211019100003,on:SO2110190475,pc:C393099,pm:RLM10JTSMR010,qty:100,mc:,cc:1,pdi:48666438,hp:0}',
+            supplier='lcsc',
+            order_number='SO2110190475',
+            supplier_part_number='C393099',
+            manufacturer_part_number='RLM10JTSMR010',
+            quantity=100,
+        )
+        # Older ones only have LCSC's number, and a value can have a comma or a colon.
+        self.check('{pbn:PICK1,on:SO1,pc:C312270}', manufacturer_part_number='C312270', quantity=0)
+        self.check(
+            '{pc:c1,pm:A,B:1/4W,qty:5}', supplier_part_number='C1', manufacturer_part_number='A,B:1/4W', quantity=5
+        )
+
     def test_a_label_without_a_part_still_has_the_order(self):
         self.check(code('1K72991337', '10K85781337'), order_number='72991337', manufacturer_part_number='', quantity=0)
 
     def test_other_barcodes_are_left_out(self):
-        others = ('', 'https://www.digikey.com', '{pbn:PICK1,on:SO1,pc:C312270,qty:2}', 'PWBP-302 1PWBP-302 Q1')
+        others = ('', 'https://www.digikey.com', '{pbn:PICK1,on:SO1,qty:2}', '{"pc": "C1"}', 'PWBP-302 1PWBP-302 Q1')
         for text in (*others, code('1PABC', 'Q5', '1TLOT'), code('11ZPICK'), code('?', '1K')):
             with self.subTest(text=text):
                 self.assertIsNone(read_label(text))

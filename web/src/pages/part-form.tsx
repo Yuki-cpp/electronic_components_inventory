@@ -31,7 +31,7 @@ export function NewPartPage() {
 }
 
 function NewPart() {
-  const { ready, enabled, can_manage } = useApp()
+  const { lookups, enabled, can_manage } = useApp()
   const [parameters] = useSearchParams()
   // Another page can fill in fields, or name a part to look up.
   const { part_number: wanted = '', supplier = '', copy = '', ...prefill } = Object.fromEntries(parameters)
@@ -61,7 +61,7 @@ function NewPart() {
             : 'Fill it in from its part number, or by hand.'
         }
       />
-      {ready.length > 0 ? (
+      {lookups.length > 0 ? (
         <LookupForm initial={asked} isBusy={lookup.isLoading} onLookUp={setAsked} />
       ) : (
         enabled.length > 0 && (
@@ -101,13 +101,13 @@ function LookupForm({
   isBusy: boolean
   onLookUp: (wanted: { part_number: string; supplier: string }) => void
 }) {
-  const { ready } = useApp()
+  const { lookups } = useApp()
   const [number, setNumber] = useState(initial.part_number)
-  const names = ready.map(({ name }) => name)
+  const names = lookups.map(({ name }) => name)
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
-    onLookUp({ part_number: number.trim(), supplier: button?.value || ready[0].key })
+    onLookUp({ part_number: number.trim(), supplier: button?.value || lookups[0].key })
   }
   return (
     <Card>
@@ -126,16 +126,16 @@ function LookupForm({
               />
             )}
           </LabeledField>
-          {ready.map(({ key, name }) => (
+          {lookups.map(({ key, name }) => (
             <BusyButton
               key={key}
               type="submit"
               value={key}
-              variant={key === ready[0].key ? 'default' : 'outline'}
+              variant={key === lookups[0].key ? 'default' : 'outline'}
               busy={isBusy && initial.supplier === key}
               disabled={isBusy}
             >
-              {ready.length === 1 ? 'Look up' : `Look up on ${name}`}
+              {lookups.length === 1 ? 'Look up' : `Look up on ${name}`}
             </BusyButton>
           ))}
         </form>
@@ -173,7 +173,8 @@ export function EditPartPage() {
 }
 
 function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues; id?: string; isNew?: boolean; supplier?: string }) {
-  const { suggestions } = useApp()
+  const { suggestions, suppliers } = useApp()
+  const hasDatasheets = suppliers.some(({ key, is_shop }) => key === supplier && is_shop)
   const navigate = useNavigate()
   const back = useBack('/parts')
   const isNext: unknown = useLocation().state?.isNext
@@ -189,7 +190,7 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
 
   const save = useChange(
     (_wantsNext: boolean) => {
-      const afterwards = { supplier, download_datasheet: wantsDatasheet, fetch_cad_files: wantsCadFiles }
+      const afterwards = { supplier, download_datasheet: hasDatasheets && wantsDatasheet, fetch_cad_files: wantsCadFiles }
       const body = { ...writeForm(form), ...(supplier !== undefined && afterwards) }
       return isNew
         ? request<{ message: string; id: string }>('parts', { method: 'POST', body })
@@ -301,10 +302,12 @@ function PartForm({ initial, id: oldId, isNew, supplier }: { initial: PartValues
       </Card>
       {supplier !== undefined && (
         <div className="flex flex-wrap gap-x-5 gap-y-3 text-sm">
-          <label className="flex items-center gap-2">
-            <Checkbox checked={wantsDatasheet} onCheckedChange={(checked) => setWantsDatasheet(checked === true)} />
-            Download the datasheet afterwards
-          </label>
+          {hasDatasheets && (
+            <label className="flex items-center gap-2">
+              <Checkbox checked={wantsDatasheet} onCheckedChange={(checked) => setWantsDatasheet(checked === true)} />
+              Download the datasheet afterwards
+            </label>
+          )}
           <label className="flex items-center gap-2">
             <Checkbox checked={wantsCadFiles} onCheckedChange={(checked) => setWantsCadFiles(checked === true)} />
             Fetch KiCad files afterwards

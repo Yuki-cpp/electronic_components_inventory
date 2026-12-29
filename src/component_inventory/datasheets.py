@@ -7,7 +7,7 @@ from flask import current_app
 from .background import Job
 from .database import get_db
 from .parts import get_component, part_numbers
-from .suppliers import connect, ready_suppliers
+from .suppliers import SUPPLIERS, connect, ready_suppliers
 from .web import SupplierError, download_pdf
 
 
@@ -60,7 +60,8 @@ def start_datasheet_downloads(component_ids, supplier_key=''):
 
     The links of parts without one are looked up at the given supplier.
     """
-    connected = bool(ready_suppliers())
+    # LCSC has no links to datasheets without its API.
+    connected = bool(ready_suppliers()) and (supplier_key not in SUPPLIERS or SUPPLIERS[supplier_key].is_shop)
     wanted = [
         component['id']
         for component in (get_component(component_id) for component_id in dict.fromkeys(component_ids))

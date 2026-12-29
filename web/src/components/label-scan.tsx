@@ -17,7 +17,7 @@ interface Scanned extends Label {
 }
 
 export function LabelScan() {
-  const { enabled } = useApp()
+  const { enabled, shops } = useApp()
   const navigate = useNavigate()
   const picker = useRef<HTMLInputElement>(null)
   const [labels, setLabels] = useState<Scanned[]>([])
@@ -34,7 +34,7 @@ export function LabelScan() {
       }
       const reply = await request<{ labels: (Label | null)[] }>('orders/labels', { method: 'POST', body: { codes } })
       const found = reply.labels.flatMap((label, index) => (label ? [{ ...label, code: codes[index] }] : []))
-      if (!found.length) throw new Error('This barcode is not from a DigiKey or Mouser label. Use the square one on the bag.')
+      if (!found.length) throw new Error('This barcode is not from a DigiKey, Mouser or LCSC label. Use the square one on the bag.')
       const usable = found.filter(({ supplier }) => enabled.some(({ key }) => key === supplier))
       if (!usable.length) throw new Error(`This label is from ${found[0].supplier_name}, which is turned off in Settings.`)
       const known = new Set(labels.map(({ code }) => code))
@@ -66,8 +66,10 @@ export function LabelScan() {
       <CardHeader>
         <CardTitle>From the label on a bag</CardTitle>
         <CardDescription>
-          On your phone, take a photo of the square barcode on a {names} bag. One bag is enough to find its whole order. The
-          photo is read on this device and not saved.
+          On your phone, take a photo of the square barcode on a {names} bag.{' '}
+          {shops.length > 0 &&
+            `${enabled.length > shops.length ? `For ${joinNames(shops.map(({ name }) => name))}, one` : 'One'} bag is enough to find its whole order. `}
+          The photo is read on this device and not saved.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -135,8 +137,10 @@ export function LabelScan() {
                 <p className="text-sm text-muted-foreground">
                   {supplier.can_read_orders
                     ? 'These labels have no order number that the app can use.'
-                    : `The app cannot open your ${supplier.name} orders yet.`}{' '}
-                  Scan every bag to import the order.
+                    : supplier.key === 'lcsc'
+                      ? 'The app cannot open your LCSC orders.'
+                      : `The app cannot open your ${supplier.name} orders yet.`}{' '}
+                  Scan every bag to import the order{supplier.key === 'lcsc' && ', or choose its file below'}.
                 </p>
               )}
               <div className="flex flex-wrap gap-2 max-sm:flex-col">

@@ -1,7 +1,11 @@
-"""Reading the square barcodes on the labels of DigiKey and Mouser.
+"""Reading the square barcodes on the labels of DigiKey, Mouser and LCSC.
 
-Both follow the ECIA specification EIGP 114: fields between control characters, each starting with one or two digits
-and a letter that tell what it is. https://forum.digikey.com/t/digikey-product-labels-decoding-digikey-barcodes/41097
+Those of DigiKey and Mouser follow the ECIA specification EIGP 114: fields between control characters, each starting
+with one or two digits and a letter that tell what it is.
+https://forum.digikey.com/t/digikey-product-labels-decoding-digikey-barcodes/41097
+
+LCSC has its own form: {pbn:PICK1,on:SO1,pc:C1234,pm:NAME,qty:100,mc:,cc:1}. After the pick list come the order, LCSC's
+part number, the manufacturer's, the quantity and the customer's own reference. Older labels leave some out.
 """
 
 import re
@@ -19,13 +23,19 @@ QUANTITY, MANUFACTURER = 'Q', '1V'
 DIGIKEY_FIELDS = {DIGIKEY_NUMBER, DIGIKEY_ORDER, '11Z', '12Z', '13Z', '20Z'}
 # The line of the order, and the manufacturer's name.
 MOUSER_FIELDS = {'14K', MANUFACTURER}
+LCSC_RE = re.compile(r'\{(.*)\}', re.DOTALL)
+# A value may have commas itself, so the next name tells where it ends.
+LCSC_FIELD_RE = re.compile(r'(?:^|,)([a-z]{1,5}):(.*?)(?=,[a-z]{1,5}:|,?$)', re.DOTALL)
 
 
 def read_label(text):
-    """Return what the barcode of a label says, or None if it is not one of DigiKey's or Mouser's.
+    """Return what the barcode of a label says, or None if it is none of theirs.
 
     A label without a part, such as that of a whole box, can still have the number of the order.
     """
+    lcsc = LCSC_RE.fullmatch(text.strip())
+    if lcsc:
+        return read_lcsc_label(dict(LCSC_FIELD_RE.findall(lcsc.group(1))))
     fields = read_fields(text)
     if DIGIKEY_FIELDS & fields.keys():
         supplier, order_number = SUPPLIERS['digikey'], fields.get(DIGIKEY_ORDER, '')
@@ -50,6 +60,24 @@ def read_label(text):
         'quantity': read_quantity(fields.get(QUANTITY, '')),
     }
     return label if label['order_number'] or label['manufacturer_part_number'] else None
+
+
+def read_lcsc_label(fields):
+    fields = {name: value.strip() for name, value in fields.items()}
+    number = fields.get('pc', '').upper()
+    if not re.fullmatch(r'C\d{1,12}', number):
+        return None
+    supplier = SUPPLIERS['lcsc']
+    return {
+        'supplier': supplier.key,
+        'supplier_name': supplier.name,
+        'order_number': fields.get('on', '') if re.fullmatch(r'\w{1,40}', fields.get('on', ''), re.ASCII) else '',
+        'reference': fields.get('on', ''),
+        'supplier_part_number': number,
+        'manufacturer_part_number': fields.get('pm') or number,
+        'manufacturer': '',
+        'quantity': read_quantity(fields.get('qty', '')),
+    }
 
 
 def read_fields(text):

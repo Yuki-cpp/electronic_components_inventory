@@ -68,6 +68,11 @@ def details_of(component):
         return {}
 
 
+def maker_of(component):
+    # The name in Chinese follows in brackets.
+    return re.sub(r'\s*\([^()]*\)$', '', details_of(component).get('Manufacturer', ''))
+
+
 def convert(number, component, part_number):
     files = {}
     try:
@@ -84,8 +89,7 @@ def convert(number, component, part_number):
     name = kicad.safe_name(part_number)
     suffixes = {'symbol': '.kicad_sym', 'footprint': '.kicad_mod', 'model': '.step'}
     details = details_of(component)
-    # The name in Chinese follows in brackets.
-    maker = re.sub(r'\s*\([^()]*\)$', '', details.get('Manufacturer', ''))
+    maker = maker_of(component)
     return {
         'source': NAME,
         'files': {kind: (name + suffixes[kind], content) for kind, content in files.items()},

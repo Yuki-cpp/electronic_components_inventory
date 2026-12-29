@@ -40,7 +40,10 @@ export function useApp() {
   const { data } = useOverview()
   if (!data) throw new Error('The overview is not loaded yet.')
   const enabled = data.suppliers.filter((supplier) => supplier.is_on)
-  return { ...data, enabled, ready: enabled.filter((supplier) => supplier.is_ready) }
+  // The ones that can fill in a part from its number. The others can also be searched, and have prices and datasheets.
+  const lookups = enabled.filter((supplier) => supplier.is_ready)
+  const shops = enabled.filter((supplier) => supplier.is_shop)
+  return { ...data, enabled, lookups, shops, ready: shops.filter((supplier) => supplier.is_ready) }
 }
 
 export const usePartList = (query: Record<string, string>) =>

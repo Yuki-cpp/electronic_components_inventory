@@ -7,7 +7,7 @@ from decimal import Decimal
 from difflib import get_close_matches
 from urllib.parse import quote
 
-from . import digikey, kicad, mouser
+from . import digikey, kicad, lcsc, mouser
 from .cad_sources import list_sources
 from .categories import normalize_category
 from .database import MY_FILES, get_db
@@ -205,6 +205,7 @@ def add_related_data(components):
             search_urls={
                 'digikey': digikey.search_url(component_id),
                 'mouser': mouser.search_url(component_id),
+                'lcsc': lcsc.search_url(lcsc_number(custom_fields[component_id]) or component_id),
                 'componentsearch': COMPONENT_SEARCH_URL + quote(component_id, safe=''),
             },
             specs=describe_specs(component),
@@ -227,6 +228,10 @@ def part_numbers(component, supplier_key):
     """Return the numbers to look for at a supplier. Its own number comes first, because it means exactly one part."""
     fields = {field['name'].casefold(): field['value'].strip() for field in component['custom_fields']}
     return fields.get(f'{supplier_key} part number'), fields.get('manufacturer part number'), component['id']
+
+
+def lcsc_number(custom_fields):
+    return next((field['value'] for field in custom_fields if field['name'].casefold() == 'lcsc part number'), '')
 
 
 def find_by_part_number(components, part_number):

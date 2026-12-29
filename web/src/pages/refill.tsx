@@ -18,7 +18,7 @@ import { toast } from 'sonner'
 
 export function RefillPage() {
   const app = useApp()
-  const { ready, enabled, can_manage } = app
+  const { ready, shops, can_manage } = app
   const client = useQueryClient()
   const list = useQuery({ queryKey: ['refill'], queryFn: () => request<RefillList>('refill') })
   const items = list.data?.items ?? []
@@ -144,7 +144,7 @@ export function RefillPage() {
             {ready.some(({ key }) => key === 'mouser') && "Mouser's are for the country of your Mouser account."}
           </p>
           <div className="grid gap-4 lg:grid-cols-2">
-            {(ready.length ? ready : enabled).map((supplier) => (
+            {(ready.length ? ready : shops).map((supplier) => (
               <Buy
                 key={supplier.key}
                 supplier={supplier}

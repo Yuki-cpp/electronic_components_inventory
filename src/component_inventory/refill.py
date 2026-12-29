@@ -8,7 +8,7 @@ from flask import current_app
 
 from .database import get_db
 from .parts import find_by_part_number, find_components, part_numbers
-from .suppliers import SUPPLIERS
+from .suppliers import SHOPS
 from .web import SupplierError
 
 PRICE_LIFETIME = 15 * 60
@@ -36,7 +36,7 @@ def list_refill_items():
                 'supplier': row['supplier'] or '',
                 'numbers': {
                     key: part_numbers(component, key) if component else (row[f'{key}_number'], row['part_number'])
-                    for key in SUPPLIERS
+                    for key in SHOPS
                 },
             }
         )

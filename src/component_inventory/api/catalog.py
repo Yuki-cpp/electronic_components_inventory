@@ -6,7 +6,7 @@ from ..catalog import SORTS, catalog_for, comparable_specs, default_category, de
 from ..database import get_db
 from ..parts import find_by_part_number, find_components
 from ..refill import best_offer, format_unit_price
-from ..suppliers import SUPPLIERS, connect
+from ..suppliers import SHOPS, connect
 from .common import ApiError
 
 bp = Blueprint('catalog', __name__, url_prefix='/api/catalog')
@@ -30,7 +30,7 @@ def search_supplier():
     form = request.args.to_dict()
     supplier_key = form.pop('supplier', '')
     catalog = catalog_for(form)
-    if supplier_key not in SUPPLIERS or catalog is None:
+    if supplier_key not in SHOPS or catalog is None:
         raise ApiError('There is no such search.', status=404)
     category = form.pop('category', '')
     if category not in catalog['categories']:

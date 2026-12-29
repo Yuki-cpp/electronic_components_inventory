@@ -151,7 +151,7 @@ def enrich_order_item(item, product=None):
         category = product['category']
         description = product['description'] or description
         component_type = product['component_type']
-        attribute_source = f'Details from {supplier.name}'
+        attribute_source = f'Details from {product.get("source") or supplier.name}'
     else:
         attributes = {}
         category = ''
@@ -162,10 +162,14 @@ def enrich_order_item(item, product=None):
     specs.update(parse_description(description, component_type))
     mapped = mapped_attribute_values({**attributes, 'Category': category}, component_type)
     specs.update({key: value for key, value in mapped.items() if value})
+    number = item['manufacturer_part_number']
+    if product and number == item['supplier_part_number']:
+        # Some labels only have the supplier's number.
+        number = product['part_number']
     manufacturer = (product or {}).get('manufacturer') or item.get('manufacturer', '')
     fields = [
         ('Manufacturer', manufacturer),
-        ('Manufacturer Part Number', item['manufacturer_part_number']),
+        ('Manufacturer Part Number', number),
         (f'{supplier.name} Part Number', item['supplier_part_number']),
         (f'{supplier.name} Description', description),
     ]
@@ -178,10 +182,14 @@ def enrich_order_item(item, product=None):
         **specs,
         'description': description,
         'manufacturer': manufacturer,
+        'manufacturer_part_number': number,
         'component_type': component_type,
         'category': category,
         'datasheet_url': (product or {}).get('datasheet_url', ''),
-        'product_url': (product or {}).get('url') or search_url(supplier.key, item['manufacturer_part_number']),
+        'product_url': (product or {}).get('url')
+        or search_url(
+            supplier.key, item['supplier_part_number' if supplier.key == 'lcsc' else 'manufacturer_part_number']
+        ),
         'attribute_source': attribute_source,
         'attributes': attributes,
         'custom_fields': fields,

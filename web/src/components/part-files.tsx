@@ -139,6 +139,7 @@ type Source = SupplierKey | 'componentsearch'
 const HINTS: Record<Source, string> = {
   digikey: 'On the DigiKey page, find “EDA/CAD Models”, choose KiCad and download the zip.',
   mouser: 'On the Mouser page, click “ECAD Model” and download the zip for KiCad. You may have to sign in first.',
+  lcsc: 'On the LCSC page, look for the KiCad files among the part’s CAD models. LCSC may only offer EasyEDA’s, which “Fetch” gets for you.',
   componentsearch: 'On Component Search Engine, sign in, open the part and download its model as a zip.',
 }
 const WATCH_TIME = 30 * 60 * 1000

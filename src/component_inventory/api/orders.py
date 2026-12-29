@@ -19,6 +19,7 @@ from ..import_review import (
     store_import_review,
 )
 from ..labels import order_lines, read_label
+from ..lcsc import parse_order_file
 from ..orders import enrich_order_items, merge_orders, parse_sales_order_pdf
 from ..parts import find_components, insert_component, part_exists
 from ..stock_history import record_change
@@ -122,6 +123,35 @@ def import_bags():
     return {'token': store_import_review({'items': merge_orders(order_lines(labels)), 'files': []})}
 
 
+@bp.post('/file')
+def upload_order_file():
+    """Read an order that the user downloaded from LCSC's website."""
+    request.max_content_length = MAX_UPLOAD
+    upload = request.files.get('file')
+    if upload is None or not upload.filename:
+        raise ApiError('Choose the CSV file of an LCSC order.')
+    supplier = SUPPLIERS['lcsc']
+    if not is_enabled(supplier.key):
+        raise ApiError(f'Turn on {supplier.name} in Settings first.')
+    order_number = text_field(request.form, 'order_number').lstrip('#').upper()
+    if not re.fullmatch(r'[A-Z0-9]{0,40}', order_number):
+        raise ApiError('An LCSC order number has only letters and digits. You can leave it out.')
+    file_data = upload.read(MAX_ORDER_PDF + 1)
+    if len(file_data) > MAX_ORDER_PDF:
+        raise ApiError(f'The file must be smaller than {MAX_ORDER_PDF // (1024 * 1024)} MB.')
+    try:
+        items = parse_order_file(file_data, order_number)
+    except ValueError as error:
+        raise ApiError(str(error)) from None
+    if len(items) > MAX_LINES:
+        raise ApiError(f'This order has more than {MAX_LINES} lines, which is too many to import.')
+    return {
+        'token': store_import_review(
+            {'items': merge_orders([(f'order {order_number}' if order_number else 'the file', items)]), 'files': []}
+        )
+    }
+
+
 def read_codes():
     codes = body().get('codes')
     if not isinstance(codes, list) or not all(isinstance(code, str) for code in codes):
@@ -149,7 +179,12 @@ def review_order():
         'rows': rows,
         'files': review['files'],
         'lookup_error': review['lookup_error'],
-        'supplier': {'key': supplier.key, 'name': supplier.name, 'is_ready': supplier.is_ready()},
+        'supplier': {
+            'key': supplier.key,
+            'name': supplier.name,
+            'is_shop': supplier.is_shop,
+            'is_ready': supplier.is_ready(),
+        },
         'targets': [
             {key: component[key] for key in ('id', 'description', 'component_type', 'quantity')}
             for component in components

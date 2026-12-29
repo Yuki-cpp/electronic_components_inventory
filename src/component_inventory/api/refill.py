@@ -22,7 +22,7 @@ from ..refill import (
     price_summary,
 )
 from ..stock_history import write_time
-from ..suppliers import NEEDS_ORDER_KEY, SUPPLIERS, connect, ready_suppliers
+from ..suppliers import NEEDS_ORDER_KEY, SHOPS, connect, ready_suppliers
 from ..web import NoAnswerError, SupplierError
 from .common import ApiError, body, count_parts, text_field, text_list
 from .parts import NOT_FOUND, describe_part
@@ -58,7 +58,7 @@ def add_refill_item():
             raise ApiError(NOT_FOUND, status=404)
         add_component(component)
     elif part_number:
-        numbers = {key: text_field(form, f'{key}_number') or None for key in SUPPLIERS}
+        numbers = {key: text_field(form, f'{key}_number') or None for key in SHOPS}
         add_found_part(part_number, numbers, text_field(form, 'description'), text_field(form, 'component_type'))
     else:
         raise ApiError('Choose a part.')
@@ -80,7 +80,7 @@ def change_refill_items():
     elif 'supplier' in form:
         # An empty choice means the cheapest one. Without an item, the choice is for the whole list.
         supplier_key = text_field(form, 'supplier')
-        if supplier_key and supplier_key not in SUPPLIERS:
+        if supplier_key and supplier_key not in SHOPS:
             raise ApiError('Choose a supplier.')
         db.execute("UPDATE refill_items SET supplier = ? WHERE id = ? OR ? = ''", (supplier_key, item, item))
     else:
@@ -187,7 +187,7 @@ def rows_to_buy(supplier_key, shown):
     shown has the items the page showed for this supplier, so that exactly those are bought.
     """
     items = list_refill_items()
-    name = SUPPLIERS[supplier_key].name
+    name = SHOPS[supplier_key].name
     if shown:
         # Even if another supplier can no longer be reached.
         rows = price_items([item for item in items if str(item['id']) in shown], connect(supplier_key))

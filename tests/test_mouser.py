@@ -70,7 +70,8 @@ class MouserTestCase(AppTestCase):
 class SettingsTests(MouserTestCase):
     def test_suppliers_are_turned_on_and_off_separately(self):
         self.assertEqual(
-            {key: supplier['is_on'] for key, supplier in self.suppliers().items()}, {'digikey': True, 'mouser': False}
+            {key: supplier['is_on'] for key, supplier in self.suppliers().items()},
+            {'digikey': True, 'mouser': False, 'lcsc': False},
         )
         self.assertEqual(self.turn('mouser', True), 'Mouser is now on.')
         self.assertEqual(self.turn('digikey', False), 'DigiKey is now off.')
@@ -115,7 +116,7 @@ class SettingsTests(MouserTestCase):
         self.online(digikey=FakeDigiKey(product('OLD')))
         self.assertEqual(
             {key: supplier['is_ready'] for key, supplier in self.suppliers().items()},
-            {'digikey': True, 'mouser': False},
+            {'digikey': True, 'mouser': False, 'lcsc': False},
         )
         prices = self.prices()
         self.assertEqual(list(prices['suppliers']), ['digikey'])

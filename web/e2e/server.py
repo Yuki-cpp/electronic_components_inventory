@@ -1,4 +1,4 @@
-"""The real app with made-up parts, and with stand-ins instead of DigiKey and Mouser.
+"""The real app with made-up parts, and with stand-ins instead of DigiKey, Mouser and JLCSearch.
 
 It is for the browser tests, for screenshots and for working on the interface. It never contacts a website, and its
 inventory is a new temporary one each time. Run it with: uv run python web/e2e/server.py [port]
@@ -120,6 +120,14 @@ class FakeInternet:
     def __init__(self):
         self.urlopen = web.urlopen
         self.cad_sites = FakeCadSites('ATMEGA328P-AU', pins=32)
+        described = {'package': '0603', 'category': 'Resistors', 'subcategory': 'Chip Resistor - Surface Mount'}
+        described['description'] = (
+            '-55℃~+155℃ 10kΩ 100mW 75V Thick Film Resistor ±1% 0603 Chip Resistor - Surface Mount ROHS'
+        )
+        self.cad_sites.numbers += [
+            {'lcsc': 25804, 'mfr': 'NEW-10K-0603', 'stock': 7, **described},
+            {'lcsc': 2480, 'mfr': 'SS14', 'stock': 7},
+        ]
         new = {'id': 'NEW-10K-0603', 'description': 'RES 10K OHM 1% 1/10W 0603'}
         items = [*PARTS, new]
         self.digikey = FakeDigiKey(
@@ -267,6 +275,7 @@ def main():
                     use_mouser='yes',
                     mouser_search_key=SEARCH_KEY,
                     mouser_order_key=ORDER_KEY,
+                    use_lcsc='yes',
                 )
             fill(app)
         with app.app_context():
