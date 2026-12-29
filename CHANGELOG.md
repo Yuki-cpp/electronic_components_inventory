@@ -14,6 +14,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   you own, and one button puts what is missing on the refill list. Parts that are on order already are left out.
 - **Build a project:** the app lists the parts drawer by drawer, so that you can tick them off on your phone, and then takes
   them from your stock. A build can be undone as a whole, and past builds stay listed.
+- **Power budget:** on a project's page, choose "Plan the power". Enter the battery or power supply, the regulators, and what
+  each part draws. You see how much of each supply is used, what the regulators turn into heat, and how long the battery
+  lasts. Parts that sleep most of the time count with their average. A current you entered in one project is offered in others.
 - **Backup and restore:** Settings > Data saves everything as one file, and restores such a file. Use it to be safe, or to move
   to another computer or a server. Your password and the network access stay as they are when you restore.
 - **Automatic backups:** before a new version upgrades your inventory, the app saves a copy of it. It does the same before you

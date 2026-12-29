@@ -16,6 +16,7 @@ computer.
 - **DigiKey, Mouser and LCSC import** from an order number, a photo of the label on a bag, DigiKey order PDFs or an LCSC order
   file, with part details, and with datasheets from DigiKey and Mouser
 - **Projects** with a parts list, notes, photos and files. See what is missing, and take the parts from your stock when you build
+- **Power budget** of a project: the load on each supply, the heat in its regulators, and the battery life
 - **Search and refill** from an empty matrix cell or your parts list, with the prices of DigiKey and Mouser, and one DigiKey
   list or Mouser cart for many parts
 - **KiCad files** for each part, fetched from PartReel and EasyEDA or added by you, merged into one symbol library and one footprint library with the 3D
@@ -295,6 +296,22 @@ Large photos are made smaller before they are saved. A deleted project can be re
 the last ten.
 
 ![A project, with its parts, what is missing for two units, and its notes](docs/screenshots/project.png)
+
+#### Power budget
+
+**Plan the power** on a project's page opens its power budget. Start with the power source, such as a battery or a USB socket,
+and add a rail for each regulator. Then enter what one piece of each part draws, such as `20 mA` or `5 uA`. A number without a
+unit is in mA.
+
+- **The load** on a rail counts every part on it as active at once. Enter the most a rail can give to see when it is too much.
+- **The battery life** uses the average. For a part that sleeps, enter its current asleep and how much of the time it is active.
+- **Regulators:** a linear one takes as much current as it gives. A switching one takes what its efficiency and the two
+  voltages need. Enter the current it uses itself too, because it matters for a device that sleeps most of the time.
+
+It is an estimate. Real batteries give less when they are cold, old or heavily loaded, so enter a usable capacity below 100%
+to be safe. Efficiency also drops when a switching regulator has little to do.
+
+![A power budget, with the battery life, the load on each rail and what each part draws](docs/screenshots/power-budget.png)
 
 ### Refill
 

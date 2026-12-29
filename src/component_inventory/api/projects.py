@@ -10,6 +10,7 @@ from flask import Blueprint, request, send_file
 from ..database import get_db
 from ..forms import whole_number
 from ..parts import find_by_part_number, find_components, get_component
+from ..power import get_load
 from ..projects import (
     MAX_DELETED,
     MAX_LINES,
@@ -293,11 +294,13 @@ def change_part(project_id, line_id):
 def remove_part(project_id, line_id):
     require_project(project_id)
     line = require_line(project_id, line_id)
+    load = get_load(line_id)
     db = get_db()
     db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
     touch(db, project_id)
     db.commit()
-    return {'message': f'{line["component_id"] or line["part_number"]} was removed from the project.'}
+    # What it draws is sent along, so that Undo can bring that back too.
+    return {'message': f'{line["component_id"] or line["part_number"]} was removed from the project.', 'load': load}
 
 
 @bp.post('/<int:project_id>/refill')

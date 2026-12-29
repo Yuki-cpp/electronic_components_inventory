@@ -240,6 +240,28 @@ def init_db(db):
             quantity INTEGER NOT NULL,
             change_id INTEGER NOT NULL
         );
+        -- What supplies a project: its source, which nothing feeds, and the regulators behind it.
+        CREATE TABLE IF NOT EXISTS project_rails (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('source', 'linear', 'switching')),
+            fed_by INTEGER REFERENCES project_rails(id) ON DELETE CASCADE,
+            voltage_v TEXT NOT NULL,
+            max_current_a TEXT,
+            efficiency_percent TEXT,
+            own_current_a TEXT,
+            battery_mah TEXT,
+            usable_percent TEXT
+        );
+        -- What one piece of a part draws, and from which rail.
+        CREATE TABLE IF NOT EXISTS project_loads (
+            line_id INTEGER PRIMARY KEY REFERENCES project_parts(id) ON DELETE CASCADE,
+            rail_id INTEGER REFERENCES project_rails(id) ON DELETE SET NULL,
+            current_a TEXT,
+            sleep_current_a TEXT,
+            active_percent TEXT
+        );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             renewed_at REAL NOT NULL,
@@ -254,6 +276,7 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_project_parts_component ON project_parts(component_id);
         CREATE INDEX IF NOT EXISTS idx_project_files_project ON project_files(project_id);
         CREATE INDEX IF NOT EXISTS idx_project_builds_project ON project_builds(project_id);
+        CREATE INDEX IF NOT EXISTS idx_project_rails_project ON project_rails(project_id);
         CREATE INDEX IF NOT EXISTS idx_build_parts_build ON build_parts(build_id);
         CREATE INDEX IF NOT EXISTS idx_build_parts_component ON build_parts(component_id);
         """

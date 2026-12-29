@@ -19,6 +19,7 @@ import { LocationsPage } from '@/pages/locations'
 import { MatrixPage } from '@/pages/matrix'
 import { EditPartPage, NewPartPage } from '@/pages/part-form'
 import { PartsPage } from '@/pages/parts'
+import { PowerPage } from '@/pages/power'
 import { ProjectPage } from '@/pages/project'
 import { ProjectsPage } from '@/pages/projects'
 import { RefillPage } from '@/pages/refill'
@@ -94,6 +95,7 @@ function SignedIn() {
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/build" element={<BuildPage />} />
+        <Route path="/projects/:id/power" element={<PowerPage />} />
         <Route path="/refill" element={<RefillPage />} />
         <Route path="/library" element={<LibraryPage />} />
         <Route path="/import" element={<ImportPage />} />

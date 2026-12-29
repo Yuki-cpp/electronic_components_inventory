@@ -11,6 +11,7 @@ import { QuantityInput } from '@/components/quantity-input'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { request } from '@/lib/api'
+import { loadInput, saveLoad, type SavedLoad } from '@/lib/power'
 import { MAX_PER_UNIT, MAX_UNITS } from '@/lib/projects'
 import { useChange } from '@/lib/queries'
 import { count, partUrl } from '@/lib/text'
@@ -70,13 +71,17 @@ export function ProjectParts({ data }: { data: ProjectDetails }) {
   const change = useChange(({ id, ...body }: { id: number; quantity?: number; note?: string; component_id?: string }) =>
     request(`projects/${project.id}/parts/${id}`, { method: 'PATCH', body }),
   )
-  const add = useChange((line: ProjectLine) => {
+  const bringBack = useChange(async ({ line, load }: { line: ProjectLine; load: SavedLoad | null }) => {
     const { component, part_number, description, note, quantity } = line
     const part = component ? { component_id: component.id } : { part_number, description }
-    return request(`projects/${project.id}/parts`, { method: 'POST', body: { parts: [{ ...part, note, quantity }] } })
+    const { ids } = await request<{ ids: number[] }>(`projects/${project.id}/parts`, {
+      method: 'POST',
+      body: { parts: [{ ...part, note, quantity }] },
+    })
+    if (load) await saveLoad(project.id, ids[0], loadInput(load))
   })
   const remove = useChange((line: ProjectLine) =>
-    request<{ message: string }>(`projects/${project.id}/parts/${line.id}`, { method: 'DELETE' }),
+    request<{ message: string; load: SavedLoad | null }>(`projects/${project.id}/parts/${line.id}`, { method: 'DELETE' }),
   )
   return (
     <ul aria-label="Parts of the project" className="divide-y rounded-lg border">
@@ -101,8 +106,11 @@ export function ProjectParts({ data }: { data: ProjectDetails }) {
           }
           onRemove={() =>
             remove.mutate(line, {
-              onSuccess: ({ message }) =>
-                void toast.success(message, { duration: 15_000, action: { label: 'Undo', onClick: () => add.mutate(line) } }),
+              onSuccess: ({ message, load }) =>
+                void toast.success(message, {
+                  duration: 15_000,
+                  action: { label: 'Undo', onClick: () => bringBack.mutate({ line, load }) },
+                }),
             })
           }
         />

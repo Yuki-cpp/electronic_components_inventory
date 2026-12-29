@@ -1,0 +1,379 @@
+import { cn } from 'cn'
+import { ArrowLeftIcon, CheckIcon, PencilIcon, PlusIcon, Trash2Icon, TriangleAlertIcon, ZapIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { Link, useParams } from 'react-router'
+import { toast } from 'sonner'
+
+import { ConfirmDialog, Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
+import { RailForm } from '@/components/rail-form'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { request } from '@/lib/api'
+import {
+  currentInput,
+  isPassive,
+  loadInput,
+  railTree,
+  saveLoad,
+  showCurrent,
+  showDuration,
+  showPower,
+  usePower,
+  type Load,
+  type LoadInput,
+  type PowerBudget,
+  type Rail,
+} from '@/lib/power'
+import { useChange } from '@/lib/queries'
+import { count, partUrl } from '@/lib/text'
+
+export function PowerPage() {
+  const { id = '' } = useParams()
+  const { data, error } = usePower(id)
+  return (
+    <Page>
+      <Link to={`/projects/${id}`} className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeftIcon className="size-4" aria-hidden /> {data?.name ?? 'The project'}
+      </Link>
+      {data ? <Budget project={id} data={data} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the power budget" />}
+    </Page>
+  )
+}
+
+function Budget({ project, data }: { project: string; data: PowerBudget }) {
+  const { rails, loads, battery_hours } = data
+  // A rail to change, or 'new'.
+  const [editing, setEditing] = useState<Rail | 'new' | null>(null)
+  const source = rails.find(({ kind }) => kind === 'source')
+  return (
+    <>
+      <PageHeader title="Power budget" text="What one unit draws from each supply, and how long a battery lasts. It is an estimate from what you enter.">
+        {source && (
+          <Button className="pointer-coarse:h-11" onClick={() => setEditing('new')}>
+            <PlusIcon /> Add a rail
+          </Button>
+        )}
+      </PageHeader>
+      {source ? (
+        <>
+          <Figures source={source} hours={battery_hours} />
+          <Rails project={project} rails={rails} onEdit={setEditing} />
+          <Loads project={project} rails={rails} loads={loads} />
+        </>
+      ) : (
+        <Empty icon={ZapIcon} title="What powers it?">
+          <p className="mb-4">Start with the battery or power supply. Then add the regulators, and what each part draws.</p>
+          <Button className="pointer-coarse:h-11" onClick={() => setEditing('new')}>
+            <PlusIcon /> Add the power source
+          </Button>
+        </Empty>
+      )}
+      {editing && <RailForm project={project} rails={rails} rail={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+    </>
+  )
+}
+
+function Figures({ source, hours }: { source: Rail; hours: number | null }) {
+  const lasts = hours !== null ? showDuration(hours) : source.battery_mah ? 'No load yet' : 'No battery'
+  const figures = [
+    ['Battery life', lasts, hours !== null && hours >= 48 ? `${Math.round(hours).toLocaleString('en-US')} hours` : ''],
+    ['Everything active', showCurrent(source.current_a), `${showPower(source.power_w)} from ${source.name}`],
+    ['On average', showCurrent(source.average_a), 'Counts the time asleep'],
+  ]
+  return (
+    <dl className="grid gap-3 sm:grid-cols-3">
+      {figures.map(([label, value, note]) => (
+        <div key={label} className="rounded-xl border bg-muted/30 p-4">
+          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dd className="text-2xl font-semibold tracking-tight">{value}</dd>
+          {note && <dd className="text-xs text-muted-foreground wrap-anywhere">{note}</dd>}
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+const KINDS = { source: 'Power source', linear: 'Linear regulator', switching: 'Switching regulator' }
+const STATES = {
+  ok: { text: 'text-success', bar: 'bg-success' },
+  'nearly-full': { text: 'text-warning', bar: 'bg-warning' },
+  over: { text: 'text-destructive', bar: 'bg-destructive' },
+  'no-limit': { text: 'text-muted-foreground', bar: '' },
+}
+
+function Rails({ project, rails, onEdit }: { project: string; rails: Rail[]; onEdit: (rail: Rail) => void }) {
+  const [deleting, setDeleting] = useState<Rail | null>(null)
+  const remove = useChange(
+    (rail: Rail) => request<{ message: string }>(`projects/${project}/power/rails/${rail.id}`, { method: 'DELETE' }),
+    { onSuccess: ({ message }) => void toast.success(message) },
+  )
+  const feeders = new Set(rails.map(({ fed_by }) => fed_by))
+  return (
+    <section aria-label="Supply rails" className="space-y-3">
+      <h2 className="font-semibold">Supply rails</h2>
+      <ul className="divide-y rounded-lg border">
+        {railTree(rails).map(({ rail, depth }) => (
+          <li key={rail.id} aria-label={rail.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 p-3 pl-4 text-sm md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto]">
+            <div className="min-w-0" style={{ paddingLeft: `${Math.min(depth, 4) * 1.25}rem` }}>
+              <p className="font-medium wrap-anywhere">
+                {rail.name} {rail.name.replace(/\s/g, '') !== `${rail.voltage_v}V` && <span className="font-normal text-muted-foreground">{rail.voltage_v} V</span>}
+              </p>
+              <p className="text-xs text-muted-foreground wrap-anywhere">
+                {KINDS[rail.kind]}
+                {rail.fed_by !== null && ` from ${rails.find(({ id }) => id === rail.fed_by)?.name}`}
+                {rail.efficiency_percent && `, ${rail.efficiency_percent}% efficient`}
+                {rail.battery_mah && `, ${Number(rail.battery_mah).toLocaleString('en-US')} mAh`}
+              </p>
+            </div>
+            <Meter rail={rail} />
+            <div className="col-start-2 row-start-1 flex md:col-start-3">
+              <Button variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={`Change ${rail.name}`} onClick={() => onEdit(rail)}>
+                <PencilIcon />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="pointer-coarse:size-11"
+                aria-label={`Delete ${rail.name}`}
+                title={feeders.has(rail.id) ? 'It feeds another rail' : undefined}
+                disabled={feeders.has(rail.id)}
+                onClick={() => setDeleting(rail)}
+              >
+                <Trash2Icon />
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <ConfirmDialog
+        open={!!deleting}
+        title={`Delete ${deleting?.name}?`}
+        text="Its parts keep their currents, but are on no rail until you choose another one."
+        action="Delete rail"
+        busy={remove.isPending}
+        onConfirm={() => deleting && remove.mutate(deleting, { onSettled: () => setDeleting(null) })}
+        onClose={() => setDeleting(null)}
+      />
+    </section>
+  )
+}
+
+function Meter({ rail }: { rail: Rail }) {
+  const { text, bar } = STATES[rail.state]
+  const Icon = rail.state === 'ok' ? CheckIcon : TriangleAlertIcon
+  const percent = rail.percent === null ? null : Math.round(rail.percent)
+  return (
+    <div className="col-span-full space-y-1.5 md:col-span-1">
+      <div className="flex flex-wrap justify-between gap-x-3">
+        <span className="tabular-nums">
+          {showCurrent(rail.current_a)}
+          {rail.max_current_a && <span className="text-muted-foreground"> of {currentInput(rail.max_current_a)}</span>}
+        </span>
+        <span className={cn('flex items-center gap-1.5', text)}>
+          {percent === null ? (
+            'No limit entered'
+          ) : (
+            <>
+              <Icon className="size-3.5 shrink-0" aria-hidden />
+              {rail.state === 'over' ? `Too much: ${percent}%` : rail.state === 'nearly-full' ? `Nearly full: ${percent}%` : `${percent}%`}
+            </>
+          )}
+        </span>
+      </div>
+      {percent !== null && (
+        <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+          <div
+            className={cn('h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none', bar)}
+            style={{ width: `${Math.min(100, rail.percent!)}%` }}
+          />
+        </div>
+      )}
+      {!!rail.heat_w && rail.current_a > 0 && (
+        <p className="text-xs text-muted-foreground">The regulator turns {showPower(rail.heat_w)} into heat</p>
+      )}
+    </div>
+  )
+}
+
+const COLUMNS = 'md:grid-cols-[minmax(0,1fr)_9rem_7rem_7rem_5rem_5.5rem]'
+
+function Loads({ project, rails, loads }: { project: string; rails: Rail[]; loads: Load[] }) {
+  const passive = loads.filter(isPassive)
+  const others = loads.filter((load) => !isPassive(load))
+  const blank = others.filter(({ current_a }) => current_a === null).length
+  const lost = loads.filter(({ current_a, rail_id }) => current_a !== null && rail_id === null).length
+  const [isOpen, setIsOpen] = useState(() => passive.some(({ current_a }) => current_a !== null))
+  const list = (items: Load[], label: string) => (
+    <ul aria-label={label} className="divide-y">
+      {items.map((load) => (
+        <LoadRow key={load.line_id} project={project} rails={rails} load={load} />
+      ))}
+    </ul>
+  )
+  return (
+    <section aria-label="What the parts draw" className="space-y-3">
+      <div className="space-y-1">
+        <h2 className="font-semibold">What each part draws</h2>
+        <p className="text-sm text-muted-foreground">
+          Per piece, from its datasheet or your own measurement. A number without a unit is in mA. For a part that sleeps, add
+          its current asleep and how much of the time it is active.
+        </p>
+      </div>
+      {(blank > 0 || lost > 0) && (
+        <p className="flex items-start gap-1.5 text-sm text-warning">
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {[
+            blank > 0 && `${count(blank, 'part')} without a current.`,
+            lost > 0 && `${count(lost, 'part')} on no rail, so not counted.`,
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        </p>
+      )}
+      {!loads.length && (
+        <Empty icon={ZapIcon} title="No parts yet">
+          <Link to={`/projects/${project}`}>Add parts to the project</Link> first.
+        </Empty>
+      )}
+      {others.length > 0 && (
+        <div className="rounded-lg border">
+          <div aria-hidden className={cn('hidden gap-3 border-b bg-muted/40 py-2 pr-3 pl-4 text-xs text-muted-foreground md:grid', COLUMNS)}>
+            <span>Part</span>
+            <span>Rail</span>
+            <span>Active</span>
+            <span>Asleep</span>
+            <span>Time active</span>
+            <span className="text-right">All pieces</span>
+          </div>
+          {list(others, 'Parts and their currents')}
+        </div>
+      )}
+      {passive.length > 0 && (
+        <details open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)} className="rounded-lg border">
+          <summary className="px-4 py-3 text-sm text-muted-foreground">
+            {count(passive.length, 'resistor, capacitor or inductor', 'resistors, capacitors and inductors')}, which usually need no current
+          </summary>
+          <div className="border-t">{list(passive, 'Resistors, capacitors and inductors')}</div>
+        </details>
+      )}
+    </section>
+  )
+}
+
+function LoadRow({ project, rails, load }: { project: string; rails: Rail[]; load: Load }) {
+  const change = useChange((values: LoadInput) => saveLoad(project, load.line_id, values))
+  const { known, part_number } = load
+  const label = 'text-xs text-muted-foreground md:hidden'
+  return (
+    <li className={cn('grid grid-cols-3 items-center gap-3 p-3 pl-4 text-sm', COLUMNS)}>
+      <div className="col-span-full min-w-0 md:col-span-1">
+        <p className="wrap-anywhere">
+          {load.pieces > 1 && <span className="text-muted-foreground">{load.pieces.toLocaleString('en-US')} × </span>}
+          {load.component_id ? (
+            <Link to={partUrl(load.component_id)} className="font-medium underline-offset-4 hover:underline">
+              {part_number}
+            </Link>
+          ) : (
+            <span className="font-medium">{part_number}</span>
+          )}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">{[load.description, load.note].filter(Boolean).join(' · ')}</p>
+        {known && (
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto justify-start p-0 text-left text-xs whitespace-normal pointer-coarse:py-2"
+            aria-label={`Use the current of ${part_number} from ${known.project}`}
+            onClick={() => {
+              const { rail_id: _rail, ...values } = loadInput({ ...known, rail_id: null })
+              change.mutate(values)
+            }}
+          >
+            Use {currentInput(known.current_a)}, as in {known.project}
+          </Button>
+        )}
+      </div>
+      <div className="col-span-2 md:col-span-1">
+        <span className={label}>Rail</span>
+        <NativeSelect
+          aria-label={`Rail of ${part_number}`}
+          className="pointer-coarse:h-11"
+          aria-invalid={load.current_a !== null && load.rail_id === null}
+          value={load.rail_id ?? ''}
+          onChange={(event) => change.mutate({ rail_id: event.target.value })}
+        >
+          <NativeSelectOption value="">Choose…</NativeSelectOption>
+          {railTree(rails).map(({ rail }) => (
+            <NativeSelectOption key={rail.id} value={rail.id}>
+              {rail.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+      <div className="md:order-last md:text-right">
+        <span className={cn(label, 'block')}>All pieces</span>
+        <span className="tabular-nums">{load.current_a === null ? '–' : showCurrent(Number(load.current_a) * load.pieces)}</span>
+      </div>
+      <div>
+        <span className={label}>Active</span>
+        <SavedInput
+          aria-label={`Current of ${part_number}`}
+          placeholder="e.g. 20 mA"
+          value={currentInput(load.current_a)}
+          onSave={(current_a) => change.mutateAsync({ current_a })}
+        />
+      </div>
+      <div>
+        <span className={label}>Asleep</span>
+        <SavedInput
+          aria-label={`Current of ${part_number} asleep`}
+          placeholder="0 mA"
+          value={currentInput(load.sleep_current_a)}
+          onSave={(sleep_current_a) => change.mutateAsync({ sleep_current_a })}
+        />
+      </div>
+      <div>
+        <span className={label}>Time active</span>
+        <SavedInput
+          aria-label={`Percent of the time that ${part_number} is active`}
+          placeholder="100%"
+          value={load.active_percent === null ? '' : `${load.active_percent}%`}
+          onSave={(text) => change.mutateAsync({ active_percent: text.replace(/\s*%$/, '') })}
+        />
+      </div>
+    </li>
+  )
+}
+
+/** A text that is saved when the field is left or Enter is pressed. It then shows what the app made of it. */
+function SavedInput({ value, onSave, ...props }: Omit<ComponentProps<typeof Input>, 'value' | 'onChange'> & { value: string; onSave: (text: string) => Promise<unknown> }) {
+  const [text, setText] = useState(value)
+  const latest = useRef(value)
+  const sent = useRef(value)
+  useEffect(() => {
+    latest.current = value
+    sent.current = value
+    setText(value)
+  }, [value])
+  const save = async () => {
+    const wanted = text.trim()
+    if (wanted === sent.current) return
+    sent.current = wanted
+    // What went wrong is shown already. The field goes back to what is saved.
+    await onSave(wanted).catch(() => undefined)
+    sent.current = latest.current
+    setText((now) => (now.trim() === wanted ? latest.current : now))
+  }
+  return (
+    <Input
+      {...props}
+      autoComplete="off"
+      className="pointer-coarse:h-11"
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={() => void save()}
+      onKeyDown={(event) => event.key === 'Enter' && void save()}
+    />
+  )
+}

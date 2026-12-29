@@ -1,0 +1,128 @@
+/** The power budget of a project. The Python side is in src/component_inventory/power.py, which does the calculations. */
+import { useQuery } from '@tanstack/react-query'
+
+import { request } from './api'
+
+export type RailKind = 'source' | 'linear' | 'switching'
+
+/** A supply of the project. What was entered is decimal text in amperes, volts and percent. */
+export interface Rail {
+  id: number
+  name: string
+  kind: RailKind
+  /** The rail before it. Only the source has none. */
+  fed_by: number | null
+  voltage_v: string
+  max_current_a: string | null
+  efficiency_percent: string | null
+  own_current_a: string | null
+  battery_mah: string | null
+  usable_percent: string | null
+  /** With everything active at once. */
+  current_a: number
+  average_a: number
+  power_w: number
+  /** How much of what it can give is used, if that is known. */
+  percent: number | null
+  /** What its regulator turns into heat. The source has none. */
+  heat_w: number | null
+  state: 'ok' | 'nearly-full' | 'over' | 'no-limit'
+}
+
+export interface SavedLoad {
+  rail_id: number | null
+  current_a: string | null
+  sleep_current_a: string | null
+  active_percent: string | null
+}
+
+/** A part of the project, with what one piece of it draws. */
+export interface Load extends SavedLoad {
+  line_id: number
+  pieces: number
+  component_id: string | null
+  component_type: string | null
+  part_number: string
+  description: string
+  note: string
+  /** What the same part draws in another project, while nothing is entered here. */
+  known: (Omit<SavedLoad, 'rail_id'> & { project: string }) | null
+}
+
+export interface PowerBudget {
+  name: string
+  rails: Rail[]
+  loads: Load[]
+  battery_hours: number | null
+}
+
+export type LoadInput = Partial<Record<keyof SavedLoad, string>>
+
+export const usePower = (project: string) =>
+  useQuery({
+    queryKey: ['project', project, 'power'],
+    queryFn: ({ signal }) => request<PowerBudget>(`projects/${encodeURIComponent(project)}/power`, { signal }),
+  })
+
+export const saveLoad = (project: number | string, line: number, body: LoadInput) =>
+  request(`projects/${project}/power/loads/${line}`, { method: 'PATCH', body })
+
+const PASSIVE = new Set(['Resistors', 'Capacitors', 'Inductors'])
+
+/** Whether a part usually draws nothing that is worth entering. */
+export const isPassive = (load: Load) => PASSIVE.has(load.component_type ?? '')
+
+const STEPS = [
+  [1, ''],
+  [1e-3, 'm'],
+  [1e-6, 'µ'],
+  [1e-9, 'n'],
+] as const
+
+function withUnit(value: number, unit: string, digits: number) {
+  if (!value) return `0 ${unit}`
+  const [factor, prefix] = STEPS.find(([factor]) => value >= factor * (1 - 1e-9)) ?? STEPS[3]
+  const number = Number((value / factor).toPrecision(digits))
+  return `${number.toLocaleString('en-US', { maximumFractionDigits: 12, useGrouping: false })} ${prefix}${unit}`
+}
+
+export const showCurrent = (amperes: number) => withUnit(amperes, 'A', 3)
+export const showPower = (watts: number) => withUnit(watts, 'W', 3)
+
+/** A saved current as the user would type it, with all of its digits. */
+export const currentInput = (amperes: string | null) => (amperes === null ? '' : withUnit(Number(amperes), 'A', 12))
+
+/** What was saved for a part, in the form it is sent in. */
+export const loadInput = ({ rail_id, current_a, sleep_current_a, active_percent }: SavedLoad): LoadInput => ({
+  rail_id: rail_id === null ? '' : String(rail_id),
+  current_a: currentInput(current_a),
+  sleep_current_a: currentInput(sleep_current_a),
+  active_percent: active_percent ?? '',
+})
+
+/** How long a battery lasts, in the unit that suits it. */
+export function showDuration(hours: number) {
+  const [number, unit] =
+    hours < 1
+      ? [hours * 60, 'minute']
+      : hours < 48
+        ? [hours, 'hour']
+        : hours < 24 * 60
+          ? [hours / 24, 'day']
+          : hours < 24 * 365 * 2
+            ? [hours / 24 / 30.44, 'month']
+            : [hours / 24 / 365.25, 'year']
+  if (unit === 'year' && number > 100) return 'More than 100 years'
+  const text = number.toLocaleString('en-US', { maximumFractionDigits: number < 10 ? 1 : 0 })
+  return `${text} ${unit}${text === '1' ? '' : 's'}`
+}
+
+/** The rails as a tree: each one right after what feeds it, with how deep it is. */
+export function railTree(rails: Rail[], above: number | null = null, depth = 0): { rail: Rail; depth: number }[] {
+  return rails
+    .filter(({ fed_by }) => fed_by === above)
+    .flatMap((rail) => [{ rail, depth }, ...railTree(rails, rail.id, depth + 1)])
+}
+
+/** The rails that this one feeds, directly or through others, and itself. None of them can feed it. */
+export const railsBelow = (rails: Rail[], id: number) => new Set([id, ...railTree(rails, id).map(({ rail }) => rail.id)])
