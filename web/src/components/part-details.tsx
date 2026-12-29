@@ -122,13 +122,13 @@ function Summary({ part, last }: { part: Part; last?: StockChange }) {
         {!part.cad.footprint && <GetFootprint part={part} />}
       </div>
       <Stock part={part} last={last} />
-      {part.cad.footprint && (
-        <section aria-label="Footprint" className="space-y-2">
-          <h3 className="text-sm font-semibold">Footprint</h3>
-          {/* Starts over with another source, whose footprint is another one. */}
+      {part.cad.symbol && (
+        <section aria-label="Symbol" className="space-y-2">
+          <h3 className="text-sm font-semibold">Symbol</h3>
+          {/* Starts over with another source, whose symbol is another one. */}
           <div key={used?.name} className="h-56 overflow-hidden rounded-lg border">
             <Suspense>
-              <DrawingPreview part={part} kind="footprint" />
+              <DrawingPreview part={part} kind="symbol" />
             </Suspense>
           </div>
         </section>

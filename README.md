@@ -270,7 +270,7 @@ The search box looks for every word you type. Values can be written in any commo
 the same capacitors, and `4k7`, `4.7k` and `4700` the same resistors. If nothing is found because of a typing mistake, the
 app suggests another word. Press `/` on any page to go to the search.
 
-Click a part to see its main values and footprint, change its stock, and get its datasheet or footprint. Tick parts on the
+Click a part to see its main values and symbol, change its stock, and get its datasheet or footprint. Tick parts on the
 left to change their location, category or minimum stock together, add them to a list, or delete them.
 
 This panel opens beside the list, or on top of it on a small screen. The left and right arrow keys go to the previous and

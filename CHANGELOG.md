@@ -80,7 +80,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **A page for each part:** the panel beside the list now only has what you need most: the main values, the stock, the
-  footprint, and buttons to get the datasheet and the footprint. "Details" opens a page with everything about the part, where
+  symbol, and buttons to get the datasheet and the footprint. "Details" opens a page with everything about the part, where
   you also edit, copy or delete it. The arrow keys go through the filtered list there too.
 
 ### Fixed
