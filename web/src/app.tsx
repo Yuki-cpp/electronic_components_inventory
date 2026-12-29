@@ -11,6 +11,7 @@ import { onSignedOut } from '@/lib/api'
 import { useOverview, useSession } from '@/lib/queries'
 import type { Session } from '@/lib/types'
 import { BuildPage } from '@/pages/build'
+import { CalculatorsPage } from '@/pages/calculators'
 import { CatalogPage } from '@/pages/catalog'
 import { ChoicesPage } from '@/pages/choices'
 import { ImportPage } from '@/pages/import'
@@ -96,6 +97,7 @@ function SignedIn() {
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/build" element={<BuildPage />} />
         <Route path="/projects/:id/power" element={<PowerPage />} />
+        <Route path="/calculators" element={<CalculatorsPage />} />
         <Route path="/refill" element={<RefillPage />} />
         <Route path="/library" element={<LibraryPage />} />
         <Route path="/import" element={<ImportPage />} />

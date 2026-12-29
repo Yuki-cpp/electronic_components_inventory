@@ -305,7 +305,7 @@ test('a backup is saved and restored, and the inventory from before is kept', as
 })
 
 const PATHS = [
-  '/parts', '/parts?selected=STM32F103C8T6', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill',
+  '/parts', '/parts?selected=STM32F103C8T6', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill', '/calculators',
   '/library', '/import', '/settings', '/settings#suppliers', '/settings#inventory', '/settings#find', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
 ]
 for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 768], ['large screen', 1920, 1080], ['wide screen', 2560, 1300]] as const) {

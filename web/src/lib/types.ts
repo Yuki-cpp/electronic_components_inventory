@@ -327,6 +327,50 @@ export interface Matrix {
   rows: { label: string; cells: MatrixCell[] }[]
 }
 
+export type CalculatorKind = 'divider' | 'led' | 'filter' | 'feedback'
+
+/** One place in a circuit: a single part, or two resistors that take its place. */
+export interface Branch {
+  name: string
+  text: string
+  join: '' | 'series' | 'parallel'
+  pieces: {
+    text: string
+    /** What the resistor has to take. Capacitors have none. */
+    power: string | null
+    /** Whether the part that comes first has no power rating to compare. */
+    is_unchecked: boolean
+    /** The parts with this value that can be used, best first. */
+    parts: Part[]
+  }[]
+}
+
+export interface CalculatorResult {
+  output: string
+  /** In percent of what was asked for. */
+  error: number
+  /** The lowest and highest output with the tolerances of the parts, if all are known. */
+  range: [string, string] | null
+  details: [string, string][]
+  branches: Branch[]
+}
+
+export interface Calculation {
+  errors: string[]
+  results: CalculatorResult[]
+  /** Why there is nothing to choose from. */
+  problem: string
+  /** What standard values would give, if that is closer. */
+  better: {
+    error: number
+    output: string
+    /** `power` is what a resistor has to take, if that is much. `search` finds a value that is not in stock at a supplier. */
+    values: { name: string; text: string; power: string | null; search: Record<string, string> | null }[]
+  } | null
+  /** The sizes of the resistors in stock. */
+  sizes: string[]
+}
+
 export interface CatalogResult {
   part_number: string
   manufacturer: string

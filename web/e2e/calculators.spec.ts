@@ -1,0 +1,45 @@
+import { expect, test } from './fixtures'
+
+test('a divider is chosen from the stock and drawn', async ({ page, open }) => {
+  await open('/calculators')
+  const choices = page.getByRole('region', { name: 'Choices' })
+  await expect(choices.getByRole('button', { name: /4\.7 kΩ.*10 kΩ/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('img', { name: 'Circuit: R1 4.7 kΩ, R2 10 kΩ, Output 3.401 V' })).toBeVisible()
+  await choices.getByRole('button').nth(1).click()
+  await expect(choices.getByRole('button').nth(1)).toHaveAttribute('aria-pressed', 'true')
+  await page.getByLabel('Output voltage').fill('2V5')
+  await expect(page.getByRole('img', { name: /Output 2\.5 V/ })).toBeVisible()
+  await page.getByLabel('Output voltage').fill('7')
+  await expect(page.getByRole('alert')).toContainText('must be below the input voltage')
+  await page.getByLabel('Output voltage').fill('2V5')
+  await page.getByRole('list', { name: 'Parts to use' }).getByRole('link').first().click()
+  await expect(page).toHaveURL(/\/parts\?selected=/)
+  // What was entered is still there on the way back.
+  await page.goBack()
+  await expect(page.getByLabel('Output voltage')).toHaveValue('2V5')
+})
+
+test('a value that is not in stock leads to the supplier search and back', async ({ page, open }) => {
+  await open('/calculators')
+  await page.getByRole('link', { name: 'Find 9.1 kΩ on DigiKey' }).click()
+  await expect(page.getByRole('heading', { name: /Resistors: 9\.1 kΩ/ })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to the calculators' }).click()
+  await expect(page.getByRole('heading', { name: 'Calculators' })).toBeVisible()
+})
+
+test('every calculator can be used', async ({ page, open }) => {
+  await open('/calculators')
+  const drawing = page.getByRole('img', { name: /^Circuit/ })
+  await page.getByRole('button', { name: 'LED resistor' }).click()
+  await page.getByLabel('LED color').selectOption('Blue')
+  await expect(page.getByLabel('Forward voltage')).toHaveValue('3.2')
+  await expect(drawing).toHaveAccessibleName('Circuit: R 220 Ω, Output 8.182 mA')
+  await page.getByRole('button', { name: 'RC filter' }).click()
+  await page.getByRole('button', { name: 'High-pass' }).click()
+  await expect(drawing).toHaveAccessibleName(/R 1 kΩ, C 0\.1 μF, Output 1\.592 kHz/)
+  await page.getByRole('button', { name: 'Regulator feedback' }).click()
+  await page.getByLabel('Reference voltage is across').selectOption('R1, as in the LM317')
+  await expect(page.getByLabel('Reference voltage', { exact: true })).toHaveValue('1.25')
+  await page.getByLabel('Allow two resistors in place of one').click()
+  await expect(drawing).toHaveAccessibleName(/220 Ω \+ 220 Ω|220 Ω ∥/)
+})

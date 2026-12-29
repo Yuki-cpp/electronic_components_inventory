@@ -25,3 +25,10 @@ export function backToPart(back: string, id: string) {
 
 /** Only web pages may be opened: a link could come from a KiCad file or a supplier. */
 export const safeUrl = (url: string | null | undefined) => (url && /^https?:\/\//i.test(url) ? url : undefined)
+
+/** Such as "+0.4%". What rounds to nothing has no sign. */
+export function formatError(error: number) {
+  const size = Math.abs(error)
+  const text = size.toFixed(size < 10 ? 1 : 0)
+  return Number(text) === 0 ? '0%' : `${error > 0 ? '+' : '−'}${text}%`
+}

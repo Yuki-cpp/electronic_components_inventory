@@ -5,7 +5,7 @@ import { readDrop } from './dropped-files'
 import { groupByLocation } from './locations'
 import { copyForm, describeValues, readForm, writeForm } from './part-form'
 import { sortParts } from './sort'
-import { backToPart, count, fileSize, joinNames, partUrl, safeUrl } from './text'
+import { backToPart, count, fileSize, formatError, joinNames, partUrl, safeUrl } from './text'
 import type { ListedPart } from './types'
 
 const part = (id: string, more: Partial<ListedPart> = {}) =>
@@ -169,4 +169,10 @@ it('returns to a list as it was', () => {
 
 it('writes file sizes short', () => {
   expect([300, 60_000, 3_600_000, 1_300_000_000].map(fileSize)).toEqual(['1 KB', '59 KB', '3.4 MB', '1,240 MB'])
+})
+
+describe('the error of a calculator', () => {
+  it('has a sign, unless it rounds to nothing', () => {
+    expect([0.42, -12.6, 0.04, -0.04, 0].map(formatError)).toEqual(['+0.4%', '−13%', '0%', '0%', '0%'])
+  })
 })

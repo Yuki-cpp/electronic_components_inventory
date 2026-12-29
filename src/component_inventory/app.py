@@ -9,6 +9,7 @@ from werkzeug.exceptions import HTTPException
 from . import auth, frontend
 from .api import backups as backups_api
 from .api import (
+    calculators,
     catalog,
     choices,
     files,
@@ -91,6 +92,7 @@ def create_app(config=None):
         matrix,
         projects,
         power,
+        calculators,
         choices,
         find,
         settings,

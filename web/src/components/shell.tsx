@@ -1,6 +1,7 @@
 import {
   ArchiveIcon,
   BoxesIcon,
+  CalculatorIcon,
   CircuitBoardIcon,
   FileDownIcon,
   FolderKanbanIcon,
@@ -125,6 +126,7 @@ function Navigation() {
       label: 'Use parts',
       items: [
         { to: '/projects', label: 'Projects', icon: FolderKanbanIcon, badge: counts.projects },
+        { to: '/calculators', label: 'Calculators', icon: CalculatorIcon },
         { to: '/refill', label: 'Refill list', icon: ShoppingCartIcon, badge: counts.refill },
         { to: '/library', label: 'KiCad library', icon: CircuitBoardIcon, badge: counts.library },
       ],

@@ -43,6 +43,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Substitutes from your own stock:** when a resistor, capacitor, inductor, LED or diode runs out or falls below its minimum,
   its details show parts you own that can take its place. They have the same value and size, and ratings and a tolerance
   that are at least as good. If a rating is missing, the app tells you to check it.
+- **Calculators that know your stock:** a new page for voltage dividers, LED resistors, RC filters and the feedback resistors
+  of regulators. Each one suggests the best values you own, shows the error, draws the circuit with them and says where the
+  parts are. It leaves out resistors that cannot take the power. If you like, two resistors can take the place of one.
 - **Unstable Docker image:** use the tag `unstable` instead of `latest` to try what is not released yet. It is built from
   each change that passes the tests. The README shows how to run it next to your usual one.
 

@@ -13,6 +13,7 @@ computer.
 - **Parts list** with a search that understands values such as 100nF or 4k7, a category tree, storage locations, datasheets and custom fields
 - **Stock history** with notes and undo, and a page of what is in each storage location
 - **Stock matrices** that show what you have by value and size, voltage, current or power
+- **Calculators** for voltage dividers, LED resistors, RC filters and regulator feedback, which choose from the values you own
 - **DigiKey, Mouser and LCSC import** from an order number, a photo of the label on a bag, DigiKey order PDFs or an LCSC order
   file, with part details, and with datasheets from DigiKey and Mouser
 - **Projects** with a parts list, notes, photos and files. See what is missing, and take the parts from your stock when you build
@@ -312,6 +313,30 @@ It is an estimate. Real batteries give less when they are cold, old or heavily l
 to be safe. Efficiency also drops when a switching regulator has little to do.
 
 ![A power budget, with the battery life, the load on each rail and what each part draws](docs/screenshots/power-budget.png)
+
+### Calculators
+
+**Calculators** in the menu finds the best values you have in stock for a circuit, and shows how close they get:
+
+- **Voltage divider:** the two resistors for an output voltage.
+- **LED resistor:** the resistor for one LED or several in a row. It never suggests one that gives over 2% more current than
+  you entered.
+- **RC filter:** the resistor and capacitor for a cutoff frequency.
+- **Regulator feedback:** the two resistors that set the output voltage. It works for regulators with a feedback pin and for
+  those like the LM317.
+
+Type values in any common way, such as `3.3`, `3V3`, `4k7` or `20m`. Click another choice to see it in the circuit, with the
+parts to use and their location. **Allow two resistors in place of one** also tries two in series or parallel, which gets
+closer when you have few values.
+
+Resistors whose power rating is too low are left out. If a rating is not filled in, the app says what the resistor must take.
+The range **with the tolerances** is the worst case for the parts shown. If a standard value you do not have would be closer,
+the app names it and links to the supplier search.
+
+The results are for ideal parts. A load on a divider lowers its voltage, the forward voltage of LEDs varies, and ceramic
+capacitors lose capacitance with voltage. So check the datasheets where it matters.
+
+![The voltage divider calculator, with the circuit, the parts to use and other choices](docs/screenshots/calculators.png)
 
 ### Refill
 

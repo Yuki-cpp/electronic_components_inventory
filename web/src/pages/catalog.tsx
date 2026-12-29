@@ -17,7 +17,7 @@ export function CatalogPage() {
   const query = Object.fromEntries(parameters)
   const { supplier: key = 'digikey', category = '', sort = '', ...part } = query
   const supplier = suppliers.find((one) => one.key === key) ?? suppliers[0]
-  const back = typeof state?.back === 'string' && state.back.startsWith('/matrix') ? state.back : '/matrix'
+  const back = typeof state?.back === 'string' && /^\/(matrix|calculators)\b/.test(state.back) ? state.back : '/matrix'
   const { data, error, isFetching } = useQuery({
     queryKey: ['catalog', query],
     queryFn: ({ signal }) => request<Catalog>('catalog', { query: { ...part, supplier: supplier.key, category, sort }, signal }),
@@ -35,7 +35,7 @@ export function CatalogPage() {
   return (
     <Page>
       <Link to={back} className="-mb-3 inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" /> Back to the stock matrix
+        <ArrowLeftIcon className="size-4" /> Back to the {back.startsWith('/matrix') ? 'stock matrix' : 'calculators'}
       </Link>
       <PageHeader title={data ? `${data.kind}${data.title && `: ${data.title}`}` : `Search ${supplier.name}`} text={found}>
         <Button asChild variant="outline">
