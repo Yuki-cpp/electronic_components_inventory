@@ -87,6 +87,48 @@ test('a Mouser order restocks a part', async ({ page, open }) => {
   await expect(page.getByRole('row').filter({ hasText: 'SS14' }).getByRole('cell', { name: '121', exact: true })).toBeVisible()
 })
 
+test('an order that was imported before is skipped', async ({ browser }) => {
+  // Has its own app, because other tests import the same order.
+  const [app, stop] = await startApp()
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  await signIn(page, app)
+  const openOrder = async () => {
+    await page.goto(app.url + '/import')
+    await page.getByLabel(/order number/).fill('271000001')
+    await page.getByRole('button', { name: 'Get from Mouser' }).click()
+  }
+  await openOrder()
+  await page.getByRole('group').filter({ hasText: '999-NEW' }).getByLabel('For this line').selectOption('skip')
+  await page.getByRole('button', { name: 'Import 1 line' }).click()
+  await expect(page.getByText('Imported 1 Mouser order line.')).toBeVisible()
+
+  await openOrder()
+  await expect(page.getByRole('alert')).toContainText('You already imported some of this')
+  await expect(page.getByRole('alert')).toContainText('1 line is skipped')
+  const known = page.getByRole('group').filter({ hasText: '999-SS14' })
+  await expect(known).toContainText('25 already imported on')
+  await expect(known.getByLabel('For this line')).toHaveValue('skip')
+  // The user can still add it, with the quantity of the order.
+  await known.getByLabel('For this line').selectOption('update')
+  await expect(known.getByLabel('Part to restock')).toHaveValue('SS14')
+  await expect(known.getByLabel('Quantity to add')).toHaveValue('25')
+  await known.getByLabel('For this line').selectOption('skip')
+  await page.getByRole('button', { name: 'Import 1 line' }).click()
+  await expect(page.getByText('Imported 1 Mouser order line.').last()).toBeVisible()
+
+  await openOrder()
+  await expect(page.getByRole('alert')).toContainText('You already imported this')
+  await expect(page.getByRole('button', { name: 'Import 0 lines' })).toBeDisabled()
+
+  await page.goto(app.url + '/import')
+  const orders = page.getByRole('region', { name: 'Imported orders' })
+  await orders.getByText('Mouser 271000001').click()
+  await orders.getByRole('link', { name: 'SS14' }).click()
+  await expect(page).toHaveURL(/selected=SS14/)
+  await page.close()
+  await stop()
+})
+
 test('a review that is gone says so', async ({ page, open, expected }) => {
   expected.errors.push(/410/)
   await open('/import?review=not-there')

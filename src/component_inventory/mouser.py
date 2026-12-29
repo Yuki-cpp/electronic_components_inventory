@@ -254,11 +254,14 @@ def find_order_lines(order_number, key):
         try:
             # The reply also holds names and addresses. Only the parts are kept.
             lines = [read_order_line(line) for line in reply.get('OrderLines') or []]
+            # The labels on the bags can have the other of the two numbers.
+            numbers = [str(reply.get(name) or '') for name in ('SalesOrderId', 'WebOrderId')]
+            other = next((number for number in numbers if number.strip('0') and number != order_number), '')
         except (AttributeError, KeyError, TypeError):
             raise SupplierError(UNEXPECTED) from None
         lines = [line for line in lines if line['manufacturer_part_number'] and line['ordered_quantity'] > 0]
         if lines:
-            return [{'line_number': number, **line} for number, line in enumerate(lines, 1)]
+            return [{'line_number': number, 'other_number': other, **line} for number, line in enumerate(lines, 1)]
     if refusals == len(attempts):
         raise problem
     return []

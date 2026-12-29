@@ -26,6 +26,7 @@ PART_TABLES = (
     ('component_datasheet', 'component_id'),
     ('library_items', 'component_id'),
     ('stock_changes', 'component_id'),
+    ('imported_lines', 'component_id'),
     ('order_marks', 'component_id'),
 )
 # Many of Mouser's KiCad files come from here. The terms of its owner, Supplyframe, forbid automated searches and

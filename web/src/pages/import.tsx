@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 
 import { Combobox } from '@/components/combobox'
 import { BusyButton, Loading, LoadingRows, OutLink, Page, PageHeader, Problem } from '@/components/common'
+import { ImportedNote, ImportedOrders, showDay } from '@/components/imported-orders'
 import { LabelScan } from '@/components/label-scan'
 import { CategoryInput, CustomFields, LabeledField, SpecFields, TypeSelect } from '@/components/part-fields'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -163,6 +164,7 @@ function ChooseOrder() {
           </CardContent>
         </Card>
       )}
+      <ImportedOrders />
     </Page>
   )
 }
@@ -276,6 +278,7 @@ function ReviewForm({ token, review }: { token: string; review: Review }) {
           </AlertDescription>
         </Alert>
       )}
+      <ImportedNote rows={review.rows} />
       {review.lookup_error ? (
         <Problem
           error={[
@@ -392,6 +395,12 @@ const LineCard = memo(function LineCard({
           {!!row.line.sources?.length && (
             <span className="block">
               From {row.line.sources.map((source) => `${source.order} line ${source.line} (${source.quantity})`).join(', ')}
+            </span>
+          )}
+          {row.imported && (
+            <span className="block font-medium text-warning">
+              {row.imported.quantity.toLocaleString('en-US')} already imported on {showDay(row.imported.imported_at)}
+              {row.imported.left > 0 && `, ${row.imported.left.toLocaleString('en-US')} left`}
             </span>
           )}
         </CardDescription>

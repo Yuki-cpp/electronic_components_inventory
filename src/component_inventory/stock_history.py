@@ -19,9 +19,9 @@ def write_time(moment):
 
 
 def record_change(db, component_id, delta, quantity, reason, note=''):
-    """Remember a change of the stock. The quantity is what there is after it."""
+    """Remember a change of the stock and return its ID. The quantity is what there is after it."""
     if not delta and reason != 'added':
-        return
+        return None
     now = datetime.now(UTC)
     if reason == 'step':
         last = db.execute(
@@ -39,11 +39,12 @@ def record_change(db, component_id, delta, quantity, reason, note=''):
                 'UPDATE stock_changes SET delta = delta + ?, quantity = ?, changed_at = ? WHERE id = ?',
                 (delta, quantity, write_time(now), last['id']),
             )
-            return
-    db.execute(
+            return last['id']
+    cursor = db.execute(
         'INSERT INTO stock_changes (component_id, changed_at, delta, quantity, reason, note) VALUES (?, ?, ?, ?, ?, ?)',
         (component_id, write_time(now), delta, quantity, reason, note),
     )
+    return cursor.lastrowid
 
 
 def list_changes(component_id):

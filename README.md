@@ -222,8 +222,16 @@ on a DigiKey or Mouser bag. Several bags can be in one photo. Then choose:
 - **Import only these bags** uses the part numbers and quantities on the labels, so scan each bag. It works without any key.
   With one, the app looks up the details of the parts.
 
-You check the lines before anything is saved. The app does not remember which orders you imported, so do not import one again
-from another of its bags. The photo is read on your phone and not sent anywhere.
+You check the lines before anything is saved. The photo is read on your phone and not sent anywhere.
+
+### Imported orders
+
+The app remembers the orders you import, whether from their number, a PDF or a label. If you import one again, it tells you and
+skips the lines you already have, so that nothing is counted twice. You can still choose to add them. If you scanned some bags
+first, the whole order adds only what is left. **Import an order** lists the orders you imported, with their parts.
+
+- If you undo the change in a part's stock history or delete the part, its line counts as not imported.
+- Orders from before the app had this list are not in it. An order PDF or label without an order number is not recognized.
 
 ### Parts list
 

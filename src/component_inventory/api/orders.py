@@ -10,6 +10,7 @@ from ..cad_search import start_fetching_missing
 from ..database import get_db
 from ..datasheets import start_datasheet_downloads
 from ..forms import validate_component_form
+from ..import_history import list_orders, look_up_imported, record_import
 from ..import_review import (
     build_import_review_rows,
     delete_import_review,
@@ -94,6 +95,11 @@ def import_order_number():
     return {'token': store_import_review(review)}
 
 
+@bp.get('/history')
+def show_history():
+    return {'orders': list_orders()}
+
+
 @bp.post('/labels')
 def read_labels():
     """Tell what the barcodes of labels say, in the same order. Nothing is looked up or saved."""
@@ -134,10 +140,13 @@ def review_order():
             items = review['items'] if 'items' in review else find_order(review['supplier'], review['order_number'])
             lines, lookup_error = look_up_lines(items)
             review.update(lines=lines, lookup_error=lookup_error)
+        rows = build_import_review_rows(review['lines'])
+        # Compared when it is saved, in case the same order is imported on another page meanwhile.
+        review['imported'] = [row['imported'] for row in rows]
     supplier = SUPPLIERS[review['lines'][0]['supplier']]
     components, _errors = find_components({})
     return {
-        'rows': build_import_review_rows(review['lines']),
+        'rows': rows,
         'files': review['files'],
         'lookup_error': review['lookup_error'],
         'supplier': {'key': supplier.key, 'name': supplier.name, 'is_ready': supplier.is_ready()},
@@ -165,6 +174,7 @@ def find_order(supplier_key, order_number):
         )
     if len(items) > MAX_LINES:
         raise SupplierError(f'This order has more than {MAX_LINES} lines, which is too many to import.')
+    items = [{**item, 'order_number': order_number} for item in items]
     return merge_orders([(f'order {order_number}', items)])
 
 
@@ -184,7 +194,7 @@ def commit_import():
         if errors:
             raise ApiError(*errors)
         try:
-            save_import(restocks, additions)
+            save_import(lines, restocks, additions, review['imported'])
         except sqlite3.Error:
             raise ApiError(
                 'The inventory was not changed because the order could not be saved. Review the lines and try again.'
@@ -192,8 +202,8 @@ def commit_import():
         delete_import_review(token)
 
     imported = [
-        *(component_id for component_id, _quantity in restocks),
-        *(component['id'] for component, _ in additions),
+        *(component_id for component_id, _quantity, _index in restocks),
+        *(component['id'] for component, _fields, _index in additions),
     ]
     if is_yes(form.get('download_datasheets')):
         start_datasheet_downloads(imported, lines[0]['supplier'])
@@ -224,7 +234,7 @@ def look_up_lines(items):
 
 
 def read_reviewed_lines(lines, reviewed):
-    """Return the parts to restock as (ID, quantity), the ones to add as (part, custom fields), and the errors."""
+    """Return the parts to restock as (ID, quantity, line), the ones to add as (part, fields, line), and the errors."""
     restocks = []
     additions = []
     errors = []
@@ -244,7 +254,7 @@ def read_reviewed_lines(lines, reviewed):
         if action == 'update':
             target_id = text_field(form, 'target_id')
             if get_db().execute('SELECT 1 FROM components WHERE id = ?', (target_id,)).fetchone():
-                restocks.append((target_id, quantity))
+                restocks.append((target_id, quantity, index))
             else:
                 errors.append(f'Line {line["line_number"]}: choose an existing component to restock.')
             continue
@@ -257,26 +267,35 @@ def read_reviewed_lines(lines, reviewed):
                 line_errors.append(f'A component with ID "{component["id"]}" already exists.')
             new_ids.add(component['id'].casefold())
         errors.extend(f'Line {line["line_number"]}: {error}' for error in line_errors)
-        additions.append((component, custom_fields))
+        additions.append((component, custom_fields, index))
     return restocks, additions, errors
 
 
-def save_import(restocks, additions):
+def save_import(lines, restocks, additions, imported):
     """Save every line, or none of them if one fails."""
     db = get_db()
     try:
         db.execute('BEGIN IMMEDIATE')
-        for component_id, quantity in restocks:
+        for *_, index in [*restocks, *additions]:
+            before = look_up_imported(lines[index])
+            if before['quantity'] != (imported[index] or {'quantity': 0})['quantity']:
+                raise ApiError(
+                    'Parts of this order were imported or undone in the meantime. Reload the page to see what is left.',
+                    status=409,
+                )
+        for component_id, quantity, index in restocks:
             cursor = db.execute('UPDATE components SET quantity = quantity + ? WHERE id = ?', (quantity, component_id))
             if not cursor.rowcount:
                 raise sqlite3.IntegrityError('The part to restock no longer exists.')
             stock = db.execute('SELECT quantity FROM components WHERE id = ?', (component_id,)).fetchone()['quantity']
-            record_change(db, component_id, quantity, stock, 'order')
+            change = record_change(db, component_id, quantity, stock, 'order')
+            record_import(db, lines[index], component_id, change)
             db.execute('DELETE FROM order_marks WHERE component_id = ?', (component_id,))
-        for component, custom_fields in additions:
+        for component, custom_fields, index in additions:
             insert_component(db, component, custom_fields)
-            record_change(db, component['id'], component['quantity'], component['quantity'], 'added')
+            change = record_change(db, component['id'], component['quantity'], component['quantity'], 'added')
+            record_import(db, lines[index], component['id'], change)
         db.commit()
-    except sqlite3.Error:
+    except (ApiError, sqlite3.Error):
         db.rollback()
         raise

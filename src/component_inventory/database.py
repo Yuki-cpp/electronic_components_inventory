@@ -174,6 +174,19 @@ def init_db(db):
             note TEXT NOT NULL DEFAULT '',
             is_undone INTEGER NOT NULL DEFAULT 0
         );
+        -- The lines of the orders that were imported, each with the change of the stock that it made.
+        CREATE TABLE IF NOT EXISTS imported_lines (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            change_id INTEGER NOT NULL REFERENCES stock_changes(id) ON DELETE CASCADE,
+            supplier TEXT NOT NULL,
+            order_number TEXT NOT NULL,
+            -- Mouser has two numbers for an order.
+            other_number TEXT NOT NULL DEFAULT '',
+            part_number TEXT NOT NULL COLLATE NOCASE,
+            supplier_part_number TEXT NOT NULL COLLATE NOCASE,
+            quantity INTEGER NOT NULL
+        );
         -- Parts on a DigiKey list or in a Mouser cart that have not arrived yet.
         CREATE TABLE IF NOT EXISTS order_marks (
             component_id TEXT PRIMARY KEY REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -189,6 +202,8 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_components_type ON components(component_type);
         CREATE INDEX IF NOT EXISTS idx_component_fields_component ON component_fields(component_id);
         CREATE INDEX IF NOT EXISTS idx_stock_changes_component ON stock_changes(component_id);
+        CREATE INDEX IF NOT EXISTS idx_imported_lines_component ON imported_lines(component_id);
+        CREATE INDEX IF NOT EXISTS idx_imported_lines_change ON imported_lines(change_id);
         """
     )
     for statement in CAD_TABLES.values():

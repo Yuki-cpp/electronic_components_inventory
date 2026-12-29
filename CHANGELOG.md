@@ -14,6 +14,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Scan an order:** on "Import an order", take a photo of the square barcode on a DigiKey or Mouser bag with your phone. One
   bag is enough to find its whole order. You can also scan several bags and import only those, for example Mouser orders
   while you have no key for carts and orders.
+- **No order imported twice:** the app remembers the orders you import. If you open one again, from its number, a PDF or a label,
+  it tells you and skips what you already have. "Import an order" lists your imported orders and their parts. It only knows
+  orders that you import from this version on.
 - **Fetch KiCad files:** in a part's details, "Fetch from PartReel and EasyEDA" looks for the symbol, footprint and 3D model
   of exactly that part number and adds what it finds. EasyEDA's drawings are converted to KiCad. To fetch files for many
   parts, tick them in the list and choose "Fetch KiCad files". Adding your own files works as before.

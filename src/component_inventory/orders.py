@@ -84,15 +84,24 @@ def merge_orders(orders):
     """Put the lines of (name, lines) orders together, with one line for each part.
 
     Each line tells in "sources" what it is made of, unless there is only one order without repeated parts.
+    "orders" always tells it, for the history of imports.
     """
     merged = {}
     for name, items in orders:
         for item in items:
             number = item['manufacturer_part_number'] or item['supplier_part_number']
             key = (number.casefold(), item.get('manufacturer', '').casefold())
-            line = merged.setdefault(key, {**item, 'ordered_quantity': 0, 'sources': []})
+            line = merged.setdefault(key, {**item, 'ordered_quantity': 0, 'sources': [], 'orders': []})
             line['ordered_quantity'] += item['ordered_quantity']
             line['sources'].append({'order': name, 'line': item['line_number'], 'quantity': item['ordered_quantity']})
+            line['orders'].append(
+                {
+                    'order_number': item.get('order_number', ''),
+                    'other_number': item.get('other_number', ''),
+                    'quantity': item['ordered_quantity'],
+                    'is_bag': item.get('is_bag', False),
+                }
+            )
     lines = list(merged.values())
     if len(orders) == 1 and len(lines) == len(orders[0][1]):
         return [{**line, 'sources': []} for line in lines]

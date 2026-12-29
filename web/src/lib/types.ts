@@ -320,6 +320,15 @@ export interface ReviewRow {
   action: 'new' | 'update' | 'skip'
   target_id: string
   matches: string[]
+  /** What was imported from the same orders before, and how much is left. */
+  imported: { left: number; quantity: number; imported_at: string } | null
+}
+
+export interface ImportedOrder {
+  supplier_name: string
+  order_number: string
+  imported_at: string
+  parts: { id: string; quantity: number }[]
 }
 
 export interface Review {

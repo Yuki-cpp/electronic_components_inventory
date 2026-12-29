@@ -7,6 +7,7 @@ from time import time
 from flask import current_app
 
 from .forms import MAX_STOCK, whole_number
+from .import_history import look_up_imported
 from .parts import find_by_part_number, find_components
 
 IMPORT_FIELDS = (
@@ -94,19 +95,25 @@ def build_import_review_rows(lines):
     for line in lines:
         matching = find_by_part_number(components, line['manufacturer_part_number'])
         only_match = matching[0]['id'] if len(matching) == 1 else ''
+        # What was imported before is skipped at first. The user can still choose otherwise.
+        before = look_up_imported(line)
+        is_done = before['quantity'] and not before['left']
         rows.append(
             {
-                'line': {key: value for key, value in line.items() if key not in ('custom_fields', *IMPORT_FIELDS)},
+                'line': {
+                    key: value for key, value in line.items() if key not in ('custom_fields', 'orders', *IMPORT_FIELDS)
+                },
                 'form': {
                     **{field: str(line.get(field) or '') for field in IMPORT_FIELDS},
                     'id': line['manufacturer_part_number'] or line['supplier_part_number'],
                     'description': line['description'],
-                    'quantity': str(line['ordered_quantity']),
+                    'quantity': str(before['left'] or line['ordered_quantity']),
                     'capacitance_unit': line.get('capacitance_unit') or 'uF',
                     'inductance_unit': line.get('inductance_unit') or 'uH',
                     'custom_fields': [{'name': name, 'value': value} for name, value in line['custom_fields']],
                 },
-                'action': 'update' if only_match else 'new',
+                'action': 'skip' if is_done else 'update' if only_match else 'new',
+                'imported': before if before['quantity'] else None,
                 'target_id': only_match,
                 'matches': [component['id'] for component in matching],
             }

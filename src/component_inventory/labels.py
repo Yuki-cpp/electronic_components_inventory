@@ -41,6 +41,8 @@ def read_label(text):
     label = {
         'supplier': supplier.key,
         'supplier_name': supplier.name,
+        # Any number the label gives tells whether this order was imported before.
+        'reference': order_number,
         'order_number': order_number if re.fullmatch(r'[0-9]{1,12}', order_number) else '',
         'supplier_part_number': number,
         'manufacturer_part_number': fields.get(MANUFACTURER_NUMBER) or number,
@@ -69,10 +71,11 @@ def order_lines(labels):
     """Return the parts on the labels as (name, lines) orders, in the same form as those of parse_sales_order_pdf."""
     orders = {}
     for label in labels:
-        lines = orders.setdefault(label['order_number'], [])
+        lines = orders.setdefault(label['reference'], [])
         lines.append(
             {
-                'order_number': label['order_number'],
+                'order_number': label['reference'],
+                'is_bag': True,
                 'line_number': len(lines) + 1,
                 'ordered_quantity': label['quantity'],
                 'available_quantity': label['quantity'],
