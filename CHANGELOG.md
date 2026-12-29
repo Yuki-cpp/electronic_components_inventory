@@ -21,8 +21,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Home page:** your projects in work, what runs low and shortcuts, on the first page you see.
 - **Looks:** choose Classic, the look the app always had, Graphite, Blueprint, Solder, Phosphor or High contrast, each in light
   and dark, under Appearance in the menu or in Settings.
-- **AI agents** can read, try and set power profiles, choose the parameters of a part in a project, and see a project's
-  companions. As with datasheet values, they never change a profile that you made or checked.
+- **AI agents** can read, try and set power profiles, choose the parameters of a part in a project, see a project's
+  companions, and add companions to a project that others use. As with datasheet values, they never change a profile that you made or checked.
 - **AI agents:** an agent such as Claude Code can use your inventory, for example to answer "what can I build with what I
   own?", choose parts for a design, or fill a project's parts list, power budget and the refill list. Make a key for each agent in Settings >
   Agents, and remove it there at any time. An agent never sees your password or supplier keys and cannot order anything.
