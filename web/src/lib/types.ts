@@ -173,7 +173,7 @@ export interface StockChange {
   changed_at: string
   delta: number
   quantity: number
-  reason: 'added' | 'step' | 'change' | 'edit' | 'order' | 'build' | 'undo'
+  reason: 'added' | 'step' | 'change' | 'edit' | 'order' | 'build' | 'agent' | 'undo'
   note: string
   is_undone: boolean
   can_undo: boolean
@@ -505,6 +505,15 @@ export interface Backup {
   reason: 'before-upgrade' | 'before-restore'
   saved_at: string
   size: number
+}
+
+/** An AI agent that may use the inventory. */
+export interface Agent {
+  id: number
+  name: string
+  can_change_stock: boolean
+  created_at: string
+  used_at: string | null
 }
 
 export interface Settings {

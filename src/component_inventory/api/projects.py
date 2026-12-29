@@ -91,14 +91,18 @@ def show_projects():
 
 @bp.post('')
 def create_project():
-    values = read_details(body())
+    return add_project(body()), 201
+
+
+def add_project(form):
+    values = read_details(form)
     db = get_db()
     project_id = db.execute(
         f"""INSERT INTO projects ({', '.join(values)}, changed_at) VALUES ({', '.join('?' for _ in values)}, ?)""",
         (*values.values(), write_time(datetime.now(UTC))),
     ).lastrowid
     db.commit()
-    return {'id': project_id, 'message': f'{values["name"]} was added.'}, 201
+    return {'id': project_id, 'message': f'{values["name"]} was added.'}
 
 
 def read_details(form):
@@ -158,10 +162,14 @@ def show_project(project_id):
 
 @bp.put('/<int:project_id>')
 def edit_project(project_id):
-    """Change a project's details. What the request leaves out stays."""
+    return change_project(project_id, body())
+
+
+def change_project(project_id, form):
+    """Change a project's details. What the form leaves out stays."""
     project = require_project(project_id)
     values = read_details(
-        {**{key: project[key] for key in ('name', 'description', 'status', 'notes', 'links')}, **body()}
+        {**{key: project[key] for key in ('name', 'description', 'status', 'notes', 'links')}, **form}
     )
     db = get_db()
     db.execute(
@@ -203,9 +211,13 @@ def restore_project(project_id):
 
 @bp.post('/<int:project_id>/parts')
 def add_parts(project_id):
+    return add_lines(project_id, body())
+
+
+def add_lines(project_id, form):
     """Add parts of the inventory, and others by their part number. All of them, or none if one is wrong."""
     require_project(project_id)
-    rows = body().get('parts')
+    rows = form.get('parts')
     rows = [read_form(row) for row in rows] if isinstance(rows, list) else []
     if not rows:
         raise ApiError('Choose at least one part.')
@@ -260,10 +272,13 @@ def require_line(project_id, line_id):
 
 @bp.patch('/<int:project_id>/parts/<int:line_id>')
 def change_part(project_id, line_id):
+    return change_line(project_id, line_id, body())
+
+
+def change_line(project_id, line_id, form):
     """Change the quantity or note of a part, or use another part instead."""
     require_project(project_id)
     require_line(project_id, line_id)
-    form = body()
     changes = {}
     if 'quantity' in form:
         changes['quantity'] = read_quantity(form['quantity'])
@@ -305,9 +320,13 @@ def remove_part(project_id, line_id):
 
 @bp.post('/<int:project_id>/refill')
 def refill_project(project_id):
+    return refill_for(project_id, body())
+
+
+def refill_for(project_id, form):
     """Put on the refill list what is missing for a number of units."""
     require_project(project_id)
-    count = refill_missing(list_lines(project_id, read_units(body().get('units'))))
+    count = refill_missing(list_lines(project_id, read_units(form.get('units'))))
     get_db().commit()
     if not count:
         return {'message': 'Nothing is missing that is not on order already.', 'count': 0}
@@ -316,9 +335,12 @@ def refill_project(project_id):
 
 @bp.post('/<int:project_id>/builds')
 def build_project(project_id):
+    return take_parts(project_id, body()), 201
+
+
+def take_parts(project_id, form):
     """Take the parts of a build from the stock. The numbers can differ from what the project needs."""
     project = require_project(project_id)
-    form = body()
     units, note = read_units(form.get('units')), read_note(form)
     listed = {
         row['component_id']
@@ -346,7 +368,7 @@ def build_project(project_id):
     touch(db, project_id)
     db.commit()
     what = 'unit was' if units == 1 else 'units were'
-    return {'message': f'{units:,} {what} built. {count_parts(len(taken))} left the stock.', 'id': build_id}, 201
+    return {'message': f'{units:,} {what} built. {count_parts(len(taken))} left the stock.', 'id': build_id}
 
 
 @bp.post('/<int:project_id>/builds/<int:build_id>/undo')

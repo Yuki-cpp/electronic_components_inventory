@@ -1,0 +1,408 @@
+"""AI agents: their keys, the protocol they speak, and what they may do."""
+
+import json
+import logging
+import unittest
+from unittest.mock import patch
+
+from helpers import CAPACITOR, RESISTOR, AppTestCase
+from test_digikey_import import make_pdf
+
+from component_inventory import agent_tools, agents
+from component_inventory.app import HEADER
+from component_inventory.database import save_settings
+
+VERSION = '2026-07-28'
+META = 'io.modelcontextprotocol/'
+STOCK_TOOLS = {'change_stock', 'build_project'}
+
+
+class AgentTestCase(AppTestCase):
+    def setUp(self):
+        super().setUp()
+        self.key = self.post('agents', {'name': 'Claude Code'})['key']
+        # An agent has no session in a browser.
+        self.agent = self.app.test_client()
+
+    def allow_stock(self, is_allowed=True):
+        self.call('PATCH', 'agents/1', data={'can_change_stock': is_allowed})
+
+    def send(self, method, params=None, status=200, key=None, headers=None, **message):
+        """Send a message the way agents did before 2026-07-28, and return the reply."""
+        message = {'jsonrpc': '2.0', 'id': 7, 'method': method, 'params': params or {}, **message}
+        headers = {'Authorization': f'Bearer {key or self.key}', **(headers or {})}
+        response = self.agent.post('/mcp', json=message, headers=headers)
+        self.assertEqual(response.status_code, status, response.get_data(as_text=True))
+        return response.get_json(silent=True)
+
+    def send_modern(self, method, params=None, status=200, headers=None, meta=None):
+        meta = {f'{META}protocolVersion': VERSION, f'{META}clientCapabilities': {}} if meta is None else meta
+        headers = {'MCP-Protocol-Version': VERSION, 'Mcp-Method': method, **(headers or {})}
+        return self.send(method, {**(params or {}), '_meta': meta}, status, headers=headers)
+
+    def use(self, tool, **arguments):
+        """Use a tool, and return its answer."""
+        result = self.send('tools/call', {'name': tool, 'arguments': arguments})['result']
+        text = result['content'][0]['text']
+        self.assertFalse(result['isError'], text)
+        return json.loads(text)
+
+    def use_wrongly(self, tool, **arguments):
+        """Use a tool in a way that must fail, and return the message."""
+        result = self.send('tools/call', {'name': tool, 'arguments': arguments})['result']
+        self.assertTrue(result['isError'], result)
+        return result['content'][0]['text']
+
+    def tools(self):
+        return [tool['name'] for tool in self.send('tools/list')['result']['tools']]
+
+
+class KeyTests(AgentTestCase):
+    def test_a_key_is_shown_once_and_only_its_hash_is_saved(self):
+        self.assertTrue(self.key.startswith('inventory_'))
+        [listed] = self.get('agents')['agents']
+        self.assertEqual((listed['name'], listed['can_change_stock'], listed['used_at']), ('Claude Code', False, None))
+        self.assertNotIn(self.key, json.dumps(self.get('agents')))
+        self.assertNotIn(self.key.encode(), self.database.read_bytes())
+        self.use('inventory_overview')
+        self.assertIsNotNone(self.get('agents')['agents'][0]['used_at'])
+
+    def test_names_are_checked(self):
+        for name, message in (('  ', 'Enter a name'), ('x' * 41, 'at most 40'), ('claude  code', 'already')):
+            with self.subTest(name=name):
+                self.assertIn(message, self.refused('POST', 'agents', {'name': name}))
+
+    def test_without_a_working_key_nothing_is_answered(self):
+        for headers in ({}, {'Authorization': 'Bearer wrong'}, {'Authorization': f'Basic {self.key}'}):
+            with self.subTest(headers=headers):
+                response = self.agent.post('/mcp', json={'jsonrpc': '2.0', 'id': 1, 'method': 'ping'}, headers=headers)
+                self.assertEqual(response.status_code, 401)
+                self.assertIn('Bearer', response.headers['WWW-Authenticate'])
+        # Not even for someone who is signed in: a page could otherwise use it without the header.
+        self.assertEqual(self.client.post('/mcp', json={}).status_code, 401)
+
+    def test_a_removed_agent_is_locked_out_at_once(self):
+        self.send('ping')
+        self.delete('agents/1')
+        self.send('ping', status=401)
+        self.delete('agents/1', status=404)
+        self.call('PATCH', 'agents/1', status=404, data={'can_change_stock': True})
+
+    def test_a_key_opens_nothing_but_the_tools(self):
+        headers = {'Authorization': f'Bearer {self.key}', HEADER: '1'}
+        for path in ('settings', 'agents', 'parts', 'overview'):
+            with self.subTest(path=path):
+                self.assertEqual(self.agent.get(f'/api/{path}', headers=headers).status_code, 401)
+
+    def test_other_devices_cannot_make_keys_even_when_signed_in(self):
+        with patch('component_inventory.api.common.may_manage', return_value=False):
+            self.refused('GET', 'agents', status=403)
+            self.refused('POST', 'agents', {'name': 'Mine'}, status=403)
+
+    def test_other_websites_are_refused(self):
+        headers = {'Origin': 'https://example.com'}
+        response = self.agent.post('/mcp', json={}, headers={'Authorization': f'Bearer {self.key}', **headers})
+        self.assertEqual(response.status_code, 403)
+        response = self.agent.post('/mcp', json={}, headers={'Host': 'example.com'})
+        self.assertEqual(response.status_code, 400)
+
+    def test_restoring_a_backup_keeps_the_agents_of_this_computer(self):
+        with self.client.post('/api/settings/backups/save', json={}, headers={HEADER: '1'}) as response:
+            saved = response.get_data()
+        self.assertNotIn(agents.hash_token(self.key).encode(), saved)
+        self.allow_stock()
+        response = self.client.post('/api/settings/backups/upload', data=saved, headers={HEADER: '1'})
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertIn('change_stock', self.tools())
+
+
+class ProtocolTests(AgentTestCase):
+    def test_older_agents_agree_on_a_version_first(self):
+        params = {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'x', 'version': '1'}}
+        result = self.send('initialize', params)['result']
+        self.assertEqual(result['protocolVersion'], '2025-06-18')
+        self.assertEqual(result['serverInfo']['name'], 'component-inventory')
+        self.assertIn('may not change the stock', result['instructions'])
+        self.assertEqual(
+            self.send('initialize', {**params, 'protocolVersion': '2024-11-05'})['result']['protocolVersion'],
+            '2025-11-25',
+        )
+        message = {'jsonrpc': '2.0', 'method': 'notifications/initialized'}
+        response = self.agent.post('/mcp', json=message, headers={'Authorization': f'Bearer {self.key}'})
+        self.assertEqual((response.status_code, response.data), (202, b''))
+        self.assertEqual(self.send('ping', headers={'MCP-Protocol-Version': '2025-06-18'})['result'], {})
+        self.assertEqual(self.send('resources/list')['error']['code'], -32601)
+
+    def test_newer_agents_say_their_version_every_time(self):
+        found = self.send_modern('server/discover')['result']
+        self.assertEqual(found['supportedVersions'][0], VERSION)
+        self.assertEqual((found['resultType'], found['cacheScope']), ('complete', 'private'))
+        listed = self.send_modern('tools/list')['result']
+        self.assertEqual([tool['name'] for tool in listed['tools']], self.tools())
+        self.assertIn('ttlMs', listed)
+        for name in ('inventory_overview', '=?base64?aW52ZW50b3J5X292ZXJ2aWV3?='):
+            result = self.send_modern('tools/call', {'name': 'inventory_overview'}, headers={'Mcp-Name': name})[
+                'result'
+            ]
+            self.assertEqual((result['resultType'], result['isError']), ('complete', False))
+        self.assertEqual(self.send_modern('prompts/list', status=404)['error']['code'], -32601)
+
+    def test_newer_messages_that_contradict_themselves_are_refused(self):
+        capabilities = {f'{META}clientCapabilities': {}}
+        unknown = {**capabilities, f'{META}protocolVersion': '2099-01-01'}
+        for code, options in (
+            (-32020, {'headers': {'MCP-Protocol-Version': '2025-11-25'}}),
+            (-32020, {'headers': {'Mcp-Method': 'tools/call'}}),
+            (-32602, {'meta': capabilities}),
+            (-32602, {'meta': {f'{META}protocolVersion': VERSION}}),
+            (-32022, {'meta': unknown, 'headers': {'MCP-Protocol-Version': '2099-01-01'}}),
+        ):
+            with self.subTest(options=options):
+                self.assertEqual(self.send_modern('tools/list', status=400, **options)['error']['code'], code)
+        error = self.send_modern('tools/list', status=400, meta=unknown, headers={'MCP-Protocol-Version': '2099-01-01'})
+        self.assertIn(VERSION, error['error']['data']['supported'])
+        wrong = {'Mcp-Name': 'get_part'}
+        reply = self.send_modern('tools/call', {'name': 'inventory_overview'}, status=400, headers=wrong)
+        self.assertEqual(reply['error']['code'], -32020)
+
+    def test_nonsense_is_refused(self):
+        headers = {'Authorization': f'Bearer {self.key}'}
+        for data in (b'{', b'[]', b'{"id": 1}', b'[' * 100_000, b'{"jsonrpc":"2.0","id":null,"method":"ping"}'):
+            with self.subTest(data=data[:20]):
+                self.assertEqual(self.agent.post('/mcp', data=data, headers=headers).status_code, 400)
+        self.assertEqual(self.agent.post('/mcp', data=b' ' * 1_100_000, headers=headers).status_code, 413)
+        self.send('tools/call', {'name': 'delete_everything'}, status=400)
+        self.send('tools/call', {'name': 'get_part', 'arguments': []}, status=400)
+
+    def test_there_are_no_streams_or_sessions_and_no_other_sign_in(self):
+        for method in ('GET', 'DELETE'):
+            self.assertEqual(self.agent.open('/mcp', method=method).status_code, 405)
+        self.assertEqual(self.agent.get('/.well-known/oauth-protected-resource').status_code, 404)
+
+    def test_a_mistake_in_the_app_is_logged_and_changes_nothing(self):
+        broken = agent_tools.TOOLS['list_projects']._replace(use=lambda form, agent: {}['secret'])
+        with (
+            patch.dict(agent_tools.TOOLS, list_projects=broken),
+            self.assertLogs(self.app.logger, logging.ERROR),
+        ):
+            self.assertEqual(self.use_wrongly('list_projects'), 'Something went wrong in the app.')
+
+
+class ReadingTests(AgentTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add_part('R1', **RESISTOR, quantity=100, location='Drawer 1', minimum_quantity='20')
+        self.add_part('C1', **CAPACITOR, quantity=3, minimum_quantity='10')
+
+    def test_every_tool_describes_itself(self):
+        self.allow_stock()
+        for tool in self.send('tools/list')['result']['tools']:
+            with self.subTest(tool=tool['name']):
+                self.assertGreater(len(tool['description']), 40)
+                schema = tool['inputSchema']
+                self.assertLessEqual(set(schema['required']), set(schema['properties']))
+                self.assertEqual(tool['annotations']['readOnlyHint'], tool['name'].startswith(READING))
+
+    def test_overview_and_search(self):
+        overview = self.use('inventory_overview')
+        self.assertEqual((overview['parts'], overview['below_their_minimum']), (2, 1))
+        self.assertEqual(overview['locations'], {'Drawer 1': 1})
+        [part] = self.use('search_parts', query='0.1uF')['parts']
+        self.assertEqual((part['id'], part['quantity'], part['is_low']), ('C1', 3, True))
+        [part] = self.use('search_parts', type='Resistors', query='10k 0603')['parts']
+        self.assertEqual((part['location'], part['specs']['Resistance']), ('Drawer 1', '10 kΩ'))
+        self.assertEqual(self.use('search_parts', only_low=True)['total'], 1)
+        first = self.use('search_parts', limit=1)
+        self.assertEqual((first['total'], len(first['parts']), first['next_offset']), (2, 1, 1))
+        self.assertNotIn('next_offset', self.use('search_parts', limit=1, offset=1))
+
+    def test_a_part_with_its_history_and_datasheet(self):
+        self.post('part/stock', {'delta': -5, 'note': 'Lamp'}, id='R1')
+        part = self.use('get_part', part='r1')
+        self.assertEqual(part['stock_history'][0]['note'], 'Lamp')
+        self.assertIn('no datasheet', self.use_wrongly('read_datasheet', part='R1'))
+        with self.app.app_context():
+            from component_inventory.datasheets import get_db, save_datasheet
+
+            save_datasheet(get_db(), 'R1', make_pdf(['Rated power 0.1 W']))
+        self.assertIn('Rated power', self.use('read_datasheet', part='R1')['pages']['1'])
+        self.assertIn('1 to 1', self.use_wrongly('read_datasheet', part='R1', first_page=9))
+        self.assertIn('search_parts', self.use_wrongly('get_part', part='Missing'))
+
+    def test_a_parts_list_is_matched(self):
+        rows = self.use('match_parts_list', list='4x R1\n2x 100nF 0402')['parts']
+        self.assertEqual([(row['quantity'], row['matches'][0]['id']) for row in rows], [(4, 'R1'), (2, 'C1')])
+        self.assertTrue(rows[0]['is_exact'])
+
+    def test_calculators_choose_from_the_stock(self):
+        [first, *_] = self.use('calculate', kind='divider', vin='5V', vout='2.5V', min='1k', max='100k')['results']
+        self.assertEqual((first['output'], first['error_percent']), ('2.5 V', 0))
+        self.assertEqual([part['use_one_of'][0]['id'] for part in first['parts']], ['R1', 'R1'])
+        self.assertIn('needs vout', self.use_wrongly('calculate', kind='divider', vin='5V', min='1k', max='1M'))
+        self.assertIn('must be one of', self.use_wrongly('calculate', kind='amplifier'))
+        self.assertIn(
+            'Enter the current', self.use_wrongly('calculate', kind='led', supply='5', forward='2', current='x')
+        )
+
+    def test_wrong_arguments_are_explained(self):
+        self.assertIn('It takes', self.use_wrongly('get_part', part='R1', id='R1'))
+        self.assertIn('needs part', self.use_wrongly('get_part'))
+        self.assertIn('whole number', self.use_wrongly('search_parts', limit='many'))
+        self.assertIn('must be one of', self.use_wrongly('search_parts', type='Tubes'))
+
+    def test_keys_and_passwords_are_nowhere(self):
+        with self.app.app_context():
+            save_settings(digikey_client_secret='SECRET-1', mouser_search_key='SECRET-2', mouser_order_key='SECRET-3')
+        self.post('refill/items', {'component_id': 'R1'})
+        project = self.use('create_project', name='Lamp', parts=[{'part': 'R1', 'quantity': 1}])['project_id']
+        self.allow_stock()
+        arguments = {
+            'get_part': {'part': 'R1'},
+            'get_project': {'project_id': project},
+            'get_power_budget': {'project_id': project},
+            'match_parts_list': {'list': 'R1'},
+            'calculate': {'kind': 'led', 'supply': '5', 'forward': '2', 'current': '1m'},
+        }
+        for name in self.tools():
+            if name.startswith(READING) and name != 'read_datasheet':
+                with self.subTest(tool=name):
+                    answer = json.dumps(self.use(name, **arguments.get(name, {})))
+                    self.assertNotIn('SECRET', answer)
+                    self.assertNotIn('hash', answer)
+
+
+READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_')
+
+
+class ProjectTests(AgentTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add_part('R1', quantity=5)
+        self.add_part('R2', quantity=5)
+
+    def create(self, **more):
+        parts = [
+            {'part': 'r1', 'quantity': 2, 'note': 'R1, R2'},
+            {'part': 'NE555P', 'quantity': 1, 'description': 'Timer'},
+        ]
+        return self.use('create_project', name='Lamp', parts=parts, **more)
+
+    def test_a_project_is_made_and_changed(self):
+        created = self.create(notes='First.', links=[{'title': 'Idea', 'url': 'https://example.com'}])
+        self.assertEqual(created['not_in_inventory'], ['NE555P'])
+        project = created['project_id']
+        self.assertEqual(self.use('list_projects')['projects'][0]['can_build'], 0)
+        shown = self.use('get_project', project_id=project, units=3)
+        self.assertEqual([(part['needed'], part.get('missing')) for part in shown['parts']], [(6, 1), (3, 3)])
+        self.use(
+            'update_project',
+            project_id=project,
+            status='building',
+            add_notes='Second.',
+            add_links=[{'url': 'http://a.b'}],
+        )
+        shown = self.use('get_project', project_id=project)
+        self.assertEqual((shown['status'], shown['notes'], len(shown['links'])), ('building', 'First.\n\nSecond.', 2))
+        first, second = (part['line_id'] for part in shown['parts'])
+        self.use('change_project_part', project_id=project, line_id=first, part='R2', quantity=1)
+        self.use('remove_project_part', project_id=project, line_id=second)
+        self.use('add_project_parts', project_id=project, parts=[{'part': 'R2', 'quantity': 3}])
+        parts = self.use('get_project', project_id=project)['parts']
+        self.assertEqual([(part['part'], part['quantity']) for part in parts], [('R2', 4)])
+        self.assertEqual(self.part('R1')['quantity'], 5)
+
+    def test_a_power_budget(self):
+        project = self.create()['project_id']
+        rail = {'project_id': project, 'name': 'Battery', 'kind': 'source', 'voltage_v': 3.7, 'battery_mah': 1000}
+        source = self.use('set_supply_rail', **rail)['id']
+        regulator = {'project_id': project, 'name': '3V3', 'kind': 'linear', 'voltage_v': 3.3, 'fed_by': source}
+        rail = self.use('set_supply_rail', **regulator)['id']
+        line = self.use('get_project', project_id=project)['parts'][0]['line_id']
+        self.use('set_part_power', project_id=project, line_id=line, rail_id=rail, current_a='50 mA')
+        budget = self.use('get_power_budget', project_id=project)
+        # Two pieces for one unit.
+        self.assertEqual((budget['battery_hours'], budget['rails'][1]['current_a']), (10, 0.1))
+        self.use('set_supply_rail', **regulator, rail_id=rail, max_current_a='80 mA')
+        self.assertEqual(self.use('get_power_budget', project_id=project)['rails'][1]['state'], 'over')
+        self.assertIn('Delete that first', self.use_wrongly('remove_supply_rail', project_id=project, rail_id=source))
+        self.use('remove_supply_rail', project_id=project, rail_id=rail)
+        self.assertEqual(len(self.use('get_power_budget', project_id=project)['rails']), 1)
+
+    def test_mistakes_change_nothing(self):
+        self.assertIn('Choose a status', self.use_wrongly('create_project', name='Lamp', status='lost'))
+        self.assertIn('list of objects', self.use_wrongly('create_project', name='Lamp', parts=['R1']))
+        self.assertEqual(self.use('list_projects')['projects'], [])
+        self.assertIn('not found', self.use_wrongly('get_project', project_id=5))
+        self.assertIn('number of a project', self.use_wrongly('get_project', project_id='Lamp'))
+
+    def test_the_refill_list(self):
+        parts = [{'part': 'R1', 'quantity': 30}, {'part': 'NE555P', 'quantity': 2}, {'part': 'R2'}]
+        self.assertEqual(self.use('add_to_refill_list', parts=parts)['not_in_inventory'], ['NE555P'])
+        self.use('add_to_refill_list', parts=[{'part': 'ne555p', 'quantity': 4}])
+        items = self.use('get_refill_list')['items']
+        self.assertEqual([(item['part'], item['quantity']) for item in items], [('R1', 30), ('NE555P', 4), ('R2', 10)])
+        self.use('remove_from_refill_list', item_id=items[0]['item_id'])
+        self.assertIn('not on the refill', self.use_wrongly('remove_from_refill_list', item_id=items[0]['item_id']))
+        self.assertIn('at least 1', self.use_wrongly('add_to_refill_list', parts=[{'part': 'R1', 'quantity': 0}]))
+        self.assertEqual(len(self.get('refill')['items']), 2)
+        # Without a connected supplier there are no prices, and the agent is told why.
+        self.assertIn('Settings', self.use_wrongly('get_refill_list', with_prices=True))
+
+    def test_what_a_project_lacks_goes_on_the_refill_list(self):
+        project = self.create()['project_id']
+        self.use('refill_project', project_id=project, units=4)
+        items = self.use('get_refill_list')['items']
+        self.assertEqual({item['part']: item['quantity'] for item in items}, {'R1': 3, 'NE555P': 4})
+
+
+class StockTests(AgentTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add_part('R1', quantity=5)
+
+    def test_the_stock_needs_a_permission(self):
+        self.assertFalse(STOCK_TOOLS & set(self.tools()))
+        self.assertIn('Settings > Agents', self.use_wrongly('change_stock', part='R1', change=-1))
+        self.assertIn('Settings > Agents', self.use_wrongly('build_project', project_id=1))
+        self.allow_stock()
+        self.assertLess(STOCK_TOOLS, set(self.tools()))
+        self.use('change_stock', part='R1', change=-1)
+        self.allow_stock(False)
+        self.use_wrongly('change_stock', part='R1', change=-1)
+        self.assertEqual(self.part('R1')['quantity'], 4)
+
+    def test_a_change_has_the_name_of_the_agent_and_can_be_undone(self):
+        self.allow_stock()
+        self.assertEqual(self.use('change_stock', part='r1', change=-3, note='Lamp')['quantity'], 2)
+        # A single piece is no step, which would join the user's own.
+        self.use('change_stock', part='R1', change=1)
+        changes = self.get('part', id='R1')['changes']
+        self.assertEqual(
+            [(change['reason'], change['note'], change['can_undo']) for change in changes[:2]],
+            [('agent', 'Claude Code', True), ('agent', 'Claude Code, Lamp', True)],
+        )
+        self.post('part/stock/undo', {'change': changes[1]['id']}, id='R1')
+        self.assertEqual(self.part('R1')['quantity'], 6)
+        self.assertIn('below zero', self.use_wrongly('change_stock', part='R1', change=-7))
+        self.assertIn('non-zero', self.use_wrongly('change_stock', part='R1', change=0))
+        self.assertIn('at most', self.use_wrongly('change_stock', part='R1', change=1, note='x' * 200))
+        self.assertEqual(self.part('R1')['quantity'], 6)
+
+    def test_a_build_has_the_name_of_the_agent_and_can_be_undone(self):
+        self.allow_stock()
+        project = self.use('create_project', name='Lamp', parts=[{'part': 'R1', 'quantity': 2}])['project_id']
+        self.assertIn('Missing: 1 of R1', self.use_wrongly('build_project', project_id=project, units=3))
+        self.assertEqual(self.part('R1')['quantity'], 5)
+        self.use('build_project', project_id=project, units=2, note='For the desk')
+        self.use('build_project', project_id=project, parts=[{'part': 'R1', 'quantity': 1}])
+        self.assertEqual(self.part('R1')['quantity'], 0)
+        builds = self.use('get_project', project_id=project)['builds']
+        self.assertEqual(
+            [build['note'] for build in builds], ['Agent: Claude Code', 'Agent: Claude Code, For the desk']
+        )
+        self.post(f'projects/{project}/builds/{builds[1]["id"]}/undo')
+        self.assertEqual(self.part('R1')['quantity'], 4)
+
+
+if __name__ == '__main__':
+    unittest.main()

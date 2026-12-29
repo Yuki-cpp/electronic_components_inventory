@@ -139,11 +139,15 @@ def find_rail(rails, rail_id):
 
 @bp.post('/rails')
 def add_rail(project_id):
+    return new_rail(project_id, body()), 201
+
+
+def new_rail(project_id, form):
     require_project(project_id)
     rails = list_rails(project_id)
     if len(rails) >= MAX_RAILS:
         raise ApiError(f'A project can have at most {MAX_RAILS} rails.')
-    values = read_rail(body(), rails)
+    values = read_rail(form, rails)
     # It has no ID yet, and nothing can be fed by it.
     check_rails([*rails, {'id': 0, **values}])
     db = get_db()
@@ -154,15 +158,19 @@ def add_rail(project_id):
     ).lastrowid
     touch(db, project_id)
     db.commit()
-    return {'id': rail_id, 'message': f'{values["name"]} was added.'}, 201
+    return {'id': rail_id, 'message': f'{values["name"]} was added.'}
 
 
 @bp.put('/rails/<int:rail_id>')
 def change_rail(project_id, rail_id):
+    return replace_rail(project_id, rail_id, body())
+
+
+def replace_rail(project_id, rail_id, form):
     require_project(project_id)
     rails = list_rails(project_id)
     rail = find_rail(rails, rail_id)
-    values = read_rail(body(), rails)
+    values = read_rail(form, rails)
     check_rails([{**other, **values} if other is rail else other for other in rails])
     db = get_db()
     db.execute(
@@ -192,10 +200,14 @@ def delete_rail(project_id, rail_id):
 
 @bp.patch('/loads/<int:line_id>')
 def change_load(project_id, line_id):
-    """Set what one piece of a part draws, and from which rail. What the request leaves out stays."""
+    return set_load(project_id, line_id, body())
+
+
+def set_load(project_id, line_id, form):
+    """Set what one piece of a part draws, and from which rail. What the form leaves out stays."""
     require_project(project_id)
     require_line(project_id, line_id)
-    form, rails = body(), list_rails(project_id)
+    rails = list_rails(project_id)
     load = get_load(line_id) or dict.fromkeys(LOAD_COLUMNS)
     errors = []
     if 'rail_id' in form:

@@ -22,7 +22,8 @@ bp = Blueprint('frontend', __name__)
 @bp.get('/', defaults={'path': ''})
 @bp.get('/<path:path>')
 def show(path):
-    if path.startswith('api/'):
+    # Agents look under .well-known for a way to sign in, and must not take the interface for an answer.
+    if path.startswith(('api/', '.well-known/')):
         abort(404)
     if path and (FOLDER / path).is_file():
         response = send_from_directory(FOLDER, path)

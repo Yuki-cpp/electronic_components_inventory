@@ -7,6 +7,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **AI agents:** an agent such as Claude Code can use your inventory, for example to answer "what can I build with what I
+  own?", choose parts for a design, or fill a project's parts list, power budget and the refill list. Make a key for each agent in Settings >
+  Agents, and remove it there at any time. An agent never sees your password or supplier keys and cannot order anything.
+  It can only change the stock if you allow it. Such changes are in the part's stock history with the agent's name, and you
+  can undo them.
 - **Projects:** a new page for what your parts are for. A project has a description, a status, notes, links, photos and files,
   and a list of the parts that one unit needs. Pick the parts from your inventory, add ones you do not own yet, or paste a
   list from a spreadsheet. You can also tick parts in the parts list and choose "Add to a project".

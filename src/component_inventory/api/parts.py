@@ -194,22 +194,24 @@ def edit_component():
 
 @bp.post('/part/stock')
 def adjust_stock():
-    """Change the stock by a number of pieces."""
-    component_id = request.args.get('id', '')
-    db = get_db()
     form = body()
+    is_step = is_yes(form.get('is_step')) and whole_number(form.get('delta')) in (1, -1)
+    return adjust(require_part()['id'], form, 'step' if is_step else 'change')
+
+
+def adjust(component_id, form, reason):
+    """Change the stock by a number of pieces, and remember it with the note."""
+    db = get_db()
     delta = whole_number(form.get('delta'))
     if not delta or abs(delta) > MAX_STOCK:
         raise ApiError('Stock adjustment must be a non-zero whole number.')
     note = text_field(form, 'note')
     if len(note) > MAX_NOTE:
         raise ApiError(f'The note can have at most {MAX_NOTE} characters.')
-    require_part()
     db.execute('BEGIN IMMEDIATE')
     quantity = change_stock(db, component_id, delta)
     if quantity is not None:
-        is_step = abs(delta) == 1 and is_yes(form.get('is_step'))
-        record_change(db, component_id, delta, quantity, 'step' if is_step else 'change', note)
+        record_change(db, component_id, delta, quantity, reason, note)
     db.commit()
     if quantity is None:
         limit = f'raised above {MAX_STOCK:,}' if delta > 0 else 'reduced below zero'

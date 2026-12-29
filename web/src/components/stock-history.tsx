@@ -14,6 +14,7 @@ const REASONS: Record<StockChange['reason'], string> = {
   edit: 'Changed in the form',
   order: 'Order imported',
   build: 'Built',
+  agent: 'Agent',
   undo: 'Undone',
 }
 

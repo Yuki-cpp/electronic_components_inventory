@@ -21,6 +21,7 @@ computer.
 - **Power budget** of a project: the load on each supply, the heat in its regulators, and the battery life
 - **Search and refill** from an empty matrix cell or your parts list, with the prices of DigiKey and Mouser, and one DigiKey
   list or Mouser cart for many parts
+- **AI agents** such as Claude Code can look through your parts and plan projects with them, if you let them
 - **KiCad files** for each part, fetched from PartReel and EasyEDA or added by you, merged into one symbol library and one footprint library with the 3D
   models inside, and previews of the symbol, footprint and 3D model in the part's details
 
@@ -143,7 +144,7 @@ Everything is in one folder, also shown under **Settings**.
 
 **Settings > Data > Save a backup** saves one file with everything: parts, stock, KiCad files, datasheets, lists and settings.
 **Restore a backup** replaces the inventory with such a file, also on another computer or from an older version of the app.
-Your password, the devices that are signed in and the network access stay as they are.
+Your password, the devices that are signed in, the AI agents and the network access stay as they are.
 
 A backup is not encrypted and holds your supplier keys, so keep it private. It does not hold your password or the DigiKey
 sign-in for lists.
@@ -367,6 +368,37 @@ Neither places an order. The parts are marked as on order until you import the o
 leaves them out meanwhile. If you do not order them after all, choose **Remove mark** in the part's details.
 
 ![The refill list, with the prices of DigiKey and Mouser](docs/screenshots/refill.png)
+
+### AI agents
+
+An AI agent can use the inventory through the [Model Context Protocol](https://modelcontextprotocol.io/) (MCP). Ask it, for
+example, what you can build with the parts you own, to choose parts for a circuit, or to turn a parts list into a project.
+
+1. Open **Settings > Agents**, enter a name and choose **Add agent**. The app shows a key, only this once.
+2. For Claude Code, run the command shown there in a terminal. It looks like this:
+
+   ```sh
+   claude mcp add --scope user --transport http inventory http://127.0.0.1:8764/mcp --header "Authorization: Bearer inventory_…"
+   ```
+
+   Other agents need the same address and header. They must support MCP over HTTP with a header of your own.
+3. Keep the app running while the agent works.
+
+| An agent can | |
+|---|---|
+| Read parts, stock, orders, datasheets, projects and the refill list, and use the calculators | Always |
+| Change projects, their power budgets and the refill list | Always |
+| Change the stock, also by building a project | Only with **May change the stock** |
+| See your password or supplier keys, order, create a DigiKey list or Mouser cart, delete a project, or add, edit or delete parts | Never |
+
+What it does to the stock is in the part's **Stock history** with its name, or in the builds of the project, and you can undo
+it there. Notes of a project are only added to, never replaced. Other changes to projects and the refill list have no undo.
+
+The agent must run on this computer, or on another one in your network if you [open the app to it](#other-devices). Services on
+the internet, such as Claude on the web or on your phone, cannot reach the app. What an agent reads is sent to the company
+that runs its AI model. A key does not end when you change the password, so remove an agent you no longer use.
+
+![The agents in the settings, with what they may do](docs/screenshots/agents.png)
 
 ### Find button
 

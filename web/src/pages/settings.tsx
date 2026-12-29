@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Page, PageHeader, Problem, Segmented } from '@/components/common'
 import { LabeledField } from '@/components/part-fields'
+import { showTime } from '@/components/stock-history'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -16,7 +17,7 @@ import { downloadFile, errorMessages, request } from '@/lib/api'
 import { useApp, useChange, useRestore, useSession } from '@/lib/queries'
 import { count, fileSize, joinNames } from '@/lib/text'
 import { THEMES, useTheme } from '@/lib/theme'
-import type { Backup, DeletedPart, Settings } from '@/lib/types'
+import type { Agent, Backup, DeletedPart, Settings } from '@/lib/types'
 
 interface Reply {
   message: string
@@ -36,6 +37,7 @@ const TABS = [
   { key: 'access', label: 'Access', settings: ['password', 'network'], isManaged: true },
   { key: 'suppliers', label: 'Suppliers', settings: ['digikey', 'digikey-lists', 'mouser', 'lcsc'], isManaged: true },
   { key: 'inventory', label: 'Data', settings: ['lists', 'datasheets', 'kicad-files', 'deleted', 'backups', 'data', 'reset'] },
+  { key: 'agents', label: 'Agents', settings: ['ai-agents'], isManaged: true },
   { key: 'appearance', label: 'Appearance', settings: ['theme'] },
   { key: 'find-button', label: 'Find', settings: ['find'], isManaged: true },
 ]
@@ -61,7 +63,7 @@ export function SettingsPage() {
       <PageHeader title="Settings" />
       {!can_manage && (
         <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
-          The supplier keys, the password, the network access and the reset are only on the computer that runs the app.
+          The supplier keys, the password, the network access, the agents and the reset are only on the computer that runs the app.
         </p>
       )}
       <Problem error={error} />
@@ -91,6 +93,9 @@ export function SettingsPage() {
               <Digikey digikey={data.digikey} />
               <Mouser mouser={data.mouser} />
               <Lcsc lcsc={data.lcsc} />
+            </TabsContent>
+            <TabsContent value="agents">
+              <Agents networkUrl={data.network.urls[0]} />
             </TabsContent>
             <TabsContent value="find-button">
               <Find url={data.find.url} />
@@ -288,6 +293,179 @@ function Password() {
         </div>
       </form>
     </Setting>
+  )
+}
+
+interface NewAgent extends Reply {
+  name: string
+  key: string
+}
+
+function Agents({ networkUrl }: { networkUrl?: string }) {
+  const [name, setName] = useState('')
+  const [added, setAdded] = useState<NewAgent>()
+  const [removing, setRemoving] = useState<Agent>()
+  const { data, error } = useQuery({
+    queryKey: ['agents'],
+    queryFn: () => request<{ agents: Agent[]; path: string; max_name: number }>('agents'),
+  })
+  const add = useChange(() => request<NewAgent>('agents', { method: 'POST', body: { name } }), {
+    quiet: true,
+    onSuccess: (reply) => {
+      setAdded(reply)
+      setName('')
+    },
+  })
+  const allow = useChange(
+    ({ id, can_change_stock }: Agent) =>
+      request<Reply>(`agents/${id}`, { method: 'PATCH', body: { can_change_stock: !can_change_stock } }),
+    { onSuccess: report },
+  )
+  const remove = useChange((id: number) => request<Reply>(`agents/${id}`, { method: 'DELETE' }), {
+    onSuccess: (reply) => {
+      report(reply)
+      if (added?.name === removing?.name) setAdded(undefined)
+      setRemoving(undefined)
+    },
+  })
+  return (
+    <Setting
+      id="ai-agents"
+      title="AI agents"
+      text="Let an agent such as Claude Code look through your inventory, plan projects with the parts you own and fill the refill list."
+    >
+      <Problem error={error} />
+      {!!data?.agents.length && (
+        <ul className="divide-y rounded-lg border" aria-label="Agents">
+          {data.agents.map((agent) => (
+            <li key={agent.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-3">
+              <div className="min-w-0 flex-1 basis-40">
+                <p className="font-medium wrap-anywhere">{agent.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {agent.used_at ? `Last used ${showTime(agent.used_at)}` : 'Not used yet'}
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-muted-foreground">
+                <Switch
+                  aria-label={`${agent.name} may change the stock`}
+                  checked={agent.can_change_stock}
+                  disabled={allow.isPending}
+                  onCheckedChange={() => allow.mutate(agent)}
+                />
+                May change the stock
+              </label>
+              <Button variant="outline" size="sm" aria-label={`Remove ${agent.name}`} onClick={() => setRemoving(agent)}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {added && data && <NewKey agent={added} path={data.path} networkUrl={networkUrl} onClose={() => setAdded(undefined)} />}
+      <form
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          add.mutate()
+        }}
+      >
+        <Problem error={add.error} />
+        <div className="flex flex-wrap items-end gap-3">
+          <LabeledField label="Name of the agent" className="min-w-52 flex-1">
+            {(id) => (
+              <Input
+                id={id}
+                required
+                autoComplete="off"
+                placeholder="Claude Code"
+                maxLength={data?.max_name}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            )}
+          </LabeledField>
+          <BusyButton type="submit" busy={add.isPending}>
+            Add agent
+          </BusyButton>
+        </div>
+      </form>
+      <Note>
+        Each agent gets its own key. With it, the agent can read your parts, orders, datasheets and projects, and change projects
+        and the refill list. It never sees your password or your supplier keys, and it cannot order anything. With “May change the
+        stock”, its changes are in the part’s stock history with its name, and you can undo them. What an agent reads goes to the
+        company that runs its AI model.
+      </Note>
+      <ConfirmDialog
+        open={!!removing}
+        title={`Remove ${removing?.name}?`}
+        text="Its key stops working at once. What it added or changed stays."
+        action="Remove"
+        busy={remove.isPending}
+        onConfirm={() => removing && remove.mutate(removing.id)}
+        onClose={() => setRemoving(undefined)}
+      />
+    </Setting>
+  )
+}
+
+function NewKey({
+  agent,
+  path,
+  networkUrl,
+  onClose,
+}: {
+  agent: NewAgent
+  path: string
+  networkUrl?: string
+  onClose: () => void
+}) {
+  const address = location.origin + path
+  const command = `claude mcp add --scope user --transport http inventory ${address} --header "Authorization: Bearer ${agent.key}"`
+  return (
+    <section aria-label={`Connect ${agent.name}`} className="space-y-4 rounded-lg border bg-muted/30 p-4">
+      <p className="font-medium">
+        Connect {agent.name} now. Its key is only shown this once.
+      </p>
+      <CopyText label="For Claude Code, run this in a terminal" text={command} />
+      <CopyText label="For other agents, the address (MCP over HTTP)" text={address} />
+      <CopyText label="and the header" text={`Authorization: Bearer ${agent.key}`} />
+      {networkUrl && !address.startsWith(networkUrl) && (
+        <Note>
+          If the agent runs on another computer in your network, use the address{' '}
+          <code className="font-mono wrap-anywhere">{networkUrl.replace(/\/$/, '') + path}</code> instead.
+        </Note>
+      )}
+      <Button variant="outline" size="sm" onClick={onClose}>
+        Done
+      </Button>
+    </section>
+  )
+}
+
+function CopyText({ label, text }: { label: string; text: string }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success('Copied.')
+    } catch {
+      toast.error('The browser did not allow copying. Select the text instead.')
+    }
+  }
+  return (
+    <div className="space-y-1.5">
+      <p className="text-muted-foreground">{label}:</p>
+      <div className="flex items-start gap-2">
+        <code className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5 font-mono text-xs wrap-anywhere select-all">
+          {text}
+        </code>
+        {/* Browsers only allow it on this computer or over HTTPS. */}
+        {'clipboard' in navigator && (
+          <Button variant="outline" size="sm" aria-label={`Copy: ${label}`} onClick={copy}>
+            Copy
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -1060,8 +1238,8 @@ function Backups() {
           <>
             Everything you have now is replaced by{' '}
             {wanted instanceof File ? <b className="wrap-anywhere">{wanted.name}</b> : wanted && `the backup of ${when(wanted)}`}.
-            The app first makes a backup of what you have now, so you can go back. Your password and the network access stay as
-            they are.
+            The app first makes a backup of what you have now, so you can go back. Your password, the agents and the network
+            access stay as they are.
             {restore.error ? (
               <span role="alert" className="mt-3 block text-destructive">
                 {errorMessages(restore.error).join(' ')}

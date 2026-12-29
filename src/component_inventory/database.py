@@ -267,6 +267,15 @@ def init_db(db):
             renewed_at REAL NOT NULL,
             expires_at REAL NOT NULL
         );
+        -- The AI agents that may use the inventory, each with a key of its own.
+        CREATE TABLE IF NOT EXISTS agents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            key_hash TEXT NOT NULL UNIQUE,
+            can_change_stock INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            used_at TEXT
+        );
         CREATE INDEX IF NOT EXISTS idx_components_type ON components(component_type);
         CREATE INDEX IF NOT EXISTS idx_component_fields_component ON component_fields(component_id);
         CREATE INDEX IF NOT EXISTS idx_stock_changes_component ON stock_changes(component_id);

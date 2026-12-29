@@ -48,8 +48,11 @@ def show_refill():
 
 @bp.post('/items')
 def add_refill_item():
+    return add_item(body())
+
+
+def add_item(form):
     """Add a part of the inventory, or one that was found at a supplier."""
-    form = body()
     component_id = text_field(form, 'component_id')
     part_number = text_field(form, 'part_number')
     if component_id:

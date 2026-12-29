@@ -10,9 +10,10 @@ MAX_NOTE = 200
 SHOWN = 50
 # Pressing the button for one piece several times in a row is one change.
 STEP_TIME = timedelta(minutes=1)
-# "step" is one piece at a time, "change" any other number, "edit" a new number in the form, "order" an import.
+# "step" is one piece at a time, "change" any other number, "edit" a new number in the form, "order" an import, and
+# "agent" a change by an AI agent, whose name starts the note.
 # A "build" of a project is undone as a whole, on the project's page.
-CAN_UNDO = ('step', 'change', 'edit', 'order')
+CAN_UNDO = ('step', 'change', 'edit', 'order', 'agent')
 
 
 def write_time(moment):

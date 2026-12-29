@@ -6,9 +6,9 @@ from flask import Flask, abort, request
 from platformdirs import user_downloads_dir
 from werkzeug.exceptions import HTTPException
 
-from . import auth, frontend
-from .api import backups as backups_api
+from . import auth, frontend, mcp_server
 from .api import (
+    agents,
     calculators,
     catalog,
     choices,
@@ -26,6 +26,7 @@ from .api import (
     session,
     settings,
 )
+from .api import backups as backups_api
 from .api.common import ApiError
 from .backups import back_up_before_upgrade
 from .cad_search import new_cad_job
@@ -99,6 +100,8 @@ def create_app(config=None):
         find,
         settings,
         backups_api,
+        agents,
+        mcp_server,
         frontend,
     ):
         app.register_blueprint(part.bp)
@@ -124,7 +127,9 @@ def refuse_other_websites():
     if request.method in ('GET', 'HEAD', 'OPTIONS'):
         return
     origin = request.headers.get('Origin')
-    if HEADER not in request.headers or (origin and not is_own_origin(origin)):
+    # Agents do not know the header. Their key does the same, because a browser never adds it by itself.
+    has_header = HEADER in request.headers or request.path == mcp_server.PATH
+    if not has_header or (origin and not is_own_origin(origin)):
         abort(403)
 
 

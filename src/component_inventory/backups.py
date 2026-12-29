@@ -106,13 +106,14 @@ def find_backup(name):
 
 
 def write_backup(target):
-    """Write the inventory to a file for the user, without what lets someone sign in to the app or to DigiKey."""
+    """Write the inventory to a file for the user, without what lets someone or an agent in."""
     with explained('The backup could not be saved'):
         get_db().execute('VACUUM INTO ?', (str(target),))
         with closing(connect(target)) as copy:
             # Otherwise deleted text stays readable in the file.
             copy.execute('PRAGMA secure_delete = ON')
             copy.execute('DELETE FROM sessions')
+            copy.execute('DELETE FROM agents')
             copy.executemany('DELETE FROM settings WHERE name = ?', [(name,) for name in SECRET_SETTINGS])
             copy.commit()
 
@@ -168,7 +169,8 @@ def open_backup(path):
 
 
 def keep_own_access(backup):
-    """Give the backup the password, the signed-in browsers and the network access of the inventory it replaces."""
+    """Give the backup the password, the signed-in browsers, the agents and the network access of the inventory it
+    replaces."""
     db = get_db()
     names = [*OWN_SETTINGS, ACCOUNT_SETTING]
     own = {row['name']: row['value'] for row in db.execute('SELECT name, value FROM settings')}
@@ -180,9 +182,14 @@ def keep_own_access(backup):
     backup.executemany(
         'INSERT INTO settings (name, value) VALUES (?, ?)', [(name, own[name]) for name in names if name in own]
     )
-    backup.execute('DELETE FROM sessions')
-    backup.executemany(
-        'INSERT INTO sessions (token_hash, renewed_at, expires_at) VALUES (?, ?, ?)',
-        [tuple(row) for row in db.execute('SELECT token_hash, renewed_at, expires_at FROM sessions')],
-    )
+    for table, columns in (
+        ('sessions', 'token_hash, renewed_at, expires_at'),
+        ('agents', 'id, name, key_hash, can_change_stock, created_at, used_at'),
+    ):
+        backup.execute(f'DELETE FROM {table}')
+        marks = ', '.join('?' for _ in columns.split(', '))
+        backup.executemany(
+            f'INSERT INTO {table} ({columns}) VALUES ({marks})',
+            [tuple(row) for row in db.execute(f'SELECT {columns} FROM {table}')],
+        )
     backup.commit()
