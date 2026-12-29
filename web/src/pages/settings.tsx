@@ -842,14 +842,14 @@ function Providers({ data, wanted }: { data: Settings; wanted: string }) {
           <TabsTrigger
             key={provider.key}
             value={provider.key}
-            className="h-auto justify-start gap-3 rounded-lg border border-transparent px-3 py-2 text-left data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:shadow-sm"
+            className="h-auto min-w-0 justify-start gap-3 rounded-lg border border-transparent px-3 py-2 text-left whitespace-normal data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:shadow-sm"
           >
             <ProviderLogo provider={provider.logo} />
             <span className="grid min-w-0 leading-tight">
-              <span className="font-medium">{provider.name}</span>
-              <span className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
-                <span aria-hidden className={cn('size-1.5 rounded-full', dots[provider.tone])} />
-                {provider.state}
+              <span className="truncate font-medium">{provider.name}</span>
+              <span className="flex min-w-0 items-center gap-1.5 text-xs font-normal text-muted-foreground">
+                <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', dots[provider.tone])} />
+                <span className="truncate">{provider.state}</span>
               </span>
             </span>
           </TabsTrigger>

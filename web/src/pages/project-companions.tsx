@@ -90,8 +90,8 @@ export function ProjectCompanionsPage() {
     )
   return (
     <Page>
-      <Link to="/projects" className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" aria-hidden /> All projects
+      <Link to={`/projects/${id}`} className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeftIcon className="size-4" aria-hidden /> {name.data?.project.name ?? 'The project'}
       </Link>
       <PageHeader
         title={`Companions of ${name.data?.project.name ?? 'the project'}`}

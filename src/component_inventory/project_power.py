@@ -5,6 +5,7 @@ project, and its outputs make rails. What a formula gives can depend on the volt
 on what is drawn from the rails it makes, so the budget is worked out a few times, until nothing changes any more.
 """
 
+import json
 from decimal import Decimal
 
 from .database import get_db
@@ -142,10 +143,16 @@ def evaluate_project(project_id):
     states = {line['id']: {'line': line, **profile_of(line)} for line in lines}
     rails = [dict(rail) for rail in stored]
     figures, hours, circle = {}, None, False
+    # A part whose place did not change since the pass before gives the same, so its script does not run again.
+    known = {}
     for _attempt in range(PASSES):
         by_id = {rail['id']: rail for rail in rails}
         for state in states.values():
-            state['result'] = evaluate(state['profile'], place_of(state, connections, by_id, figures))
+            place = place_of(state, connections, by_id, figures)
+            key = (state['line']['id'], json.dumps(place, sort_keys=True, default=str))
+            if key not in known:
+                known[key] = evaluate(state['profile'], place)
+            state['result'] = known[key]
         new_rails = merge_rails(stored, states, connections)
         loads = list_loads(states, connections)
         try:

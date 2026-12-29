@@ -4,6 +4,7 @@ import io
 import json
 import re
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, request, send_file
 
@@ -279,6 +280,17 @@ def add_lines(project_id, form):
     return {'message': f'Added {count_parts(len(set(ids)))}.', 'ids': ids}
 
 
+def plain_amount(value):
+    """Return a current or a percent that Undo sent back, if it is one, as it was saved: a plain number."""
+    if not isinstance(value, str) or len(value) > 30:
+        return None
+    try:
+        number = Decimal(value)
+    except InvalidOperation:
+        return None
+    return value if number.is_finite() and 0 <= number <= 1000 else None
+
+
 def restore_power(db, project_id, line_id, saved):
     """Bring back what a part that was removed had in the power budget: its parameters, inputs and rails."""
     rails = {rail['id'] for rail in list_rails(project_id)}
@@ -288,7 +300,7 @@ def restore_power(db, project_id, line_id, saved):
     for row in saved.get('inputs') or []:
         if not isinstance(row, dict) or not isinstance(row.get('input_key'), str) or not row['input_key']:
             continue
-        values = [row.get(name) if isinstance(row.get(name), str) else None for name in LOAD_COLUMNS[1:]]
+        values = [plain_amount(row.get(name)) for name in LOAD_COLUMNS[1:]]
         rail_id = row.get('rail_id') if row.get('rail_id') in rails else None
         db.execute(
             'INSERT OR REPLACE INTO project_inputs (line_id, input_key, rail_id, current_a, sleep_current_a, '

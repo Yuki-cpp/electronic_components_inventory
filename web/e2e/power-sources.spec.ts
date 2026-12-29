@@ -71,7 +71,7 @@ test('a new project with known parts has its rails at once, and undo keeps them'
   await add(page, 'AMS1117', `Add ${LDO} to the project`)
   await page.getByLabel(`Rail of ${LDO}`).selectOption('5 V')
   await expect(rail(page, '3.3 V')).toBeVisible()
-  await page.getByRole('link', { name: 'Second sensor' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Second sensor' }).click()
   await page.getByRole('button', { name: `Remove ${LDO} from the project` }).click()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await page.getByRole('link', { name: 'Open the power budget' }).or(page.getByRole('link', { name: /power/i })).first().click()
@@ -109,7 +109,7 @@ test('a buck converter project makes a rail in another project', async ({ page, 
   await expect(rail(page, '5 V')).toContainText('Switching regulator Buck converter from Battery, 90% efficient')
   // 6 V is less than it needs.
   await expect(rail(page, '5 V')).toContainText('7 V')
-  await page.getByRole('link', { name: 'Robot' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Robot' }).click()
   await expect(page.getByRole('list', { name: 'Parts of the project' })).toContainText('Buck converter')
   await open(`/projects/${id}`)
   await expect(page.getByText('Used in Robot.')).toBeVisible()

@@ -51,8 +51,8 @@ export function ProjectCalculatorsPage() {
   const isLoading = !power.data || !usable.data
   return (
     <Page>
-      <Link to="/projects" className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" aria-hidden /> All projects
+      <Link to={`/projects/${id}`} className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeftIcon className="size-4" aria-hidden /> {power.data?.name ?? 'The project'}
       </Link>
       <PageHeader
         title={`Calculators for ${power.data?.name ?? 'the project'}`}

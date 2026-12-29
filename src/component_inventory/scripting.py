@@ -309,10 +309,13 @@ class Interpreter:
         self.line = None
 
     def charge(self, *values):
-        """Count the steps that work on long lists and texts takes, beyond the step of the node itself."""
+        """Count the steps that work on long lists and texts takes, beyond the step of the node itself.
+
+        Lists inside lists count with all their items, also when the same list is in there many times, because
+        comparing or showing them goes through every item."""
         for value in values:
             if isinstance(value, (str, list, tuple, dict)):
-                self.steps += len(value) // 10
+                self.steps += deep_size(value, (self.max_steps - self.steps + 1) * 10) // 10
         if self.steps > self.max_steps:
             raise ScriptError(f'The script took more than {self.max_steps:,} steps. Is there a loop that never ends?')
 
@@ -343,6 +346,9 @@ class Interpreter:
             raise
         except RecursionError:
             raise ScriptError('The script is nested too deeply.', self.line) from None
+        except (TypeError, ValueError, ArithmeticError, LookupError, MemoryError):
+            # A mistake that the checks above did not catch. It must never stop the page that shows the result.
+            raise ScriptError('This cannot be worked out. Check the types of the values.', self.line) from None
         return self.variables
 
     def evaluate(self, tree):
@@ -354,6 +360,8 @@ class Interpreter:
             raise
         except RecursionError:
             raise ScriptError('The formula is nested too deeply.') from None
+        except (TypeError, ValueError, ArithmeticError, LookupError, MemoryError):
+            raise ScriptError('This cannot be worked out. Check the types of the values.') from None
 
     def block(self, statements):
         for statement in statements:
@@ -609,6 +617,8 @@ class Interpreter:
                 raise ScriptError('Only a text can be in a text.')
             if not isinstance(right, (list, tuple, dict, str, Record)):
                 raise ScriptError(f'in needs a list, a text or a dictionary, not {type_name(right)}.')
+            if isinstance(right, (dict, Record)):
+                check_key(left)
             return (left in right) == isinstance(op, ast.In)
         if isinstance(op, (ast.Eq, ast.NotEq)):
             return (left == right) == isinstance(op, ast.Eq)
@@ -712,13 +722,41 @@ def plain_type_error(error):
     return re.sub(r'<lambda>\(\)|\w+\(\) ', '', str(error)).strip() + '.'
 
 
-def show_plain(value):
+def deep_size(value, limit):
+    """Return how many items a value has, with those of the lists and dictionaries in it, or more than limit."""
+    count = 0
+    waiting = [value]
+    while waiting and count <= limit:
+        item = waiting.pop()
+        if isinstance(item, str):
+            count += len(item)
+        elif isinstance(item, (list, tuple)):
+            count += len(item)
+            waiting.extend(item)
+        elif isinstance(item, dict):
+            count += len(item)
+            waiting.extend(item.keys())
+            waiting.extend(item.values())
+    return count
+
+
+def show_plain(value, limit=MAX_ITEMS):
+    """Return a value as a text. Raise ScriptError for one that would be longer than limit, such as a list that holds
+    itself."""
+    if deep_size(value, limit) > limit:
+        raise ScriptError(f'That is too long to show: a text can have at most {limit:,} characters.')
+    return show_short(value)
+
+
+def show_short(value):
     if isinstance(value, float):
         return f'{value:.6g}'
     if value is None:
         return 'None'
     if isinstance(value, (list, tuple)):
-        return '[' + ', '.join(show_plain(item) for item in value) + ']'
+        return '[' + ', '.join(show_short(item) for item in value) + ']'
+    if isinstance(value, dict):
+        return '{' + ', '.join(f'{show_short(key)}: {show_short(item)}' for key, item in value.items()) + '}'
     if isinstance(value, Record):
         return value._label
     return str(value)

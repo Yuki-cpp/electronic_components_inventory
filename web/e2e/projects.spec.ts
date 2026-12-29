@@ -64,7 +64,7 @@ test('a project is made, filled, built and undone', async ({ page, open }) => {
 
 test('a project puts what is missing on the refill list', async ({ page, open }) => {
   await open('/projects')
-  await page.getByRole('link', { name: 'CAN bus logger' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'CAN bus logger' }).click()
   await page.getByLabel('Units to build').fill('4')
   await page.getByLabel('Units to build').press('Enter')
   const status = page.getByRole('region', { name: 'Can I build it?' }).getByRole('status')

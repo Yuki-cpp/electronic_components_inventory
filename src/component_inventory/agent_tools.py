@@ -65,7 +65,7 @@ from .parts import add_related_data, find_by_part_number, find_components, get_c
 from .power_sources import SUPPLY_FIELDS, change_project_values, load_project_values, sync_projects_with, sync_rails
 from .profile_templates import TEMPLATES, find_template
 from .profiles import ProfileError, derive_profile, describe_profile, evaluate, read_profile
-from .project_companions import load_project_companions, needed_companions
+from .project_companions import add_project_companion, load_project_companions, needed_companions
 from .project_power import list_lines as project_lines
 from .project_power import profile_of
 from .projects import MAX_LINES, STATUSES, all_parts, list_builds, list_lines, list_projects_with, touch
@@ -1219,6 +1219,11 @@ def set_power_profile(form, agent):
             save_part_profile(db, component['id'], profile, agent['name'])
             sync_projects_with(db, component['id'])
         else:
+            own = project_profile(project)
+            if own['is_own'] and not own['agent']:
+                raise ToolError(
+                    'The user made the profile of this project, so it stays. Tell them what you would change.'
+                )
             save_project_profile(db, project, profile, agent['name'])
             sync_projects_with(db, module_id=project)
             touch(db, project)
@@ -1331,6 +1336,47 @@ def get_project_companions(form, _agent):
             for group in groups
         ]
     }
+
+
+@tool(
+    'Add companion parts to a project',
+    ['project_id', 'companions'],
+    project_id=number('A project that other projects use as a part, such as a buck converter that you designed'),
+    companions=rows(
+        'What it needs around it when another project uses it, for one unit',
+        ['type', 'purpose'],
+        type=text('Others for anything but these', enum=list(COMPANION_TYPES)),
+        value=text('For resistors, capacitors and inductors: the value, such as 100nF, 10k or 10uH'),
+        highest=text('If a range is fine: the highest value, with the lowest one in value'),
+        rating=text('The lowest voltage rating of a capacitor, such as 16V, or current rating of an inductor'),
+        name=text('For others: what it is. For the rest: what else matters, such as X7R'),
+        quantity=number('How many, 1 if left out', minimum=1),
+        purpose=text('What it is for and where it goes'),
+        condition=text('Only if it is not always needed: a formula that is true where it is'),
+        formula=text('Instead of value: a formula that works the value out in each project that uses it'),
+        tolerance_percent=text('How far a part in stock may be from what formula gives, 5 if left out'),
+    ),
+)
+def add_project_companions(form, _agent):
+    """Add to what a project needs around it in the projects that use it as a part, such as the input capacitor of a
+    buck converter module. This only adds: what is listed already stays, so check get_power_profile first."""
+    project = project_id(form)
+    require_project(project)
+    companions = read_rows(form, 'companions')
+    if len(load_project_companions(project)) + len(companions) > MAX_COMPANIONS:
+        raise ToolError(f'A project can have at most {MAX_COMPANIONS} companions.')
+    found = []
+    for index, row in enumerate(companions, 1):
+        try:
+            found.append(read_companion({key: value for key, value in row.items() if key != 'part_id'}))
+        except DataError as error:
+            raise ToolError(f'Companion {index}: {error}') from None
+    db = get_db()
+    with one_change(db):
+        for companion in found:
+            add_project_companion(db, project, companion)
+        touch(db, project)
+    return {'project_id': project, 'added': len(found)}
 
 
 @tool(

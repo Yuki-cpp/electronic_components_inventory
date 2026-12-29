@@ -614,3 +614,21 @@ class ProfileToolTests(AgentTestCase):
         )['project_id']
         groups = self.use('get_project_companions', project_id=project)['parts']
         self.assertFalse(groups[-1]['companions'][0]['is_needed'])
+
+    def test_a_project_that_others_use_gets_companions_and_keeps_the_users_profile(self):
+        module = self.use('create_project', name='Buck module', parts=[{'part': 'MCU', 'quantity': 1}])['project_id']
+        added = self.use(
+            'add_project_companions',
+            project_id=module,
+            companions=[{'type': 'Capacitors', 'value': '10uF', 'purpose': 'At its input'}],
+        )
+        self.assertEqual(added['added'], 1)
+        [row] = self.use('get_power_profile', project_id=module)['companions']
+        self.assertEqual(row['purpose'], 'At its input')
+        board = self.use('create_project', name='Board', parts=[{'uses_project': module, 'quantity': 2}])['project_id']
+        groups = self.use('get_project_companions', project_id=board)['parts']
+        self.assertEqual(groups[0]['companions'][0]['needed'], 2)
+        # What the user saves stays.
+        self.call('PUT', f'projects/{module}/profile', data={'profile': {'inputs': [{'key': 'VIN', 'label': 'In'}]}})
+        message = self.use_wrongly('set_power_profile', project_id=module, profile={'inputs': []})
+        self.assertIn('stays', message)

@@ -172,8 +172,26 @@ class SafetyTests(unittest.TestCase):
         self.refused('max = 3', 'is given')
 
     def test_a_list_that_holds_itself_does_not_break_anything(self):
-        with self.assertRaisesRegex(ScriptError, 'nested too deeply'):
+        with self.assertRaisesRegex(ScriptError, 'nested too deeply|too long to show|steps'):
             run_script('a = [1]\na[0] = a\nb = str(a)', {})
+        with self.assertRaisesRegex(ScriptError, 'steps'):
+            run_script('a = [1]\na[0] = a\nb = a == a', {})
+
+    def test_the_same_long_list_many_times_cannot_be_shown_or_compared(self):
+        # Each list is short, but showing or comparing goes through 100 million items.
+        start = 'a = [0] * 10000\nb = [a for i in range(10000)]\n'
+        self.refused(start + 'c = str(b)', 'too long to show|steps')
+        self.refused(start + "c = f'{b}'", 'too long to show|steps')
+        self.refused(start + 'c = b == b', 'steps')
+        self.refused(start + 'c = a in b', 'steps')
+        self.refused(start + 'c = sorted(b)', 'steps')
+        self.refused('a = [0] * 10000\nb = [a] * 10000\nc = str(b)', 'too long to show|steps')
+
+    def test_unexpected_mistakes_become_messages(self):
+        self.refused('x = [1] in {}', 'key of a dictionary')
+        with self.assertRaisesRegex(ScriptError, 'key of a dictionary'):
+            run_script('x = [1] in r', {'r': Record('r', {})})
+        self.refused("x = sorted([1, 'a'])", 'numbers, or a list of texts')
 
     def test_deep_nesting_is_refused(self):
         self.refused('x = ' + '[' * 100 + ']' * 100, 'nested too deeply|cannot be read')

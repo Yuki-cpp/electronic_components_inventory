@@ -516,8 +516,8 @@ class Effects:
                 'value': value,
                 'highest': highest,
                 'rating': rating,
-                'name': str(name)[:MAX_TEXT],
-                'purpose': str(purpose)[:MAX_TEXT],
+                'name': show_plain(name)[:MAX_TEXT],
+                'purpose': show_plain(purpose)[:MAX_TEXT],
                 'quantity': quantity,
             }
         )

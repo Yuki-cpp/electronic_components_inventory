@@ -55,8 +55,8 @@ export function PowerPage() {
   const { data, error } = usePower(id)
   return (
     <Page>
-      <Link to="/projects" className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" aria-hidden /> All projects
+      <Link to={`/projects/${id}`} className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeftIcon className="size-4" aria-hidden /> {data?.name ?? 'The project'}
       </Link>
       {data ? <Budget project={id} data={data} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the power budget" />}
     </Page>
@@ -324,7 +324,7 @@ function Parts({ project, rails, loads, onMakeRail }: { project: string; rails: 
       {rails.length > 0 && (blank > 0 || lost > 0) && (
         <p className="flex items-start gap-1.5 text-sm text-warning">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {[blank > 0 && `${count(blank, 'part')} without a current.`, lost > 0 && `${count(lost, 'part')} with an input on no rail, which is not counted.`]
+          {[blank > 0 && `${count(blank, 'part')} without a current.`, lost > 0 && `${count(lost, 'part')} on no rail, so not counted.`]
             .filter(Boolean)
             .join(' ')}
         </p>
@@ -581,7 +581,9 @@ function Outputs({ project, rails, load, onMakeRail }: { project: string; rails:
       const what = output.missing.length ? 'a rail' : `a ${output.rail.name} rail`
       content = (
         <span className="text-muted-foreground">
-          {fromInput.key ? `Choose the rail of ${fromInput.label || fromInput.key}, and it makes ${what}.` : `Choose what feeds it, and it makes ${what}.`}
+          {fromInput === load.inputs[0]
+            ? `Choose what feeds it, and it makes ${what}.`
+            : `Choose the rail of ${fromInput.label || fromInput.key}, and it makes ${what}.`}
         </span>
       )
     } else if (output.missing.length) {

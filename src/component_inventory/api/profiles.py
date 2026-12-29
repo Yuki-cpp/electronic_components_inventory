@@ -166,6 +166,8 @@ def save_own_project_profile(project_id):
     form = body()
     profile = read_body_profile(form)
     companions = read_new_companions(form)
+    if len(load_project_companions(project_id)) + len(companions) > MAX_COMPANIONS:
+        raise ApiError(f'A project can have at most {MAX_COMPANIONS} companions.')
     db = get_db()
     db.execute('BEGIN IMMEDIATE')
     save_project_profile(db, project_id, profile)

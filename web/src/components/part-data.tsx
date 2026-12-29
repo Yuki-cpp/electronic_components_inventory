@@ -338,7 +338,7 @@ export function CompanionForm({
               <>
                 <div className="space-y-2 sm:col-span-2">
                   <Segmented
-                    label="Its value"
+                    label="Fixed or worked out"
                     value={isWorkedOut ? 'formula' : 'fixed'}
                     options={[
                       { value: 'fixed', label: 'A fixed value' },

@@ -68,7 +68,7 @@ test('a power budget shows the load on each rail and the battery life', async ({
   await page.keyboard.press('Enter')
   await expect(rail).toContainText('Nearly full: 80%')
 
-  await page.getByRole('link', { name: 'Weather station' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Weather station' }).click()
   const summary = page.getByRole('region', { name: 'Power budget' })
   await expect(summary).toContainText('No supply is overloaded')
   await expect(summary).toContainText('14 hours')
