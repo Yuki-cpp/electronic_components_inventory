@@ -56,13 +56,21 @@ import { partUrl } from '@/lib/text'
 const UNIT_LABELS: Record<string, string> = { '': 'No unit', Ω: 'Ω (ohms)', '%': '%' }
 const KIND_LABELS = { number: 'Number', choice: 'Choice', flag: 'Yes or no' }
 
+/** The power page of a project leads here with where to go back to. Only a page of the app is taken. */
+function useBack(fallback: string, name: string) {
+  const [parameters] = useSearchParams()
+  const wanted = parameters.get('back') ?? ''
+  return /^\/projects\/\d+\/power$/.test(wanted) ? { to: wanted, label: 'Back to the power of the project' } : { to: fallback, label: name }
+}
+
 export function PartProfilePage() {
   const [parameters] = useSearchParams()
   const id = parameters.get('id') ?? ''
   const { data, error } = usePart(id)
+  const back = useBack(partUrl(id), id)
   if (error) return <Page><Problem error={error} /></Page>
   if (!data) return <Page><LoadingRows label="Loading the part" /></Page>
-  return <ProfilePage owner={{ kind: 'part', id, name: id }} back={partUrl(id)} />
+  return <ProfilePage owner={{ kind: 'part', id, name: id }} back={back.to} backLabel={back.label} />
 }
 
 export function ProjectProfilePage() {
@@ -71,17 +79,18 @@ export function ProjectProfilePage() {
     queryKey: ['project', id, 'name'],
     queryFn: () => request<{ project: { name: string } }>(`projects/${encodeURIComponent(id)}`),
   })
+  const back = useBack(`/projects/${id}`, data?.project.name ?? 'The project')
   if (error) return <Page><Problem error={error} /></Page>
   if (!data) return <Page><LoadingRows label="Loading the project" /></Page>
-  return <ProfilePage owner={{ kind: 'project', id: Number(id), name: data.project.name }} back={`/projects/${id}`} />
+  return <ProfilePage owner={{ kind: 'project', id: Number(id), name: data.project.name }} back={back.to} backLabel={back.label} />
 }
 
-function ProfilePage({ owner, back }: { owner: ProfileOwner; back: string }) {
+function ProfilePage({ owner, back, backLabel }: { owner: ProfileOwner; back: string; backLabel: string }) {
   const { data, error } = useProfile(owner)
   return (
     <Page>
       <Link to={back} className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" aria-hidden /> {owner.name}
+        <ArrowLeftIcon className="size-4" aria-hidden /> {backLabel}
       </Link>
       {data ? <Editor key={JSON.stringify(data.profile)} owner={owner} data={data} back={back} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the profile" />}
     </Page>

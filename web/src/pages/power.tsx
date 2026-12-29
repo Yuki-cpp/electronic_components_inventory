@@ -350,10 +350,11 @@ function Parts({ project, rails, loads, onMakeRail }: { project: string; rails: 
 function PartPower({ project, rails, load, onMakeRail }: { project: string; rails: Rail[]; load: Load; onMakeRail: () => void }) {
   const { part_number, supply, profile, inputs, outputs, params } = load
   const isSource = supply?.kind === 'source' && !profile.is_own ? true : outputs.length > 0 && outputs.every(({ kind }) => kind === 'source') && !inputs.some(({ key }) => key)
+  const back = `/projects/${project}/power`
   const profileUrl = load.component_id
-    ? `/parts/profile?${new URLSearchParams({ id: load.component_id })}`
+    ? `/parts/profile?${new URLSearchParams({ id: load.component_id, back })}`
     : load.module_id
-      ? `/projects/${load.module_id}/profile`
+      ? `/projects/${load.module_id}/profile?${new URLSearchParams({ back })}`
       : null
   return (
     <li aria-label={part_number} className="space-y-3 rounded-xl border bg-card p-3 pl-4 text-sm">
@@ -383,8 +384,8 @@ function PartPower({ project, rails, load, onMakeRail }: { project: string; rail
           )}
           {profileUrl && (
             <Button asChild variant="ghost" size="sm" className="h-7 pointer-coarse:h-10">
-              <Link to={profileUrl}>
-                <SlidersHorizontalIcon /> Profile
+              <Link to={profileUrl} aria-label={`Power profile of ${part_number}`}>
+                <SlidersHorizontalIcon /> Power profile
               </Link>
             </Button>
           )}
