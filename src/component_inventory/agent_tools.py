@@ -76,6 +76,7 @@ from .projects import match_parts as find_matches
 from .projects import read_list as read_parts_list
 from .refill import MAX_QUANTITY, list_refill_items, price_summary
 from .specs import COMPONENT_TYPES
+from .statistics import inventory_statistics, list_activity
 from .stock_history import MAX_NOTE, list_changes
 from .substitutes import find_substitutes
 from .suppliers import SUPPLIERS
@@ -292,6 +293,41 @@ def inventory_overview(_form, _agent):
         'categories': dict(sorted(categories.items())),
         'locations': dict(sorted(places.items())),
     }
+
+
+@tool('Statistics of the inventory', is_reading=True)
+def get_statistics(_form, _agent):
+    """Get figures about the whole inventory: parts and pieces by type, how many lack a location, a category, a
+    datasheet, a footprint or a minimum stock, the parts used in most projects, the largest stocks, the fullest storage
+    locations, and how many pieces were added and taken in each of the last twelve months."""
+    return inventory_statistics()
+
+
+@tool(
+    'List the latest changes of the stock',
+    is_reading=True,
+    limit=number('How many, 50 if left out', minimum=1, maximum=200),
+    offset=number('How many to skip, to get older ones', minimum=0),
+)
+def list_stock_changes(form, _agent):
+    """Get the latest changes of the stock of all parts, newest first: when, which part, by how much, the stock after
+    it, why (step, change, edit, order, build, agent, import, undo, added) and its note."""
+    found = list_activity(read_number(form, 'limit', DEFAULT_RESULTS, 200), read_number(form, 'offset', 0, 10**9))
+    found['changes'] = [
+        without_empty(
+            {
+                'at': row['changed_at'],
+                'part': row['component_id'],
+                'change': row['delta'],
+                'stock_after': row['quantity'],
+                'reason': row['reason'],
+                'note': row['note'],
+                'is_undone': row['is_undone'] or None,
+            }
+        )
+        for row in found['changes']
+    ]
+    return found
 
 
 @tool(

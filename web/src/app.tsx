@@ -31,6 +31,7 @@ import { ProjectPage } from '@/pages/project'
 import { ProjectsPage } from '@/pages/projects'
 import { RefillPage } from '@/pages/refill'
 import { SettingsPage } from '@/pages/settings'
+import { StatisticsPage } from '@/pages/statistics'
 import { SetupPage, SignInPage } from '@/pages/sign-in'
 
 // With the previews, which no other page needs at once.
@@ -120,6 +121,7 @@ function SignedIn() {
         <Route path="/calculators" element={<CalculatorsPage />} />
         <Route path="/refill" element={<RefillPage />} />
         <Route path="/library" element={<LibraryPage />} />
+        <Route path="/statistics" element={<StatisticsPage />} />
         <Route path="/import" element={<ImportPage />} />
         <Route path="/parts/from-file" element={<ImportPartsPage />} />
         <Route path="/supplier-search" element={<CatalogPage />} />

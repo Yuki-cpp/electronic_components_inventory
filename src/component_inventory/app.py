@@ -28,6 +28,7 @@ from .api import (
     refill,
     session,
     settings,
+    statistics,
 )
 from .api import backups as backups_api
 from .api.common import ApiError
@@ -104,6 +105,7 @@ def create_app(config=None):
         calculators,
         choices,
         find,
+        statistics,
         settings,
         backups_api,
         agents,

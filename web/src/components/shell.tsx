@@ -3,6 +3,7 @@ import {
   BoxesIcon,
   CalculatorIcon,
   CircuitBoardIcon,
+  ChartColumnIcon,
   FileDownIcon,
   FileJsonIcon,
   FolderKanbanIcon,
@@ -130,6 +131,7 @@ function Navigation() {
         { to: '/locations', label: 'Storage locations', icon: ArchiveIcon },
         { to: '/matrix', label: 'Stock matrix', icon: Grid3x3Icon },
         { to: '/library', label: 'KiCad library', icon: CircuitBoardIcon, badge: counts.library },
+        { to: '/statistics', label: 'Statistics', icon: ChartColumnIcon },
       ],
     },
     {

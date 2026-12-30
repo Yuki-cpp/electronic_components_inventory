@@ -20,6 +20,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Tags, favorites and reviews:** give a part tags such as "audio" or "robot arm", star your favorites, and mark parts whose
   details you want to check again. The list shows them, finds parts by their tags, and filters by any of them. Tick parts in
   the list to tag or mark many at once. Agents see the marks and can search by them.
+- **Statistics:** a new page in the menu counts parts and pieces by type, shows what parts still lack, such as a location, a
+  datasheet or a footprint, the parts used in most projects, the largest stocks and fullest drawers, and how many pieces came
+  and went each month. Below, the latest changes of the stock of all parts are in one list, where each can be undone. Agents get
+  the same with `get_statistics` and `list_stock_changes`.
 
 ### Fixed
 
