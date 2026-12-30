@@ -109,6 +109,9 @@ def build_active_filters(filters):
         ('q', 'Search'),
         ('group', 'Group'),
         ('stock', 'Stock'),
+        ('favorite', 'Favorites'),
+        ('review', 'Needs review'),
+        ('tag', 'Tag'),
         ('component_type', 'Type'),
         ('id', 'ID'),
         ('description', 'Description'),
@@ -133,6 +136,8 @@ def build_active_filters(filters):
             continue
         if key == 'stock':
             value = 'running low'
+        if key in ('favorite', 'review'):
+            value = 'only these'
         if key in ('group', 'category'):
             value = show_category(value)
         if key == 'capacitance':

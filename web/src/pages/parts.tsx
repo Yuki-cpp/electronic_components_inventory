@@ -21,7 +21,9 @@ import { DetailsPane } from '@/components/details-pane'
 import { ExportDialog } from '@/components/export-parts'
 import { PartDetails } from '@/components/part-details'
 import { DatasheetLink, KicadFlags, ListTick, OrderMark, ValueAndSpecs } from '@/components/part-marks'
+import { MarkIcons, useTags } from '@/components/part-tags'
 import { SpecFilters } from '@/components/spec-filters'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -169,6 +171,7 @@ export function PartsPage() {
             </div>
           )}
           <Segmented label="KiCad files" value={query.kicad ?? ''} options={KICAD} onChange={(kicad) => change({ kicad })} />
+          <MarksFilter query={query} onChange={change} />
           {parts.length > 0 && (
             <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10 md:ml-auto">
               <a
@@ -436,7 +439,8 @@ function PartTable({ parts, columns, picked, pick, selected, open, isCompact, so
                   className="rounded text-left font-medium wrap-anywhere underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   {part.id}
-                </button>
+                </button>{' '}
+                <MarkIcons part={part} />
               </td>
               {!specs.length && (
                 <td className="max-w-80 min-w-44 truncate px-2" title={part.description}>
@@ -507,11 +511,49 @@ function PartCards({ parts, picked, pick, selected, open }: ListProps) {
               <OrderMark part={part} />
               <StockNumber quantity={part.quantity} isLow={part.is_low} minimum={part.minimum_quantity} />
             </span>
-            <span className="truncate text-xs text-muted-foreground">{part.id}</span>
+            <span className="truncate text-xs text-muted-foreground">
+              {part.id} <MarkIcons part={part} />
+            </span>
             <span className="max-w-28 truncate text-right text-xs text-muted-foreground">{part.location}</span>
           </button>
         </li>
       ))}
     </ul>
+  )
+}
+
+/** Shows only the favorites, the parts that need a review, or those with a tag. */
+function MarksFilter({ query, onChange }: { query: Record<string, string>; onChange: (changes: Record<string, string>) => void }) {
+  const tags = useTags()
+  const value = query.favorite === 'yes' ? 'favorite' : query.review === 'yes' ? 'review' : query.tag ? `tag:${query.tag}` : ''
+  const known = tags.data?.tags ?? []
+  return (
+    <div className="w-44">
+      <NativeSelect
+        size="sm"
+        aria-label="Marks and tags"
+        value={value}
+        onChange={({ target }) => {
+          const chosen = target.value
+          onChange({
+            favorite: chosen === 'favorite' ? 'yes' : '',
+            review: chosen === 'review' ? 'yes' : '',
+            tag: chosen.startsWith('tag:') ? chosen.slice(4) : '',
+          })
+        }}
+      >
+        <NativeSelectOption value="">Any marks</NativeSelectOption>
+        <NativeSelectOption value="favorite">Favorites</NativeSelectOption>
+        <NativeSelectOption value="review">Need a review</NativeSelectOption>
+        {query.tag && !known.some(({ tag }) => tag.toLowerCase() === query.tag.toLowerCase()) && (
+          <NativeSelectOption value={`tag:${query.tag}`}>Tag: {query.tag}</NativeSelectOption>
+        )}
+        {known.map(({ tag, parts }) => (
+          <NativeSelectOption key={tag} value={`tag:${tag}`}>
+            Tag: {tag} ({parts})
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </div>
   )
 }

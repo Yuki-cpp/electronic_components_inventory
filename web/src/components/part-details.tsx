@@ -27,6 +27,7 @@ import { useDatasheetFetch, useFetchFiles } from '@/components/part-files'
 import { ListTick } from '@/components/part-marks'
 import { showDelta, showTime, useUndo } from '@/components/stock-history'
 import { Badge } from '@/components/ui/badge'
+import { FavoriteButton, MarkIcons } from '@/components/part-tags'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -105,8 +106,12 @@ function Summary({ part, last }: { part: Part; last?: StockChange }) {
   return (
     <>
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold wrap-anywhere">{part.id}</h2>
+        <div className="flex items-start gap-1">
+          <h2 className="min-w-0 flex-1 text-lg font-semibold wrap-anywhere">{part.id}</h2>
+          <FavoriteButton part={part} className="-mt-0.5" />
+        </div>
         <p className="text-sm text-muted-foreground wrap-anywhere">{part.description}</p>
+        <MarkIcons part={part} />
       </div>
       {part.specs.length > 0 && <MainValues specs={part.specs} />}
       <div className="flex flex-wrap gap-2">

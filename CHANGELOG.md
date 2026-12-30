@@ -17,6 +17,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   choose to keep yours, take the one of the file or add it under a new ID, and whether to add the stock together. A backup is
   made just before, and the added stock can be undone in the part's history. Agents can read parts in this format with
   `export_parts`.
+- **Tags, favorites and reviews:** give a part tags such as "audio" or "robot arm", star your favorites, and mark parts whose
+  details you want to check again. The list shows them, finds parts by their tags, and filters by any of them. Tick parts in
+  the list to tag or mark many at once. Agents see the marks and can search by them.
 
 ### Fixed
 

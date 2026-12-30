@@ -142,6 +142,9 @@ export interface Part {
   specs: [string, string][]
   custom_fields: CustomField[]
   search_urls: Record<SupplierKey | 'componentsearch', string>
+  tags: string[]
+  is_favorite: boolean
+  needs_review: boolean
 }
 
 export interface ListedPart extends Part {

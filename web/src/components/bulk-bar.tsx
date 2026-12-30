@@ -8,6 +8,7 @@ import { BusyButton, ConfirmDialog } from '@/components/common'
 import { CompanionOffer, useAddParts, type Offer } from '@/components/companion-offer'
 import { ExportDialog } from '@/components/export-parts'
 import { CategoryInput } from '@/components/part-fields'
+import { useTags } from '@/components/part-tags'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -20,6 +21,11 @@ const ACTIONS = {
   location: 'Change storage location',
   category: 'Change category',
   minimum_quantity: 'Change minimum stock',
+  tag: 'Add a tag',
+  untag: 'Remove a tag',
+  favorite: 'Add to favorites',
+  review: 'Mark that they need a review',
+  reviewed: 'Mark as reviewed',
   project: 'Add to a project',
   refill: 'Add to refill list',
   library: 'Add to KiCad library',
@@ -44,6 +50,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
     },
   })
   const projects = useProjects(action === 'project')
+  const tags = useTags()
   // Which quantity each part needs is set on the project's page.
   const [offer, setOffer] = useState<Offer | null>(null)
   const addToProject = useAddParts({ canOpen: true, onDone: (found) => (found ? setOffer(found) : onDone()) })
@@ -115,6 +122,16 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
             ))}
           </NativeSelect>
         </div>
+      )}
+      {(action === 'tag' || action === 'untag') && (
+        <Combobox
+          className="min-w-52 flex-1"
+          aria-label="Tag"
+          placeholder="Tag, such as audio"
+          value={value}
+          onChange={setValue}
+          options={tags.data?.tags.map(({ tag }) => tag) ?? []}
+        />
       )}
       {action === 'category' && (
         <div className="min-w-52 flex-1">

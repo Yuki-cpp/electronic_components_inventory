@@ -12,6 +12,7 @@ import { StatusBadge } from '@/components/project-marks'
 import { StockHistory } from '@/components/stock-history'
 import { Substitutes } from '@/components/substitutes'
 import { TabNav } from '@/components/tab-nav'
+import { FavoriteButton, MarksEditor } from '@/components/part-tags'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTitle } from '@/lib/hooks'
@@ -86,8 +87,10 @@ function Everything({ part, changes, substitutes, projects, onDeleted }: PartDet
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{part.id}</h1>
             <Badge variant="secondary">{part.component_type}</Badge>
+            <FavoriteButton part={part} />
           </div>
           <p className="text-sm text-muted-foreground wrap-anywhere">{part.description}</p>
+          <MarksEditor part={part} />
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">

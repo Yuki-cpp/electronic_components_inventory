@@ -205,6 +205,12 @@ def read_part(part, number, known):
         for row in tables['part_companions']
         if row.get('type') in COMPANION_TYPES and isinstance(row.get('quantity'), int) and row['quantity'] > 0
     ]
+    tags = {}
+    for row in tables['part_tags']:
+        tag = ' '.join(str(row.get('tag') or '').split())
+        if tag and len(tag) <= 40:
+            tags.setdefault(tag.casefold(), {'tag': tag})
+    tables['part_tags'] = list(tags.values())[:20]
     profiles = []
     for row in tables['part_profiles'][:1]:
         try:

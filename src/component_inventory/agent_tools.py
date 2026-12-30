@@ -264,6 +264,10 @@ def describe(component):
             if order and order['supplier'] in SUPPLIERS
             else None,
             'is_on_refill_list': component['in_refill'] or None,
+            'tags': component.get('tags'),
+            'is_favorite': component.get('is_favorite') or None,
+            # The user doubts its details, so check them before relying on them.
+            'needs_review': component.get('needs_review') or None,
         }
     )
 
@@ -298,6 +302,9 @@ def inventory_overview(_form, _agent):
     category=text('Only categories with this text'),
     location=text('Only storage locations with this text'),
     only_low={'type': 'boolean', 'description': 'Only parts below their minimum stock'},
+    tag=text('Only parts with this tag, such as "audio"'),
+    only_favorites={'type': 'boolean', 'description': 'Only the parts the user marked as favorites'},
+    only_to_review={'type': 'boolean', 'description': 'Only parts whose details the user marked as needing a review'},
     only_in_stock={'type': 'boolean', 'description': 'Leave out parts with none in stock'},
     limit=number(f'How many parts to return, {DEFAULT_RESULTS} if left out', minimum=1, maximum=MAX_RESULTS),
     offset=number('How many parts to skip, to get the next ones', minimum=0),
@@ -312,6 +319,9 @@ def search_parts(form, _agent):
         'category': field(form, 'category'),
         'location': field(form, 'location'),
         'stock': 'low' if form.get('only_low') == 'True' else '',
+        'tag': field(form, 'tag'),
+        'favorite': 'yes' if form.get('only_favorites') == 'True' else '',
+        'review': 'yes' if form.get('only_to_review') == 'True' else '',
     }
     if filters['component_type'] and filters['component_type'] not in COMPONENT_TYPES:
         raise ToolError(f'type must be one of {", ".join(COMPONENT_TYPES)}.')
