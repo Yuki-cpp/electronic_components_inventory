@@ -6,7 +6,11 @@
 
 **All parts** in the menu lists every part with its value and main specifications, its stock and its storage location. On a
 wide screen, it also shows the type, whether the part is on the refill list or in the KiCad library, which KiCad files it has
-(**S** for the symbol, **F** for the footprint, **3D** for the 3D model), and its datasheet.
+(**S** for the symbol, **F** for the footprint, **3D** for the 3D model), and its datasheet. Click a column's header to sort
+by it, and again to sort the other way. A long list shows its first parts, and **Show more** at its end shows the next ones.
+Tick **Refill** or **Library** in a row to put the part on the [refill list](refill.md) or in the
+[KiCad library](kicad.md#the-kicad-library). On a small screen, those columns are hidden, and the panel of a part has the same
+boxes.
 
 ### Search
 
@@ -45,8 +49,9 @@ app's own format, which another inventory can [add](adding-parts.md#parts-from-a
 ### The panel
 
 Click a part to see it in a panel beside the list, or on top of it on a small screen. It shows the part's first photo, its
-main values and symbol, and its stock, which you can change there. **Datasheet** opens it, and **Details** opens the page
-with everything about the part.
+main values and symbol, and its stock, which you can change there, with **On the refill list**. **Datasheet** opens its
+datasheet. A part without a datasheet link has **Get datasheet**, which asks DigiKey or Mouser for one. **Get footprint** looks for its [KiCad files](kicad.md) when it has none. **Details** opens the page with everything
+about the part.
 
 The left and right arrow keys go to the previous and next part, and Escape closes the panel. Beside the list, drag its left
 edge to change the width, or double-click it for the usual width.
@@ -98,21 +103,21 @@ the list tells you to check it. Always compare the datasheets where other proper
 ![The parts list with the tag "power", with a favorite and a part that needs a review](screenshots/tags.png)
 
 - **Tags** group parts across categories, such as "audio", "robot arm" or "sot-23". Type one under the part's name and press
-  Enter. A part has at most 20, each up to 40 characters, and the case of letters does not matter.
+  Enter. Click a tag to see all parts with it, or its cross to remove it. A part has at most 20, each up to 40 characters, and the case of letters does not matter.
 - **The star** marks your favorites, such as the parts you use in every design.
 - **Mark that its details need a review** flags a part whose values you want to check again, such as after an import. Choose
   **Mark as checked** when you have.
 
 The list shows them beside the part number. **Any marks** filters by a tag, by your favorites or by the parts to review, and the
-search finds parts by their tags. Tick parts to tag or mark many at once. An [AI agent](agents.md) can add tags and ask for a
-review, but only you can star a part or say that it was reviewed.
+search finds parts by their tags. Tick parts to tag or mark many at once. An [AI agent](agents.md) can add and remove tags and
+ask for a review, but only you can star a part or say that it was reviewed.
 
 ## Photos and files
 
 ![The photos and files of a part](screenshots/part-files.png)
 
 **Files and history** has a place for photos of a part or its bag, application notes, test results and any other file, up to
-100 for each part. Drop them in or choose **Attach**. Large photos are made smaller before they are saved. The first photo
+100 for each part. Choose **Attach** to add one or several. Large photos are made smaller before they are saved. The first photo
 shows in the part's panel in the list. Click a photo to enlarge it. Pictures and PDFs open in the browser, anything else is
 downloaded.
 
@@ -124,8 +129,8 @@ when you include the files.
 ![The storage locations, each with its parts](screenshots/locations.png)
 
 **Storage locations** in the menu shows every drawer, box or shelf with the parts in it and their stock. **Find a location**
-searches them. **Print labels** makes a [label](labels.md) for each one, and a [Find button](settings.md#find-button) can
-light up a drawer.
+searches them. Click a part to open it. **Print labels** makes a [label](labels.md) for each one, and a
+[Find button](settings.md#find-button) can light up a drawer.
 
 ## The stock matrix
 
@@ -168,7 +173,10 @@ storage locations, custom fields and LED colors. New values you type for a part 
 
 - **Categories** form a tree. Write ` > ` between the levels, such as `Integrated Circuits > Microcontrollers`, or add a
   subcategory with **+** beside its parent. Removing a subcategory moves its parts up one level.
-- The number beside a value is how many parts use it. **Only unused** shows those that no part uses, which you can remove.
+- The number beside a value is how many parts use it. **Only unused** shows those that no part uses.
+- The cross beside a value removes it. A storage location, a custom field or a category that parts use is taken off those
+  parts, after you confirm. A category takes its subcategories with it, and its parts move up one level. Sizes and LED colors
+  can only be removed while no part uses them.
 
 ## Statistics
 
@@ -185,7 +193,3 @@ storage locations, custom fields and LED colors. New values you type for a part 
 Below them, **Latest changes of the stock** lists the changes of all parts, newest first. Filter it by why the stock changed,
 such as orders, builds or agents, and undo a change there as in the part's own history.
 
-## Find button
-
-With a device that shows where a part is, such as lights on your drawers, parts and storage locations get a **Find** button.
-[Settings](settings.md#find-button) explains how to set it up.

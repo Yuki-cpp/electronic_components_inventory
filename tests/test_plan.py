@@ -105,3 +105,6 @@ class CopyTests(AppTestCase):
         default = self.post(f'projects/{project}/copy')
         self.assertIn('Board (copy) was made', default['message'])
         self.post(f'projects/{project}/copy', {'name': 'x' * 201}, status=400)
+        # A copy of a project with the longest name still gets a name.
+        self.call('PUT', f'projects/{project}', data={'name': 'y' * 80})
+        self.assertIn(f'{"y" * 73} (copy) was made', self.post(f'projects/{project}/copy')['message'])

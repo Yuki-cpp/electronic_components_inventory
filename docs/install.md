@@ -105,5 +105,5 @@ that browser until you sign out or do not use it for 30 days. [First steps](firs
 | `--host-name NAME` | With `--server`: also answers under this name |
 
 
-The app keeps your inventory in a folder of its own, which [Settings](settings.md#your-data) shows. Updating the app keeps
+The app keeps your inventory in a folder of its own, which [Settings](settings.md#your-data-folder) shows. Updating the app keeps
 it, and the app makes a backup before a new version changes it.

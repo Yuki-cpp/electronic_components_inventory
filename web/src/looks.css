@@ -131,6 +131,13 @@
   box-shadow: none;
   translate: 1px 1px;
 }
+/* The shadows above would hide the ring that shows where the keyboard is. */
+:root[data-look='sketch'] :is([data-slot='button'], [data-slot='badge']):focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+:root[data-look='sketch'] [data-slot='button'][data-variant='default']:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent), 2px 2px 0 -0.5px var(--foreground);
+}
 :root[data-look='sketch'] :is(h1, h2) {
   letter-spacing: 0;
 }
@@ -258,6 +265,14 @@
 :root[data-look='board'] [data-slot='button'][data-variant='default'],
 .look-preview[data-look='board'] .look-button {
   box-shadow: inset 0 0 0 1.5px var(--pad);
+}
+:root[data-look='board'] [data-slot='button'][data-variant='default']:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--pad), 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+/* A card that is a link keeps the outline that shows where the keyboard is, not the print of the board. */
+:root[data-look='board'] :is(section, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* Datasheet: ink on paper, with rules instead of boxes. */

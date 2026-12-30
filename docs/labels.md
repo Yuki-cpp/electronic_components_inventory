@@ -8,7 +8,8 @@ The app prints labels with a square code for parts and for storage locations:
 
 - **For parts:** tick them in the parts list and choose **Print labels** in the bar. Each label has the part number, its main
   values or description, and its storage location if you keep **With the storage location** ticked.
-- **For storage locations:** choose **Print labels** on the page of storage locations. Each label has the name of the location.
+- **For storage locations:** choose **Print labels** on the page of storage locations. Each label has the name of the location
+  and how many parts are in it.
 
 Choose the size of the labels:
 

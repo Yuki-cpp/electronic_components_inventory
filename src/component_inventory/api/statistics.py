@@ -21,7 +21,7 @@ def show_activity():
     limit = whole_number(request.args.get('limit', '50'))
     offset = whole_number(request.args.get('offset', '0'))
     reason = request.args.get('reason', '')
-    if limit is None or offset is None or limit < 1 or offset < 0:
+    if limit is None or offset is None or limit < 1 or not 0 <= offset <= 10_000_000:
         raise ApiError('limit and offset must be whole numbers.')
     if reason and reason not in REASONS:
         raise ApiError('Choose a kind of change.')

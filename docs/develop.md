@@ -39,6 +39,8 @@ This runs `e2e/screenshots.take.ts`, which sets up a power budget, tags, photos 
 `docs/screenshots`. Look at the pictures before you commit them, because a change to a page can leave one showing the wrong
 thing.
 
+## Build
+
 Build the downloads for the system you are on, in `dist/`:
 
 ```sh

@@ -1,6 +1,6 @@
 /** Adding the parts of a file that another inventory saved, and choosing what happens to the ones that are here already. */
 import { CheckIcon, FileJsonIcon, FileUpIcon, GitMergeIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
-import { showProblem, useChange } from '@/lib/queries'
+import { useChange } from '@/lib/queries'
 import { count, partUrl } from '@/lib/text'
 
 type Status = 'new' | 'same' | 'conflict'
@@ -78,6 +78,8 @@ export function ImportPartsPage() {
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const [shown, setShown] = useState<(typeof FILTERS)[number]['value']>('all')
   const [done, setDone] = useState<string | null>(null)
+  // The file whose review is wanted. A review of a file chosen before it arrives too late, and is left out.
+  const latest = useRef<File | null>(null)
   const check = useChange(
     (chosen: File) => {
       const body = new FormData()
@@ -86,12 +88,13 @@ export function ImportPartsPage() {
     },
     {
       quiet: true,
-      onSuccess: (found) => {
+      onSuccess: (found, chosen) => {
+        if (chosen !== latest.current) return
         setReview(found)
         setDone(null)
         setChoices(
           Object.fromEntries(
-            found.parts.map(({ id, status }) => [id, { action: status === 'new' ? 'add' : status === 'same' ? 'keep' : undefined, stock: 'add' }]),
+            found.parts.map(({ id, status }) => [id, { action: status === 'new' ? 'add' : status === 'same' ? 'keep' : undefined, stock: status === 'same' ? 'keep' : 'add' }]),
           ),
         )
         setShown(found.counts.conflict ? 'conflict' : 'all')
@@ -157,9 +160,11 @@ export function ImportPartsPage() {
                   const chosen = event.target.files?.[0]
                   event.target.value = ''
                   if (!chosen) return
+                  latest.current = chosen
                   setFile(chosen)
                   setReview(null)
-                  check.mutate(chosen, { onError: showProblem })
+                  setDone(null)
+                  check.mutate(chosen)
                 }}
               />
             </label>
@@ -172,7 +177,7 @@ export function ImportPartsPage() {
           {check.isPending && <span className="text-sm text-muted-foreground">Reading the file…</span>}
         </CardContent>
       </Card>
-      <Problem error={check.error} />
+      {check.variables === file && <Problem error={check.error} />}
 
       {review && (
         <section aria-label="What the file has" className="space-y-4">

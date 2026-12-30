@@ -151,7 +151,7 @@ test('the flow shows where the power goes, and how much turns into heat', async 
   await page.keyboard.press('Enter')
   // Two pieces of 10 mA: 66 mW reach them, and the regulator turns 34 mW into heat.
   await expect(flow).toContainText('Of 100 mW from the source, 66 mW reach the parts (66 %), and 34 mW turn into heat')
-  await expect(flow.getByRole('img', { name: /Power flow/ })).toBeVisible()
+  await expect(flow.getByRole('group', { name: /Power flow/ })).toBeVisible()
   await flow.locator('[data-flow^="rail"][data-flow$="heat"]').hover()
   await expect(page.getByRole('tooltip')).toHaveText('3.3 V to Heat in the regulators: 34 mW')
   await flow.getByRole('button', { name: 'On average' }).click()

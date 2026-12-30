@@ -854,3 +854,9 @@ class FollowingTests(ProfileTestCase):
         self.assertEqual(rails['Lower']['voltage_v'], '3')
         self.assertIn('only passes on the 2.5 V', self.change_battery('2.5', status=400)['error'])
         self.assertEqual(self.rails()['3.7 V']['voltage_v'], '3.7')
+
+    def test_a_regulator_behind_a_following_rail_must_still_work(self):
+        through = self.post(self.path, {'name': '5 V', 'kind': 'passthrough', 'fed_by': str(self.battery)})['id']
+        self.post(self.path, {'name': 'Four', 'kind': 'linear', 'fed_by': str(through), 'voltage_v': '4'})
+        self.assertIn('cannot make 4 V', self.change_battery('3.3', status=400)['error'])
+        self.assertEqual(self.rails()['5 V']['voltage_v'], '5')

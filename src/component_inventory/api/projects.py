@@ -146,11 +146,16 @@ def read_details(form):
     return {**values, 'links': json.dumps(rows)}
 
 
+def copy_name(name):
+    """The name of a copy, which still fits when the name of the project is as long as it may be."""
+    return f'{name[: MAX_NAME - len(" (copy)")].rstrip()} (copy)'
+
+
 @bp.post('/<int:project_id>/copy')
 def copy(project_id):
     """Make a copy of a project, such as for a new version of a board."""
     project = require_project(project_id)
-    name = text_field(body(), 'name') or f'{project["name"]} (copy)'
+    name = text_field(body(), 'name') or copy_name(project['name'])
     if len(name) > MAX_NAME:
         raise ApiError(f'The name has more than {MAX_NAME:,} characters.')
     db = get_db()

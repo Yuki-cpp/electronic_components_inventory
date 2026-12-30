@@ -5,9 +5,13 @@
 - **Voltage divider:** the two resistors for an output voltage.
 - **LED resistor:** the resistor for one LED or several in a row. It never suggests one that gives over 2% more current than
   you entered.
-- **RC filter:** the resistor and capacitor for a cutoff frequency.
+- **RC filter:** the resistor and capacitor for a cutoff frequency, as a low-pass or a high-pass filter.
 - **Regulator feedback:** the two resistors that set the output voltage. It works for regulators with a feedback pin and for
   those like the LM317.
+- **Crystal:** two equal capacitors for the load capacitance of a crystal.
+- **Companion parts:** what a part needs around it, chosen from your stock. See [below](#companion-parts).
+
+**Add to a project** under a result puts the parts it chose on the parts list of a project.
 
 Type values in any common way, such as `3.3`, `3V3`, `4k7` or `20m`. Click another choice to see it in the circuit, with the
 parts to use and their location. **Allow two resistors in place of one** also tries two in series or parallel, which gets
@@ -35,8 +39,7 @@ values**, a section in the details of LEDs and of parts of the type Others. Fill
 [AI agent](agents.md) read the datasheet. What an agent filled in shows its name and the place in the datasheet until you
 choose **They are right**.
 
-The **Crystal** calculator finds two equal capacitors for the load capacitance of a crystal. **Add to a project** puts the
-part and the calculated ones on the parts list of a project.
+The **Crystal** calculator, started from your crystal, adds the crystal itself with **Add to a project**, beside the capacitors.
 
 ## Companion parts
 

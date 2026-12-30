@@ -48,26 +48,26 @@ export interface LabelSize {
   /** In millimeters. */
   width: number
   height: number
-  /** How many go across and down an A4 sheet, or 0 for a roll. */
+  /** How many go across and down an A4 sheet. A roll has one on each page, of the size of the label. */
   columns: number
   rows: number
   /** Where the first label of a sheet starts, from the top and the left edge of the paper, and the gap between columns. */
   top: number
   left: number
   gap: number
+  isRoll?: boolean
 }
 
 // The layouts of Avery L7651 and L7160, which most sheets of these sizes share.
 export const SIZES: LabelSize[] = [
   { key: 'small', name: '38 × 21 mm, 65 on an A4 sheet', width: 38.1, height: 21.2, columns: 5, rows: 13, top: 10.7, left: 4.75, gap: 2.5 },
   { key: 'medium', name: '63.5 × 38.1 mm, 21 on an A4 sheet', width: 63.5, height: 38.1, columns: 3, rows: 7, top: 15.15, left: 7.25, gap: 2.5 },
-  { key: 'roll', name: '62 × 29 mm, on a roll', width: 62, height: 29, columns: 0, rows: 0, top: 0, left: 0, gap: 0 },
+  { key: 'roll', name: '62 × 29 mm, on a roll', width: 62, height: 29, columns: 1, rows: 1, top: 0, left: 0, gap: 0, isRoll: true },
 ]
 
-/** The labels in sheets of paper, each sheet as many as fit on it. A roll is one long strip. */
+/** The labels in sheets of paper, each sheet as many as fit on it. On a roll, each label is a page of its own. */
 export function sheets<T>(items: T[], size: LabelSize): T[][] {
   const perSheet = size.columns * size.rows
-  if (!perSheet) return items.length ? [items] : []
   const found: T[][] = []
   for (let start = 0; start < items.length; start += perSheet) found.push(items.slice(start, start + perSheet))
   return found

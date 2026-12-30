@@ -18,7 +18,7 @@ example, what you can build with the parts you own, to choose parts for a circui
 | Read parts, stock, orders, datasheets, projects and the refill list, and use the calculators | Always |
 | Change projects, their power budgets and the refill list | Always |
 | Fill in the datasheet values, companion parts and power profile of a part | Always, but never over what you typed or checked |
-| Add tags to a part, and mark that its details need a review | Always |
+| Add and remove the tags of a part, and mark that its details need a review | Always |
 | Plan several projects, put what they lack on the refill list, and copy a project | Always |
 | Try a power profile, choose the parameters of a part in a project, and add companion parts to a project that others use | Always |
 | Connect the power of a project, choose the pins it uses, and mark companion parts that it has already or does without | Always |

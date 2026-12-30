@@ -81,7 +81,7 @@ export function SettingsPage() {
       <PageHeader title="Settings" />
       {!can_manage && (
         <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
-          The supplier keys, the password, the network access, the agents and the reset are only on the computer that runs the app.
+          The supplier keys, the password, the network access, the agents, the Find button, backups, files of parts and the reset are only on the computer that runs the app.
         </p>
       )}
       <Problem error={error} />

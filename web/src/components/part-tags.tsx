@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { FlagIcon, StarIcon, TagIcon, XIcon } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
@@ -48,17 +48,32 @@ export function MarksEditor({ part }: { part: Part }) {
   const tags = useTags()
   const [text, setText] = useState('')
   const list = useId()
+  // What was sent last, until the part comes back with it. Each change builds on it, so that a quick second change does
+  // not undo the first.
+  const [sent, setSent] = useState<string[] | null>(null)
+  const shown = sent ?? part.tags
+  const isPending = change.isPending
+  useEffect(() => {
+    // Once the part is read again after the last change.
+    if (!isPending) setSent(null)
+    // Not when the change ends, which is before the part is read again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [part.tags])
+  const save = (next: string[], done?: () => void) => {
+    setSent(next)
+    change.mutate({ tags: next }, { onSuccess: done, onError: () => setSent(null) })
+  }
   const add = () => {
     const tag = text.trim().replace(/\s+/g, ' ')
     if (!tag) return
     setText('')
-    if (part.tags.some((old) => old.toLowerCase() === tag.toLowerCase())) return
-    change.mutate({ tags: [...part.tags, tag] }, { onSuccess: () => void toast.success(`Tagged ${tag}.`) })
+    if (shown.some((old) => old.toLowerCase() === tag.toLowerCase())) return
+    save([...shown, tag], () => void toast.success(`Tagged ${tag}.`))
   }
   return (
     <section aria-label="Tags and review" className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        {part.tags.map((tag) => (
+        {shown.map((tag) => (
           <Badge key={tag} variant="secondary" className="gap-1 pr-1 font-normal">
             <Link to={`/parts?${new URLSearchParams({ tag })}`} className="hover:underline">
               <TagIcon className="mr-1 inline size-3" aria-hidden />
@@ -68,7 +83,7 @@ export function MarksEditor({ part }: { part: Part }) {
               type="button"
               aria-label={`Remove the tag ${tag}`}
               className="rounded-sm p-0.5 hover:bg-background/60 pointer-coarse:p-1.5"
-              onClick={() => change.mutate({ tags: part.tags.filter((old) => old !== tag) })}
+              onClick={() => save(shown.filter((old) => old !== tag))}
             >
               <XIcon className="size-3" />
             </button>
@@ -91,7 +106,7 @@ export function MarksEditor({ part }: { part: Part }) {
             onChange={(event) => setText(event.target.value)}
           />
           <datalist id={list}>
-            {tags.data?.tags.filter(({ tag }) => !part.tags.includes(tag)).map(({ tag }) => <option key={tag} value={tag} />)}
+            {tags.data?.tags.filter(({ tag }) => !shown.includes(tag)).map(({ tag }) => <option key={tag} value={tag} />)}
           </datalist>
         </form>
       </div>

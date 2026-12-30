@@ -151,3 +151,78 @@ class ExchangeTests(AppTestCase):
         self.assertIn('Choose a file', self.call('POST', 'exchange/review', 400, files={})['error'])
         self.assertEqual(self.part('R1')['quantity'], 100)
         self.assertEqual(backups.BEFORE_IMPORT, 'before-import')
+
+    def changed(self, edit, ids=None):
+        """A file of parts as another inventory saved it, after a change."""
+        data = json.loads(self.export(**({'ids': ids} if ids else {})))
+        edit(data)
+        return json.dumps(data).encode()
+
+    def test_values_from_a_file_are_read_as_a_form_reads_them(self):
+        def edit(data):
+            component = data['parts'][0]['components'][0]
+            component.update(resistance_ohm='1e3')
+            data['parts'][0]['part_values'] = [{'name': 'source_v', 'value': 'not a number', 'changed_at': 'x'}]
+
+        content = self.changed(edit, ['R1'])
+        self.fresh()
+        self.send('import', content, choices={})
+        self.assertEqual(self.part('R1')['resistance_ohm'], '1000')
+        self.assertEqual(self.rows('SELECT * FROM part_values'), [])
+        # A value too large to show breaks nothing.
+        huge = self.changed(lambda data: data['parts'][0]['components'][0].update(resistance_ohm='1e999999999'), ['R1'])
+        self.assertIn('not a number', self.send('review', huge, 400)['error'])
+        self.assertEqual(self.get('parts')['total'], 1)
+
+    def test_broken_rows_are_left_out_and_a_damaged_file_changes_nothing(self):
+        def edit(data):
+            part = data['parts'][0]
+            part['part_companions'].append({'type': 'Resistors', 'purpose': 'x', 'quantity': 1, 'formula': '1 +'})
+            part['stock_changes'] = [{'changed_at': 'x', 'delta': 'abc', 'quantity': 1, 'reason': 'step'}]
+            part['part_files'] = [{'filename': '../../x.svg', 'content': {'base64': 'PHN2Zz4='}}]
+            part['component_cad'] = [{'source': 'Nowhere', 'kind': 'symbol', 'filename': 'a', 'content': 'b'}]
+
+        content = self.changed(edit, ['U1'])
+        self.fresh()
+        self.send('import', content, choices={})
+        self.assertEqual(len(self.rows('SELECT * FROM part_companions')), 1)
+        self.assertEqual(self.rows("SELECT reason FROM stock_changes WHERE reason = 'earlier'"), [])
+        self.assertEqual(self.rows('SELECT filename FROM part_files'), [{'filename': 'x.svg'}])
+        self.assertEqual(self.rows('SELECT * FROM component_cad'), [])
+
+    def test_copies_get_ids_that_are_free_in_the_file_too(self):
+        def edit(data):
+            second = json.loads(json.dumps(data['parts'][0]))
+            second['components'][0]['id'] = 'U1 (2)'
+            data['parts'].append(second)
+
+        content = self.changed(edit, ['U1'])
+        self.call(
+            'PUT',
+            'part',
+            data={'id': 'U1', 'component_type': 'Others', 'description': 'Other', 'quantity': '1'},
+            id='U1',
+        )
+        self.send('import', content, choices={'U1': {'action': 'copy'}})
+        self.assertEqual(self.part('U1 (3)')['description'], 'IC MCU')
+        self.assertEqual(self.part('U1 (2)')['description'], 'IC MCU')
+
+    def test_a_failed_import_keeps_no_backup(self):
+        content = self.changed(lambda data: data['parts'][0]['components'][0].update(description='Changed'), ['R1'])
+        self.send('import', content, 400, choices={})
+        with self.app.app_context():
+            self.assertEqual([row for row in backups.list_backups() if row['reason'] == 'before-import'], [])
+
+    def test_taking_the_part_of_the_file_keeps_what_projects_decided(self):
+        project = self.post('projects', {'name': 'Board'})['id']
+        self.post(f'projects/{project}/parts', {'parts': [{'component_id': 'U1', 'quantity': 1}]})
+        line = self.get(f'projects/{project}')['lines'][0]['id']
+        key = str(self.rows('SELECT id FROM part_companions')[0]['id'])
+        self.call(
+            'PUT', f'projects/{project}/companions/skipped', data={'line_id': line, 'key': key, 'is_skipped': True}
+        )
+        content = self.changed(lambda data: data['parts'][0]['components'][0].update(description='New'), ['U1'])
+        self.send('import', content, choices={'U1': {'action': 'replace', 'stock': 'keep'}})
+        new = str(self.rows('SELECT id FROM part_companions')[0]['id'])
+        self.assertNotEqual(new, key)
+        self.assertEqual(self.rows('SELECT companion_key FROM skipped_companions'), [{'companion_key': new}])

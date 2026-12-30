@@ -18,11 +18,13 @@ from .api.common import ApiError, is_yes, read_form
 from .api.parts import adjust, list_attachments, read_tags, save_tags
 from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
 from .api.profiles import cover, read_place, skip
+from .api.projects import MAX_NAME as MAX_PROJECT_NAME
 from .api.projects import (
     add_lines,
     add_project,
     change_line,
     change_project,
+    copy_name,
     read_units,
     refill_for,
     remove_part,
@@ -771,12 +773,14 @@ def copy_project(form, _agent):
     """Make a copy of a project, such as for a new version of a board: its parts, power, companions, notes, links and
     files, as an idea. Its builds stay with the old project."""
     project = require_project(project_id(form))
-    name = field(form, 'name') or f'{project["name"]} (copy)'
+    name = field(form, 'name') or copy_name(project['name'])
+    if len(name) > MAX_PROJECT_NAME:
+        raise ToolError(f'The name can have at most {MAX_PROJECT_NAME} characters.')
     db = get_db()
     db.execute('BEGIN IMMEDIATE')
-    new_id = copy_rows(db, project['id'], name[:200])
+    new_id = copy_rows(db, project['id'], name)
     db.commit()
-    return {'project_id': new_id, 'name': name[:200]}
+    return {'project_id': new_id, 'name': name}
 
 
 @tool('List projects', is_reading=True)

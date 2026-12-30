@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { bandPath, layoutFlow, type FlowLink, type FlowNode } from './power-flow'
+import { bandPath, fitText, layoutFlow, type FlowLink, type FlowNode } from './power-flow'
 
 const node = (id: string, kind: FlowNode['kind'], power_w: number): FlowNode => ({
   id,
@@ -32,8 +32,13 @@ describe('the layout of a power flow', () => {
     const battery = layout.nodes.find(({ id }) => id === 'bat')!
     expect(bands[0].y0).toBe(battery.y)
     // Labels in the last column never overlap.
-    const last = layout.nodes.filter(({ isLast }) => isLast).sort((a, b) => a.y - b.y)
-    for (let index = 1; index < last.length; index++) expect(last[index].y).toBeGreaterThanOrEqual(last[index - 1].y + 34)
+    const middles = layout.nodes
+      .filter(({ isLast }) => isLast)
+      .map(({ y, height }) => y + height / 2)
+      .sort((a, b) => a - b)
+    for (let index = 1; index < middles.length; index++) expect(middles[index]).toBeGreaterThanOrEqual(middles[index - 1] + 34)
+    // Each label is inside the picture.
+    for (const node of layout.nodes.filter(({ isLast }) => isLast)) expect(node.y + node.height / 2).toBeGreaterThanOrEqual(17)
   })
 
   it('takes a band that skips a column above the nodes there, and one to the heat below them', () => {
@@ -51,6 +56,13 @@ describe('the layout of a power flow', () => {
     expect(heat.through[0].y).toBeGreaterThanOrEqual(ldo.y + ldo.height)
     expect(layout.links.find(({ target }) => target === 'mcu')!.through).toEqual([])
     expect(bandPath(can)).toContain(`L${ldo.x + 14},${can.through[0].y}`)
+  })
+
+  it('cuts a label that would not fit', () => {
+    expect(fitText('AMS1117-3.3', 176)).toBe('AMS1117-3.3')
+    const cut = fitText('TINY-SENSOR-WITH-A-VERY-LONG-PART-NUMBER-INDEED', 176)
+    expect(cut.endsWith('…')).toBe(true)
+    expect(cut.length).toBeLessThanOrEqual(26)
   })
 
   it('ignores links to nodes that are not there, and draws a closed band', () => {

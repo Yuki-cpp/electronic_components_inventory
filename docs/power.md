@@ -2,7 +2,8 @@
 
 ## The power budget
 
-The **Power** tab of a project, or **Open the power budget** on its page, opens its power budget. Add the part that powers it, such as a USB socket or a battery,
+The **Power** tab of a project opens its power budget. Its page has **Plan the power** until it has a rail, and **Open the
+power budget** after. Add the part that powers it, such as a USB socket or a battery,
 and it makes its supply rail. Then add a regulator and choose the rail that feeds it, and it makes the next one. Both use the
 **Datasheet values** of the part, so fill them in once, or let an [AI agent](agents.md) read them from the datasheet. You can
 also enter a rail without a part, with **Add a rail**.
@@ -39,7 +40,7 @@ their inputs. Resistors, capacitors and inductors usually draw no current of the
 **Where the power goes** draws the power of the project as a flow from left to right, like a diagram of where money goes:
 
 - Each source, such as a battery or a USB socket, is at the left, with its watts.
-- Each rail is one column after the rail that feeds it, with the part that makes it, such as `AMS1117-3.3`.
+- Each rail is one column after the rail that feeds it, with the part that makes it, such as `AMS1117-3.3`, if a part does.
 - The parts that draw power, and the heat in the regulators, are at the right.
 - Each band is as wide as the watts it carries. A band that skips a column goes around the rails there.
 
@@ -63,8 +64,10 @@ you entered.
 
 ## Power profiles
 
-A **power profile** says how a part, or a project that you use in others, takes and gives power. Open it with **Power profile**
-in the details of a part, or **Give it a power profile** on a project's page. Start from a template, such as an LED, a fixed or
+A **power profile** says how a part, or a project that you use in others, takes and gives power. Open it with **Make a profile**
+or **Edit the profile** under **Power in projects**, on the **Projects** tab of a part's details, or with **Power profile**
+beside a part on a project's power page. A project has **Give it a power profile** on its own page. The section is there for
+parts of the type Others, and for LEDs with datasheet values. Start from a template, such as an LED, a fixed or
 adjustable regulator, a microcontroller, a battery or a USB-C socket, and change what differs.
 
 ![The power profile of a linear regulator, with its templates, its input and output, and the place to try it](screenshots/power-profile.png)

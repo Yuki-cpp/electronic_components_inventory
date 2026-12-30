@@ -18,7 +18,7 @@ export function PartScan() {
     if (!codes.length) throw new Error('No code was found. Fill most of the photo with the label, and keep it sharp.')
     const own = codes.map(readOwnCode).find(Boolean)
     if (own?.kind === 'part') return void navigate(`/parts?${new URLSearchParams({ selected: own.value })}`)
-    if (own?.kind === 'place') return void navigate(`/parts?${new URLSearchParams({ location: own.value })}`)
+    if (own?.kind === 'place') return void navigate(`/parts?${new URLSearchParams({ place: own.value })}`)
     const { labels } = await request<{ labels: (Label | null)[] }>('orders/labels', { method: 'POST', body: { codes } })
     const number = labels.find((label) => label?.manufacturer_part_number || label?.supplier_part_number)
     if (!number) throw new Error('This code is not from a label of the app, DigiKey, Mouser or LCSC.')

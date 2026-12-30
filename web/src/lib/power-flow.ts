@@ -149,7 +149,8 @@ export function layoutFlow(flow: Pick<PowerFlow, 'nodes' | 'links'>, width: numb
         ...node,
         column,
         x: column * step,
-        y: y + above,
+        // A thin node at the right sits in the middle of the room that its label needs, so that the label fits there.
+        y: y + above + (isLast ? (slot - size) / 2 : 0),
         height: size,
         slot,
         isLast,
@@ -191,6 +192,19 @@ export function layoutFlow(flow: Pick<PowerFlow, 'nodes' | 'links'>, width: numb
     row.y1 = target.y + into
   }
   return { width: last * step + NODE_WIDTH + LABEL_ROOM, height: Math.max(height, LABEL_HEIGHT), nodes: [...placed.values()], links: placedLinks }
+}
+
+/** The text that fits in a width, with an ellipsis where it is cut. A character of the labels is about 6.6 pixels wide. */
+export function fitText(text: string, width: number) {
+  const most = Math.max(Math.floor(width / 6.6), 4)
+  return text.length <= most ? text : `${text.slice(0, most - 1)}…`
+}
+
+/** The room for the label of a node: beside it at the right, or above it up to the next column. */
+export function labelRoom(layout: Pick<FlowLayout, 'nodes'>, node: PlacedNode) {
+  if (node.isLast) return LABEL_ROOM - NODE_WIDTH - 10
+  const next = Math.min(...layout.nodes.filter(({ column }) => column > node.column).map(({ x }) => x))
+  return (Number.isFinite(next) ? next : node.x + LABEL_ROOM) - node.x - 8
 }
 
 /** The outline of a band, from the right edge of its source to the left edge of its target, around the nodes between. */

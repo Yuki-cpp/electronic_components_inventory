@@ -207,5 +207,14 @@ class PartsListTests(AppTestCase):
         self.assertEqual(self.stored('minimum_quantity')['P1'], 3)
 
 
+class PlaceFilterTests(AppTestCase):
+    def test_a_place_is_matched_exactly(self):
+        self.add_part('A', location='Drawer A1')
+        self.add_part('B', location='Drawer A10')
+        self.assertEqual(self.listed(place='drawer a1'), ['A'])
+        self.assertEqual(self.listed(location='Drawer A1'), ['A', 'B'])
+        self.assertIn(['Storage location', 'Drawer A1'], self.get('parts', place='Drawer A1')['filters'])
+
+
 if __name__ == '__main__':
     unittest.main()

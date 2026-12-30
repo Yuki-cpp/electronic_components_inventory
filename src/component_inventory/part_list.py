@@ -116,6 +116,7 @@ def build_active_filters(filters):
         ('id', 'ID'),
         ('description', 'Description'),
         ('location', 'Location'),
+        ('place', 'Storage location'),
         ('category', 'Category'),
         ('resistance_ohm', 'Resistance (Ω)'),
         ('capacitance', 'Capacitance'),

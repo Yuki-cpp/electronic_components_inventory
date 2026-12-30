@@ -1,7 +1,7 @@
 /** Planning several projects at once: what they need together from the stock, what is missing and what it costs. */
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeftIcon, ShoppingCartIcon, TriangleAlertIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
@@ -54,9 +54,14 @@ export function PlanPage() {
     onSuccess: ({ message }) => void toast.success(message),
   })
   const [prices, setPrices] = useState<{ everything: boolean; data: PlanPrices } | null>(null)
-  const price = useChange((everything: boolean) => request<PlanPrices>('plan/prices', { method: 'POST', body: { projects: chosen, everything } }), {
-    onSuccess: (data, everything) => setPrices({ everything, data }),
-  })
+  // Prices that arrive after the projects changed are for another plan, and are left out.
+  const planKey = JSON.stringify(chosen)
+  const currentKey = useRef(planKey)
+  currentKey.current = planKey
+  const price = useChange(
+    ({ everything }: { everything: boolean; key: string }) => request<PlanPrices>('plan/prices', { method: 'POST', body: { projects: chosen, everything } }),
+    { onSuccess: (data, { everything, key }) => key === currentKey.current && setPrices({ everything, data }) },
+  )
   const canPrice = enabled.some(({ key }) => key === 'digikey' || key === 'mouser')
   const toggle = (id: number, isOn: boolean) => {
     setPrices(null)
@@ -127,12 +132,12 @@ export function PlanPage() {
                 </BusyButton>
               )}
               {canPrice && !plan.data.can_build && (
-                <BusyButton variant="outline" busy={price.isPending && !price.variables} onClick={() => price.mutate(false)}>
+                <BusyButton variant="outline" busy={price.isPending && !price.variables?.everything} onClick={() => price.mutate({ everything: false, key: planKey })}>
                   Price what is missing
                 </BusyButton>
               )}
               {canPrice && (
-                <BusyButton variant="outline" busy={price.isPending && !!price.variables} onClick={() => price.mutate(true)}>
+                <BusyButton variant="outline" busy={price.isPending && !!price.variables?.everything} onClick={() => price.mutate({ everything: true, key: planKey })}>
                   Price everything
                 </BusyButton>
               )}

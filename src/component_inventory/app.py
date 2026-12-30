@@ -185,6 +185,9 @@ def explain_http_error(error):
             'orders.upload_order': orders.MAX_UPLOAD,
             'projects.add_files': projects.MAX_UPLOAD,
             'backups.restore_upload': backups_api.MAX_BACKUP,
+            'attachments.add_attachments': attachments.MAX_UPLOAD,
+            'exchange.review_file': exchange.MAX_FILE,
+            'exchange.import_file': exchange.MAX_FILE,
         }.get(request.endpoint, orders.MAX_ORDER_PDF)
         what = 'PDFs' if request.endpoint == 'orders.upload_order' else 'files'
         return ApiError(f'The {what} must be smaller than {limit // (1024 * 1024)} MB in total.', status=413).reply()

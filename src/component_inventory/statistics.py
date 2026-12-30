@@ -46,7 +46,9 @@ def inventory_statistics():
             """SELECT substr(changed_at, 1, 7) AS month,
                 SUM(CASE WHEN delta > 0 THEN delta ELSE 0 END) AS added,
                 SUM(CASE WHEN delta < 0 THEN -delta ELSE 0 END) AS taken
-            FROM stock_changes WHERE substr(changed_at, 1, 7) >= ? AND reason != 'earlier' GROUP BY month""",
+            FROM stock_changes
+            WHERE substr(changed_at, 1, 7) >= ? AND reason NOT IN ('earlier', 'undo') AND NOT is_undone
+            GROUP BY month""",
             (first,),
         )
     }

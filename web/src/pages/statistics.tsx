@@ -167,7 +167,7 @@ function Figures({ data }: { data: Statistics }) {
             <ol className="space-y-1">
               {data.locations_with_most.map(({ location, parts }) => (
                 <li key={location} className="flex justify-between gap-3">
-                  <Link to={`/parts?${new URLSearchParams({ location })}`} className="truncate hover:underline">
+                  <Link to={`/parts?${new URLSearchParams({ place: location })}`} className="truncate hover:underline">
                     {location}
                   </Link>
                   <span className="text-muted-foreground tabular-nums">{count(parts, 'part')}</span>

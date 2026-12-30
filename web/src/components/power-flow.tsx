@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Problem, Segmented, Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { showCurrent, showPower } from '@/lib/power'
-import { bandPath, layoutFlow, NODE_WIDTH, usePowerFlow, type FlowMode, type PlacedLink, type PlacedNode, type PowerFlow } from '@/lib/power-flow'
+import { bandPath, fitText, labelRoom, layoutFlow, NODE_WIDTH, usePowerFlow, type FlowMode, type PlacedLink, type PlacedNode, type PowerFlow } from '@/lib/power-flow'
 
 const COLORS = 8
 const color = (index: number | null) => (index === null ? 'var(--flow-other)' : index < COLORS ? `var(--flow-${index + 1})` : 'var(--flow-other)')
@@ -116,7 +116,7 @@ function Diagram({ flow, targets }: { flow: PowerFlow; targets: FlowTargets }) {
   return (
     <div ref={box} className="power-flow relative overflow-x-auto" onPointerLeave={() => setHovered(null)}>
       <svg
-        role="img"
+        role="group"
         aria-label={`Power flow: ${layout.nodes.map(describeNode).join('; ')}`}
         width={layout.width}
         height={layout.height + 4}
@@ -152,21 +152,33 @@ function Diagram({ flow, targets }: { flow: PowerFlow; targets: FlowTargets }) {
           {layout.nodes.map((node) => {
             const isClickable = node.rail_id !== undefined || node.line_id !== undefined
             const fill = node.kind === 'heat' ? 'url(#flow-heat)' : node.kind === 'part' ? 'var(--muted-foreground)' : color(node.colorIndex)
+            const label = fitText(node.label, labelRoom(layout, node))
             return (
               <g
                 key={node.id}
                 data-node={node.id}
-                className={isClickable ? 'cursor-pointer' : undefined}
+                className={isClickable ? 'cursor-pointer outline-none focus-visible:[&>rect:nth-child(2)]:stroke-ring focus-visible:[&>rect:nth-child(2)]:stroke-2' : undefined}
                 onPointerMove={(event) => point(event, describeNode(node), node.id)}
                 onClick={() => go(node)}
+                {...(isClickable && {
+                  role: 'button',
+                  tabIndex: 0,
+                  'aria-label': `${describeNode(node)}. Go to it below`,
+                  onKeyDown: (event: React.KeyboardEvent) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return
+                    event.preventDefault()
+                    go(node)
+                  },
+                })}
               >
+                {label !== node.label && <title>{node.label}</title>}
                 {/* A wider target than the bar, so that thin ones can be pointed at. */}
                 <rect x={node.x - 4} y={node.y} width={NODE_WIDTH + 8} height={Math.max(node.height, 12)} fill="transparent" />
                 <rect x={node.x} y={node.y} width={NODE_WIDTH} height={node.height} rx={3} fill={fill} />
                 {node.isLast ? (
                   <text x={node.x + NODE_WIDTH + 6} y={node.y + node.height / 2} className="flow-label" dominantBaseline="middle">
                     <tspan x={node.x + NODE_WIDTH + 6} dy="-0.55em" className="fill-foreground text-xs font-medium">
-                      {node.label}
+                      {label}
                     </tspan>
                     <tspan x={node.x + NODE_WIDTH + 6} dy="1.25em" className="fill-muted-foreground text-[11px]">
                       {showPower(node.power_w)}
@@ -175,7 +187,7 @@ function Diagram({ flow, targets }: { flow: PowerFlow; targets: FlowTargets }) {
                   </text>
                 ) : (
                   <text x={node.x} y={node.y - 5} className="flow-label">
-                    <tspan className="fill-foreground text-xs font-medium">{node.label}</tspan>
+                    <tspan className="fill-foreground text-xs font-medium">{label}</tspan>
                     <tspan className="fill-muted-foreground text-[11px]">
                       {' '}
                       {showPower(node.power_w)}

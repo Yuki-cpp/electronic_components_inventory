@@ -249,7 +249,8 @@ def check_rails(rails, changed):
         raise ApiError(str(error)) from None
     for rail in rails:
         feeder = by_id.get(rail['fed_by'])
-        if feeder is None or changed not in (rail['id'], feeder['id']):
+        changes = changed if isinstance(changed, set) else {changed}
+        if feeder is None or not changes & {rail['id'], feeder['id']}:
             continue
         if rail['kind'] == 'linear' and Decimal(rail['voltage_v']) > Decimal(feeder['voltage_v']):
             raise ApiError(
@@ -312,9 +313,11 @@ def replace_rail(project_id, rail_id, form):
     rail = find_rail(rails, rail_id)
     values = read_rail(form, rails)
     followers = following_rails(rails, rail, values['voltage_v'])
+    # The rails after those that follow must still work with the new voltage, as the regulator after a load switch.
+    after = following_rails(rails, rail, values['voltage_v'], with_parts=True)
     check_rails(
-        [{**other, **values} if other is rail else {**other, **followers.get(other['id'], {})} for other in rails],
-        rail_id,
+        [{**other, **values} if other is rail else {**other, **after.get(other['id'], {})} for other in rails],
+        {rail_id, *after},
     )
     # Without line_id, the part that makes it stays the same.
     values |= read_maker(project_id, {'line_id': str(rail['line_id'] or ''), **form}, values, rail)
@@ -340,9 +343,12 @@ def replace_rail(project_id, rail_id, form):
     return {'message': f'{values["name"]} was changed.'}
 
 
-def following_rails(rails, rail, voltage):
+def following_rails(rails, rail, voltage, with_parts=False):
     """Return the new voltage and name of the rails made by hand that only pass on the voltage of this one, and of
-    those after them. One whose voltage is not that of the rail before it was typed, and stays as it is."""
+    those after them. One whose voltage is not that of the rail before it was typed, and stays as it is.
+
+    with_parts adds those that parts make, which always follow once the parts are worked out again.
+    """
     found, changed = {}, [(rail, voltage)]
     while changed:
         feeder, new_voltage = changed.pop()
@@ -350,11 +356,13 @@ def following_rails(rails, rail, voltage):
             if (
                 other['fed_by'] != feeder['id']
                 or other['kind'] != PASSTHROUGH
-                or other['line_id']
                 or other['id'] in found
-                or Decimal(other['voltage_v']) != Decimal(feeder['voltage_v'])
                 or Decimal(new_voltage) == Decimal(feeder['voltage_v'])
             ):
+                continue
+            if other['line_id'] and not with_parts:
+                continue
+            if not other['line_id'] and Decimal(other['voltage_v']) != Decimal(feeder['voltage_v']):
                 continue
             columns = {'voltage_v': new_voltage}
             if other['name'] == f'{feeder["voltage_v"]} V':

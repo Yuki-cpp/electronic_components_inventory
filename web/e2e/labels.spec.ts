@@ -28,7 +28,7 @@ test('storage locations get labels too', async ({ page, open }) => {
   const photo = await label.screenshot()
   await open('/parts')
   await page.getByLabel('Photo of a label').setInputFiles({ name: 'label.png', mimeType: 'image/png', buffer: photo })
-  await expect(page).toHaveURL(/location=Drawer\+A0/)
+  await expect(page).toHaveURL(/place=Drawer\+A0/)
 })
 
 test('only the labels are printed, at their real size, a sheet to a page', async ({ page, open }) => {

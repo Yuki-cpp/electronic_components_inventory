@@ -1,5 +1,6 @@
 /** Labels with a square code for parts and storage locations, to print on sheets or a roll. */
 import { useQuery } from '@tanstack/react-query'
+import { cn } from 'cn'
 import { PrinterIcon } from 'lucide-react'
 import { useMemo, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
@@ -98,7 +99,7 @@ export function LabelsPage() {
 
 function LabelSheets({ items, codes, size, isCopy = false }: { items: Item[]; codes?: string[]; size: LabelSize; isCopy?: boolean }) {
   return (
-    <div className={isCopy ? 'print-copy' : 'space-y-[2mm] print:hidden'} aria-label={isCopy ? undefined : 'Labels'} aria-hidden={isCopy || undefined}>
+    <div className={isCopy ? 'print-copy' : cn('print:hidden', size.isRoll ? 'grid justify-start gap-[2mm]' : 'space-y-[2mm]')} data-roll={size.isRoll || undefined} aria-label={isCopy ? undefined : 'Labels'} aria-hidden={isCopy || undefined}>
       {sheets(
         items.map((item, index) => ({ item, index })),
         size,
@@ -110,8 +111,8 @@ function LabelSheets({ items, codes, size, isCopy = false }: { items: Item[]; co
             {
               gridTemplateColumns: `repeat(${size.columns || 1}, ${size.width}mm)`,
               // On paper, the labels are where those of a real sheet are. The printed page has no margin of its own.
-              '--label-top': `${size.columns ? size.top : 5}mm`,
-              '--label-left': `${size.columns ? size.left : 5}mm`,
+              '--label-top': `${size.top}mm`,
+              '--label-left': `${size.left}mm`,
               '--label-gap': `${size.gap}mm`,
             } as CSSProperties
           }

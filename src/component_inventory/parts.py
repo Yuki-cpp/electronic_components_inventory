@@ -128,6 +128,10 @@ def build_search(filters):
         if value:
             clauses.append(f'{column} LIKE ? COLLATE NOCASE')
             values.append(f'%{value}%')
+    # One storage location exactly, as a label of it says, where location also finds Drawer A10 for Drawer A1.
+    if place := filters.get('place', '').strip():
+        clauses.append('TRIM(location) = ? COLLATE NOCASE')
+        values.append(place)
     for word in split_search(filters.get('q', '')):
         clause, word_values = search_word(word)
         clauses.append(clause)

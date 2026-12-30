@@ -37,3 +37,12 @@ class StatisticsTests(AppTestCase):
         self.assertEqual(len(self.get('activity', limit='1', offset='1')['changes']), 1)
         self.assertIn('whole numbers', self.get('activity', 400, limit='lots')['error'])
         self.assertIn('kind of change', self.get('activity', 400, reason='magic')['error'])
+        self.assertIn('whole numbers', self.get('activity', 400, offset='9' * 30)['error'])
+
+    def test_a_change_that_was_undone_counts_for_nothing(self):
+        self.add_part('A', quantity=10)
+        self.post('part/stock', {'delta': '-5'}, id='A')
+        change = self.get('activity')['changes'][0]['id']
+        self.post('part/stock/undo', {'change': str(change)}, id='A')
+        this_month = self.get('statistics')['months'][-1]
+        self.assertEqual((this_month['added'], this_month['taken']), (10, 0))

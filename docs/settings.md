@@ -3,8 +3,12 @@
 ![The settings, with the password and the access from other devices](screenshots/settings.png)
 
 **Settings** at the bottom of the menu has six tabs: **Access**, **Suppliers**, **Data**, **Agents**, **Appearance** and
-**Find**. Your supplier keys, the password and the reset can only be changed on the computer that runs the app, unless it runs
-on a server.
+**Find**.
+
+On another device, such as your phone, Settings shows only **Data** and **Appearance**, and the Data tab only the dropdown
+lists, the datasheets, the KiCad files and the recently deleted parts. The supplier keys, the password, the network access, the
+agents, the Find button, backups, parts in a file and the reset are only on the computer that runs the app. On a server, such
+as with Docker, everyone who signs in sees all of them.
 
 ## Password
 
@@ -56,7 +60,8 @@ the reset can only be changed on the computer that runs the app. The app refuses
 get its keys. [Adding parts](adding-parts.md#digikey) says what each one is used for.
 
 - **DigiKey** needs the client ID and secret of an app of your own in DigiKey's API portal. To create lists in your DigiKey
-  account from the [refill list](refill.md), its app also needs the **MyLists** API, and you sign in to DigiKey once.
+  account from the [refill list](refill.md), its app also needs the **MyLists** API, and you sign in to DigiKey once. **Your
+  country on DigiKey, for prices** sets the country, and so the currency, of its prices.
 - **Mouser** needs its Search API key, and optionally its key for carts and orders.
 - **LCSC** needs no key.
 - **PartReel and EasyEDA** are where the app looks for [KiCad files](kicad.md). Neither needs a key. **Fetch missing KiCad
@@ -68,17 +73,19 @@ The keys are stored unencrypted in your data folder, so do not share that folder
 
 ![The data tab, with backups and parts in a file](screenshots/settings-data.png)
 
+On another device, **Fetch missing KiCad files** is on this tab, as the Suppliers tab is not there.
+
 - **Dropdown lists** opens the [lists](parts.md#dropdown-lists) of categories, sizes, locations, custom fields and LED colors.
 - **Datasheets** downloads the datasheet PDFs that parts lack, using the links that DigiKey or Mouser give.
 - **Recently deleted parts** keeps the last 20 deleted parts, to restore them with their history, files and photos.
-- **Backup and restore** and **Automatic backups**, below.
+- **Backup and restore** and **Automatic backups**, [below](#backup-and-restore).
 - **Parts in a file** saves all parts to a file, or adds those of a file. [Adding parts](adding-parts.md#parts-from-a-file)
   explains how.
-- **Your data** shows the folder of the inventory.
+- **Your data** shows the folder of the inventory, [below](#your-data-folder).
 - **Reset the inventory** removes every part and project, with their stock, files and the recently deleted parts. Your
   settings and the values in the dropdown lists stay. Type `RESET` to confirm. It cannot be undone, so save a backup first.
 
-## Your data
+### Your data folder
 
 Everything is in one folder, also shown under **Settings**.
 
@@ -95,7 +102,8 @@ A backup is not encrypted and holds your supplier keys, so keep it private. It d
 sign-in for lists.
 
 The app also makes backups itself, in the folder `backups` in the data folder: before a new version upgrades your
-inventory, and before you restore a backup. It keeps the last three of each, and **Settings** lists them. They are complete
+inventory, before you restore a backup, and before you add the parts of a file. It keeps the last three of each, and
+**Settings** lists them. They are complete
 copies on the same disk, so save one elsewhere now and then.
 
 To go back to an older version of the app, close it and replace `inventory-v2.sqlite3` in the data folder with a copy of the
@@ -106,8 +114,6 @@ backup from before the upgrade.
 The inventory is in the file `inventory-v2.sqlite3`. Builds from before there was a password used `inventory.sqlite3`. If
 that file is there at the first start, the app copies it and leaves the old file as it was. From then on the two are
 separate: a change in one does not appear in the other. You sign in to DigiKey again to create lists, because only one of them can use that sign-in.
-
-The app also makes a backup before it adds the parts of a file, and keeps the last three of those too.
 
 ## AI agents
 

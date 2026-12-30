@@ -72,9 +72,9 @@ def import_file():
     except ValueError:
         raise ApiError('Choose what happens to each part.') from None
     note = (request.files['file'].filename or '')[:100]
-    # A copy first, so that the inventory can go back to how it was.
-    backups.keep_copy(BEFORE_IMPORT)
-    result = apply(content, choices, f'From {note}' if note else '')
+    # A copy first, so that the inventory can go back to how it was. Only once the file is known to be good, so that
+    # failed tries do not push the older copies out.
+    result = apply(content, choices, f'From {note}' if note else '', before=lambda: backups.keep_copy(BEFORE_IMPORT))
     parts = [
         f'{count_parts(result["added"])} added' if result['added'] else '',
         f'{count_parts(result["copied"])} added under a new ID' if result['copied'] else '',

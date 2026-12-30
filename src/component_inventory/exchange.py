@@ -11,6 +11,7 @@ import binascii
 import hashlib
 import json
 import re
+import sqlite3
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -22,14 +23,22 @@ from .part_data import COMPANION_TYPES, FIELDS
 from .parts import link_to_projects
 from .photos import photo_type
 from .profiles import ProfileError, read_profile
+from .scripting import check_formula
 from .specs import COMPONENT_TYPES, SPEC_COLUMNS, TEXT_FIELDS
 from .stock_history import record_change
+from .units import decimal_text
 
 FORMAT = 'component-inventory-parts'
 VERSION = 1
 MAX_PARTS = 20_000
 MAX_ID = 200
 MAX_TEXT = 20_000
+# As many as a part can have when its files are added one by one, and the longest name of one.
+MAX_FILES = 100
+MAX_FILENAME = 200
+# Larger or smaller values are mistakes, and some would be too large to show.
+LARGEST = Decimal('1e18')
+SMALLEST = Decimal('1e-18')
 # The tables of a part that a file carries, and the column that names the part. The details come first.
 DETAIL_TABLES = ('component_fields', 'part_values', 'part_companions', 'part_profiles', 'part_tags')
 FILE_TABLES = ('cad_sources', 'component_cad', 'component_placement', 'component_datasheet', 'part_files')
@@ -178,8 +187,9 @@ def read_part(part, number, known):
                 value = Decimal(component[column])
             except InvalidOperation:
                 raise ExchangeError(f'{label} has a {LABELS[column]} that is not a number.') from None
-            if not value.is_finite() or value < 0:
+            if not is_usable(value):
                 raise ExchangeError(f'{label} has a {LABELS[column]} that is not a number.')
+            component[column] = decimal_text(value)
     quantity = component.get('quantity')
     if not isinstance(quantity, int) or isinstance(quantity, bool) or not 0 <= quantity <= MAX_STOCK:
         raise ExchangeError(f'{label} has a stock that is not a whole number from 0 to {MAX_STOCK:,}.')
@@ -201,12 +211,9 @@ def read_part(part, number, known):
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             raise ExchangeError(f'{label} is damaged in the file.')
         tables[table] = [read_row(table, row, known[table], label) for row in rows]
-    tables['part_values'] = [row for row in tables['part_values'] if row.get('name') in FIELDS]
-    tables['part_companions'] = [
-        row
-        for row in tables['part_companions']
-        if row.get('type') in COMPANION_TYPES and isinstance(row.get('quantity'), int) and row['quantity'] > 0
-    ]
+    tables['part_values'] = [row for row in tables['part_values'] if is_value(row)]
+    tables['part_companions'] = [row for row in tables['part_companions'] if is_companion(row)]
+    tables['stock_changes'] = [row for row in tables['stock_changes'] if is_change(row)]
     tags = {}
     for row in tables['part_tags']:
         tag = ' '.join(str(row.get('tag') or '').split())
@@ -223,14 +230,78 @@ def read_part(part, number, known):
     tables['part_profiles'] = profiles
     # What a file is comes from its content, so that a file cannot pass for a picture that the browser shows.
     tables['part_files'] = [
-        {**row, 'photo_type': photo_type(row['content']), 'size': len(row['content'])}
+        {**row, 'filename': name, 'photo_type': photo_type(row['content']), 'size': len(row['content'])}
         for row in tables['part_files']
-        if isinstance(row.get('content'), bytes) and row['content'] and isinstance(row.get('filename'), str)
-    ]
+        if isinstance(row.get('content'), bytes) and row['content'] and (name := file_name(row.get('filename')))
+    ][:MAX_FILES]
+    # The files of a source come with that source, so that none is left without one.
+    sources = {str(row.get('source', '')).casefold() for row in tables['cad_sources']}
     tables['component_cad'] = [
-        row for row in tables['component_cad'] if row.get('kind') in ('symbol', 'footprint', 'model')
+        row
+        for row in tables['component_cad']
+        if row.get('kind') in ('symbol', 'footprint', 'model') and str(row.get('source', '')).casefold() in sources
+    ]
+    tables['component_placement'] = [
+        row for row in tables['component_placement'] if str(row.get('source', '')).casefold() in sources
     ]
     return {'component': component, 'tables': tables}
+
+
+def is_usable(value):
+    return value.is_finite() and (value == 0 or SMALLEST <= value < LARGEST)
+
+
+def as_number(value):
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return number if number.is_finite() and abs(number) < LARGEST else None
+
+
+def is_value(row):
+    """Whether a datasheet value is one that the app could have saved itself."""
+    field = FIELDS.get(row.get('name'))
+    value = row.get('value')
+    if field is None or not isinstance(value, str):
+        return False
+    if field.choices:
+        return value in field.choices
+    number = as_number(value)
+    return number is not None and field.lowest * 0.999 <= float(number) <= field.highest * 1.001
+
+
+def is_companion(row):
+    if row.get('type') not in COMPANION_TYPES:
+        return False
+    quantity = row.get('quantity')
+    if not isinstance(quantity, int) or isinstance(quantity, bool) or not 0 < quantity <= 1_000_000:
+        return False
+    for column in ('value', 'highest', 'rating', 'tolerance_percent'):
+        if row.get(column) not in (None, '') and (
+            not isinstance(row[column], str) or (number := as_number(row[column])) is None or number < 0
+        ):
+            return False
+    for column in ('formula', 'condition'):
+        text = row.get(column)
+        if text not in (None, '') and (not isinstance(text, str) or check_formula(text)):
+            return False
+    return True
+
+
+def is_change(row):
+    numbers = [row.get(column) for column in ('delta', 'quantity')]
+    if not all(isinstance(number, int) and not isinstance(number, bool) for number in numbers):
+        return False
+    return abs(numbers[0]) <= MAX_STOCK and 0 <= numbers[1] <= MAX_STOCK and isinstance(row.get('changed_at'), str)
+
+
+def file_name(name):
+    """Return the name of a file without a folder, as an upload has, or None."""
+    if not isinstance(name, str):
+        return None
+    name = CONTROL.sub('', name.replace('\\', '/').rsplit('/', 1)[-1]).strip()
+    return name[:MAX_FILENAME] if name not in ('', '.', '..') else None
 
 
 def read_row(table, row, columns, label):
@@ -361,19 +432,23 @@ def review(content):
     return {'parts': parts, 'counts': counts, 'has_files': data['has_files'], 'exported_at': data['exported_at']}
 
 
-def free_id(component_id):
-    """Return an ID like this one that no part has yet."""
+def free_id(component_id, taken=()):
+    """Return an ID like this one that no part has yet, and that is not one of those taken."""
     number = 2
-    while find_own(f'{component_id} ({number})') is not None:
+    while True:
+        end = f' ({number})'
+        candidate = component_id[: MAX_ID - len(end)] + end
+        if find_own(candidate) is None and candidate.casefold() not in taken:
+            return candidate
         number += 1
-    return f'{component_id} ({number})'
 
 
-def apply(content, choices, note=''):
+def apply(content, choices, note='', before=None):
     """Add the parts of a file as the user chose. Return how many were added, changed and skipped.
 
     choices has the action and the stock of each part that is in the inventory already, by its ID. A part that is
-    not has the action add or skip. The whole file is added, or nothing.
+    not has the action add or skip. The whole file is added, or nothing. before runs once the file and the choices are
+    checked, just before anything changes, such as to save a backup.
     """
     data = read_file(content)
     if not isinstance(choices, dict):
@@ -398,6 +473,9 @@ def apply(content, choices, note=''):
         if stock not in STOCK_ACTIONS:
             raise ExchangeError(f'Choose what happens to the stock of {component["id"]}.')
         planned.append((part, own, action, stock))
+    taken = {part['component']['id'].casefold() for part, *_rest in planned}
+    if before is not None:
+        before()
     db.execute('BEGIN IMMEDIATE')
     # A companion can name a part that comes later in the file. Those that never come are let go at the end.
     db.execute('PRAGMA defer_foreign_keys = ON')
@@ -410,7 +488,9 @@ def apply(content, choices, note=''):
                 insert_part(db, part, component['id'], note)
                 result['added'] += 1
             elif action == 'copy':
-                insert_part(db, part, free_id(component['id']), note)
+                copy = free_id(component['id'], taken)
+                taken.add(copy.casefold())
+                insert_part(db, part, copy, note)
                 result['copied'] += 1
             else:
                 update_part(db, part, own, action, stock, data['has_files'], note)
@@ -421,6 +501,11 @@ def apply(content, choices, note=''):
             'AND part_id NOT IN (SELECT id FROM components)'
         )
         db.commit()
+    except (sqlite3.IntegrityError, OverflowError):
+        db.rollback()
+        raise ExchangeError(
+            'The file does not fit together, so nothing was added. Save it again from the app.'
+        ) from None
     except BaseException:
         db.rollback()
         raise
@@ -453,6 +538,31 @@ def insert_part(db, part, component_id, note):
     link_to_projects(db, component_id, fields)
 
 
+def companion_ids(db, component_id):
+    """Return the ID of each companion of a part by what it is."""
+    found = {}
+    for row in db.execute('SELECT * FROM part_companions WHERE component_id = ? ORDER BY id', (component_id,)):
+        key = (row['type'], row['value'], row['highest'], row['name'], row['purpose'], row['formula'])
+        found.setdefault(key, []).append(row['id'])
+    return found
+
+
+def keep_decisions(db, component_id, before, after):
+    """Move what projects decided about the companions of a part to the same companions with their new IDs."""
+    moved = {}
+    for key, old_ids in before.items():
+        for old, new in zip(old_ids, after.get(key, []), strict=False):
+            moved[str(old)] = str(new)
+    lines = [row['id'] for row in db.execute('SELECT id FROM project_parts WHERE component_id = ?', (component_id,))]
+    for table in ('skipped_companions', 'covered_companions'):
+        for line in lines:
+            for old, new in moved.items():
+                db.execute(
+                    f'UPDATE OR IGNORE {table} SET companion_key = ? WHERE line_id = ? AND companion_key = ?',
+                    (new, line, old),
+                )
+
+
 def update_part(db, part, own, action, stock, has_files, note):
     component_id = own['id']
     theirs = part['component']
@@ -466,10 +576,12 @@ def update_part(db, part, own, action, stock, has_files, note):
                 [*columns.values(), component_id],
             )
         tables = (*DETAIL_TABLES, *(FILE_TABLES if has_files else ()))
+        before = companion_ids(db, component_id)
         for table in reversed(tables):
             db.execute(f'DELETE FROM {table} WHERE component_id = ?', (component_id,))
         for table in tables:
             insert_rows(db, table, component_id, part['tables'][table])
+        keep_decisions(db, component_id, before, companion_ids(db, component_id))
     else:
         # Keep what is there, and add only what the part lacks.
         mine = own_tables(component_id)

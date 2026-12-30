@@ -414,6 +414,15 @@
   }
   /* A sheet of labels has its own margins, which the sheets in labels.ts give. */
   @page labels {
+    size: A4;
+    margin: 0;
+  }
+  .print-copy[data-roll] {
+    page: roll;
+  }
+  /* A label printer takes a page of the size of the label. */
+  @page roll {
+    size: 62mm 29mm;
     margin: 0;
   }
   .label-sheet {

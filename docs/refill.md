@@ -9,7 +9,7 @@ part stays on your list.
   DigiKey app and one sign-in, both explained in **Settings**.
 - **Create cart** makes a new cart with your key for carts and orders.
 
-Neither places an order. The parts are marked as on order until you import the order, and adding everything that runs low
+Both are set up in Settings, on the computer that runs the app. Neither places an order. The parts are marked as on order until you import the order, and adding everything that runs low
 leaves them out meanwhile. If you do not order them after all, choose **Remove mark** in the part's details.
 
 ![The refill list, with the prices of DigiKey and Mouser](screenshots/refill.png)
@@ -27,4 +27,4 @@ leaves them out meanwhile. If you do not order them after all, choose **Remove m
 The quantity starts at what is missing, or a suggestion, and you can change it. **Each part where it is cheapest**,
 **Everything at DigiKey** and **Everything at Mouser** choose the supplier of every part at once. The totals below compare what
 you chose with buying everything at one supplier. Prices are before shipping and tax. DigiKey's are for the country you choose
-there, Mouser's for the country of your account.
+under **Settings > Suppliers > DigiKey**, Mouser's for the country of your account.

@@ -2,8 +2,8 @@
 
 ![A project, with its parts, what is missing to build it, and its notes](screenshots/project.png)
 
-Projects have their own group in the menu, next to the inventory, with the ones you are building one click away. The
-**Home** page shows them with what runs low. **All projects** lists every project with its first photo, its status and whether
+Projects have their own group in the menu, next to the inventory. It lists up to five projects that are not done yet, one click
+away. The **Home** page shows them with what runs low. **All projects** lists every project with its first photo, its status and whether
 the stock is enough to build it. **New project** starts one.
 
 Each project has four tabs: **Parts**, **Power**, **Companions** and **Calculators**.
@@ -17,18 +17,21 @@ part you want, and add them all together. Click a part again for one more, or pr
 A part number that you do not own yet can be added too. When the new parts need others around them, the app then offers those
 [companion parts](calculators.md#companion-parts). Tick what you want, and choose the part where several in your stock suit.
 
+Each line has a note, such as the designators `U1` or `R1–R4`, and the number of pieces for one unit. The cross removes a
+line.
+
 **Paste a list** takes one part on each line, such as `4x 10k 0603`, or rows copied from a spreadsheet or CSV file. Check what
 the app found before you add it. When you later add or import a part with a listed number, the project uses it from then on.
 
 ## Check the stock
 
 Enter how many **units to build** to see what is short. If you own enough of a part with the same value and size, and with
-ratings that are at least as good, the app offers it as a substitute. **Add what is missing to the refill list** leaves out
+ratings that are at least as good, the app offers it as a substitute. **Use it instead** puts the substitute on the line. **Add what is missing to the refill list** leaves out
 what is on order already. Each project is checked on its own: parts are not set aside, so two projects can count the same ones.
 
 ## Build
 
-**Build** lists the parts by storage location. Tick them off as you collect them, and change a number if you used more or fewer.
+**Build 1 unit…**, or as many as you entered, lists the parts by storage location. Tick them off as you collect them, and change a number if you used more or fewer.
 **Take the parts from the stock** then changes the stock. A part that is short is taken as far as the stock goes. Undo a build
 on the project's page, not in the history of a part.
 
@@ -45,7 +48,7 @@ It can also be the [power source](power.md#a-project-as-a-power-source) of the p
 
 Besides its parts, a project's page has:
 
-- its **status**: an idea, building or done. The projects you are building are listed in the menu and on the home page.
+- its **status**: an idea, building or done. Those that are not done are listed in the menu and on the home page.
 - **Edit** for its name, description, notes and links, such as to its repository or the shop of a part.
 - **Photos and files**, such as a picture of the board, its schematic or its Gerber files. The first photo shows on the
   project's card. Large photos are made smaller before they are saved. Pictures and PDFs open in the browser, anything else is
@@ -74,7 +77,8 @@ of projects shows what they need together:
 1. Tick the projects, and enter how many units of each.
 2. The table lists every part that they need, for which project and how many, the stock and what is missing. They share the
    stock, as when you build all of them.
-3. A part marked **Shared** is enough for each project alone, but not for all of them together.
+3. A part that each project alone has enough of, but not all of them together, is marked **Shared**, because the projects
+   share it.
 
 **Add what is missing to the refill list** puts what is short on the [refill list](refill.md), leaving out what is on order
 already. **Price what is missing** and **Price everything** look up what those parts cost at DigiKey and Mouser, if you
@@ -82,5 +86,6 @@ connected them.
 
 ## Delete and restore
 
-The bin button on a project's page deletes it, with its parts list and files. The parts themselves and their stock stay. The
-page of projects lists the last ten deleted projects, to restore them.
+The bin button on a project's page deletes it, with its parts list and files. The parts themselves and their stock stay.
+**Undo** in the message that follows brings it back at once, and the page of projects lists the last ten deleted projects, to
+restore them later.
