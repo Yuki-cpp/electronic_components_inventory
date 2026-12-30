@@ -393,3 +393,22 @@
   stroke-width: 3px;
   stroke-linejoin: round;
 }
+
+/* Only the labels go on the paper, where they are at the top left of the sheet. */
+@media print {
+  @page {
+    margin: 10mm;
+  }
+  body:has(.print-labels) * {
+    visibility: hidden;
+  }
+  body:has(.print-labels) .print-labels,
+  body:has(.print-labels) .print-labels * {
+    visibility: visible;
+  }
+  .print-labels {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+}

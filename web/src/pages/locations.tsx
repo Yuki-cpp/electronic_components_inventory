@@ -1,10 +1,11 @@
-import { ArchiveIcon, SearchIcon } from 'lucide-react'
+import { ArchiveIcon, PrinterIcon, SearchIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Empty, LoadingRows, Page, PageHeader, Problem, StockNumber } from '@/components/common'
 import { FindButton } from '@/components/find-button'
 import { OrderMark, ValueAndSpecs } from '@/components/part-marks'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { groupByLocation } from '@/lib/locations'
 import { usePartList } from '@/lib/queries'
@@ -21,6 +22,11 @@ export function LocationsPage() {
   return (
     <Page>
       <PageHeader title="Storage locations" text="Every drawer, box or shelf with what is in it.">
+        <Button asChild variant="outline" className="pointer-coarse:h-11">
+          <Link to="/labels?kind=places">
+            <PrinterIcon /> Print labels
+          </Link>
+        </Button>
         <div role="search" className="relative w-full sm:w-64">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input

@@ -21,6 +21,7 @@ import { DetailsPane } from '@/components/details-pane'
 import { ExportDialog } from '@/components/export-parts'
 import { PartDetails } from '@/components/part-details'
 import { DatasheetLink, KicadFlags, ListTick, OrderMark, ValueAndSpecs } from '@/components/part-marks'
+import { PartScan } from '@/components/part-scan'
 import { MarkIcons, useTags } from '@/components/part-tags'
 import { SpecFilters } from '@/components/spec-filters'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -131,6 +132,7 @@ export function PartsPage() {
             </Badge>
           </h1>
           <SearchBox value={query.q ?? ''} onChange={(q) => change({ q }, true)} isBusy={list.isPlaceholderData} />
+          <PartScan />
           <Button asChild className="hidden md:inline-flex">
             <Link to="/parts/new">
               <PlusIcon /> Add a part

@@ -1,6 +1,6 @@
 import { ColumnsIcon } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { Combobox } from '@/components/combobox'
@@ -31,6 +31,7 @@ const ACTIONS = {
   library: 'Add to KiCad library',
   fetch: 'Fetch KiCad files',
   export: 'Save to a file',
+  labels: 'Print labels',
   delete: 'Delete',
 }
 
@@ -41,6 +42,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
   const [value, setValue] = useState('')
   const [isAsking, setIsAsking] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const navigate = useNavigate()
   const restore = useRestore()
   // It takes a while, so it goes on in the background, and every page shows how far it is.
   const fetchFiles = useChange(() => request<{ message: string }>('cad-files', { method: 'POST', body: { ids } }), {
@@ -77,6 +79,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
         if (action === 'delete') setIsAsking(true)
         else if (action === 'fetch') fetchFiles.mutate()
         else if (action === 'export') setIsSaving(true)
+        else if (action === 'labels') void navigate(`/labels?${new URLSearchParams(ids.map((id) => ['ids', id]))}`)
         else if (action === 'project') addToProject.mutate({ project: value, parts: ids.map((id) => ({ component_id: id, quantity: 1 })) })
         else apply.mutate()
       }}
