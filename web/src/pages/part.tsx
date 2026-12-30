@@ -8,6 +8,7 @@ import { LoadingRows, OutLink, Page, Problem } from '@/components/common'
 import { DatasheetValues, ProjectSections } from '@/components/part-data'
 import { DatasheetButton, GetFootprint, MainValues, MoreActions, Section, StepButtons, Stock } from '@/components/part-details'
 import { DatasheetSection, KicadSection, PreviewsWhenSeen, useFiles } from '@/components/part-files'
+import { FilesSection } from '@/components/project-files'
 import { StatusBadge } from '@/components/project-marks'
 import { StockHistory } from '@/components/stock-history'
 import { Substitutes } from '@/components/substitutes'
@@ -15,6 +16,7 @@ import { TabNav } from '@/components/tab-nav'
 import { FavoriteButton, MarksEditor } from '@/components/part-tags'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { apiUrl } from '@/lib/api'
 import { useTitle } from '@/lib/hooks'
 import { useListedParts, useStepKeys } from '@/lib/listed-parts'
 import { useApp, usePart } from '@/lib/queries'
@@ -66,7 +68,7 @@ const TABS = [
   { key: 'files', label: 'Files and history', icon: FolderDownIcon },
 ]
 
-function Everything({ part, changes, substitutes, projects, onDeleted }: PartDetails & { onDeleted: () => void }) {
+function Everything({ part, changes, substitutes, projects, files: attachments, onDeleted }: PartDetails & { onDeleted: () => void }) {
   const { pathname, search } = useLocation()
   // Here, so that a question about a file stays while another tab is open.
   const files = useFiles(part)
@@ -151,6 +153,14 @@ function Everything({ part, changes, substitutes, projects, onDeleted }: PartDet
           <KicadSection part={part} files={files} />
           <div className="min-w-0 space-y-4">
             <DatasheetSection part={part} />
+            <div className="rounded-xl border bg-card p-4">
+              <FilesSection
+                files={attachments}
+                upload={`part/attachments?${new URLSearchParams({ id: part.id })}`}
+                url={(id) => apiUrl(`part/attachments/${id}`, { id: part.id })}
+                empty="None yet. Add a photo of the part or its bag, an application note or anything else that belongs to it."
+              />
+            </div>
             <Section title="Stock history">
               <StockHistory id={part.id} changes={changes} />
             </Section>

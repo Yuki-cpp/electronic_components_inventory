@@ -35,6 +35,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Labels with a code:** print labels for the parts you tick, or for all storage locations, on sheets of 65 or 21 labels or on a
   roll. Each has a square code. **Scan a label** in the parts list opens the part or the location from a photo of it, and also
   finds a part from the label of a DigiKey, Mouser or LCSC bag.
+- **Photos and files of a part:** add a photo of a part or its bag, an application note or any other file under **Files and
+  history**. The first photo shows in the part's panel in the list. They go with a deleted part, come back with it, and travel
+  in a file of parts. Only pictures and PDFs open in the browser; anything else is downloaded.
 - **Plan several projects:** choose projects and how many of each to build, and see what they need together. They share the
   stock, as when you build all of them, and a part that each project alone has enough of but not all of them together is
   marked. Put what is missing on the refill list in one go, or look up what the missing parts, or all of them, cost at

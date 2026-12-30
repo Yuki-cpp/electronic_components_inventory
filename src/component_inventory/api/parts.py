@@ -88,6 +88,15 @@ def describe_part(component):
     return {**component, 'category_text': show_category(component['category']), 'path': category_path(component)}
 
 
+def list_attachments(component_id):
+    rows = get_db().execute(
+        'SELECT id, filename, size, photo_type FROM part_files WHERE component_id = ? ORDER BY id', (component_id,)
+    )
+    return [
+        {**{key: row[key] for key in ('id', 'filename', 'size')}, 'is_photo': bool(row['photo_type'])} for row in rows
+    ]
+
+
 def require_part():
     """Return the part whose ID is in the address. IDs can hold slashes, so they are not part of the path."""
     component = get_component(request.args.get('id', ''))
@@ -107,6 +116,7 @@ def show_part():
         'changes': list_changes(component['id']),
         'substitutes': [describe_part(other) for other in find_substitutes(component)],
         'projects': list_projects_with(component['id']),
+        'files': list_attachments(component['id']),
     }
 
 

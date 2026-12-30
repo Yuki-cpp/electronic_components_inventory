@@ -28,3 +28,22 @@ test('a part gets a star, a tag and a review mark, and the list finds it by them
   await page.getByRole('region', { name: 'Tags and review' }).getByRole('button', { name: 'Remove the tag robot arm' }).click()
   await expect(page.getByRole('region', { name: 'Tags and review' }).getByRole('link', { name: 'robot arm' })).toBeHidden()
 })
+
+test('a part gets photos and files, and its first photo shows in the panel', async ({ page, open }) => {
+  await open('/parts')
+  await page.request.post(new URL('/api/parts', page.url()).href, {
+    data: { id: 'PHOTO-1', component_type: 'Others', description: 'Part with a photo', quantity: 1 },
+    headers: { 'X-Inventory': '1' },
+  })
+  await open('/parts/details?selected=PHOTO-1&tab=files')
+  // A tiny PNG.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  await page.getByLabel('Photos and files to add').setInputFiles([
+    { name: 'bag.png', mimeType: 'image/png', buffer: png },
+    { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('Use 10 µF.') },
+  ])
+  await expect(page.getByRole('button', { name: 'Enlarge bag.png' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /note\.txt/ })).toBeVisible()
+  await open('/parts?selected=PHOTO-1')
+  await expect(page.getByRole('img', { name: 'Photo of PHOTO-1' })).toBeVisible()
+})

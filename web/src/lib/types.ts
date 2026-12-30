@@ -197,6 +197,8 @@ export interface PartDetails {
   substitutes: Substitute[]
   projects: PartProject[]
   form: RawForm
+  /** Photos and other files of the part. */
+  files: ProjectFile[]
 }
 
 export type ProjectStatus = 'idea' | 'building' | 'done'

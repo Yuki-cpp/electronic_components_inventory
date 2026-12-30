@@ -95,12 +95,12 @@ export function PartDetails({ id, onClose, ...steps }: { id: string; onClose: ()
           </Button>
         </div>
       </div>
-      {data ? <Summary key={id} part={data.part} last={data.changes[0]} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
+      {data ? <Summary key={id} part={data.part} last={data.changes[0]} photo={data.files?.find(({ is_photo }) => is_photo)?.id} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the part" />}
     </div>
   )
 }
 
-function Summary({ part, last }: { part: Part; last?: StockChange }) {
+function Summary({ part, last, photo }: { part: Part; last?: StockChange; photo?: number }) {
   const { search } = useLocation()
   const used = part.cad_sources.find((source) => source.is_used)
   return (
@@ -113,6 +113,9 @@ function Summary({ part, last }: { part: Part; last?: StockChange }) {
         <p className="text-sm text-muted-foreground wrap-anywhere">{part.description}</p>
         <MarkIcons part={part} />
       </div>
+      {photo !== undefined && (
+        <img src={apiUrl(`part/attachments/${photo}`, { id: part.id })} alt={`Photo of ${part.id}`} className="max-h-40 w-fit rounded-lg border object-contain" />
+      )}
       {part.specs.length > 0 && <MainValues specs={part.specs} />}
       <div className="flex flex-wrap gap-2">
         <Button asChild size="sm" className="pointer-coarse:h-10">

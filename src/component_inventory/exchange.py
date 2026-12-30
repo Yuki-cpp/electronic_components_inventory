@@ -20,6 +20,7 @@ from .database import get_db
 from .forms import MAX_MINIMUM, MAX_STOCK
 from .part_data import COMPANION_TYPES, FIELDS
 from .parts import link_to_projects
+from .photos import photo_type
 from .profiles import ProfileError, read_profile
 from .specs import COMPONENT_TYPES, SPEC_COLUMNS, TEXT_FIELDS
 from .stock_history import record_change
@@ -31,7 +32,7 @@ MAX_ID = 200
 MAX_TEXT = 20_000
 # The tables of a part that a file carries, and the column that names the part. The details come first.
 DETAIL_TABLES = ('component_fields', 'part_values', 'part_companions', 'part_profiles', 'part_tags')
-FILE_TABLES = ('cad_sources', 'component_cad', 'component_placement', 'component_datasheet')
+FILE_TABLES = ('cad_sources', 'component_cad', 'component_placement', 'component_datasheet', 'part_files')
 HISTORY_TABLES = ('stock_changes',)
 # Columns that belong to this inventory, not to the part.
 LOCAL_COLUMNS = {'id', 'component_id'}
@@ -69,6 +70,7 @@ LABELS = {
     'part_profiles': 'Power profile',
     'part_tags': 'Tags',
     'component_datasheet': 'Datasheet',
+    'part_files': 'Photos and files',
     'cad_sources': 'KiCad files',
 }
 
@@ -219,6 +221,12 @@ def read_part(part, number, known):
             continue
         profiles.append(row)
     tables['part_profiles'] = profiles
+    # What a file is comes from its content, so that a file cannot pass for a picture that the browser shows.
+    tables['part_files'] = [
+        {**row, 'photo_type': photo_type(row['content']), 'size': len(row['content'])}
+        for row in tables['part_files']
+        if isinstance(row.get('content'), bytes) and row['content'] and isinstance(row.get('filename'), str)
+    ]
     tables['component_cad'] = [
         row for row in tables['component_cad'] if row.get('kind') in ('symbol', 'footprint', 'model')
     ]
@@ -285,7 +293,8 @@ def differences(own, own_rows, theirs, with_files):
         mine, other = own.get(column), theirs['component'][column]
         if (mine or None) != (other or None) and str(mine) != str(other):
             found.append({'field': LABELS.get(column, column), 'mine': show(mine), 'theirs': show(other)})
-    tables = DETAIL_TABLES + (('component_datasheet', 'cad_sources', 'component_cad') if with_files else ())
+    compared = ('component_datasheet', 'cad_sources', 'component_cad', 'part_files')
+    tables = DETAIL_TABLES + (compared if with_files else ())
     for table in tables:
         if fingerprint(table, own_rows.get(table, [])) != fingerprint(table, theirs['tables'].get(table, [])):
             label = LABELS.get(table, LABELS['cad_sources'])
@@ -472,7 +481,7 @@ def update_part(db, part, own, action, stock, has_files, note):
                 component_id,
                 [row for row in part['tables'][table] if row.get('name', row.get('tag')) not in have],
             )
-        for table in ('part_companions', 'part_profiles', 'component_datasheet'):
+        for table in ('part_companions', 'part_profiles', 'component_datasheet', 'part_files'):
             if not mine[table]:
                 insert_rows(db, table, component_id, part['tables'][table])
         sources = {row['source'].casefold() for row in mine['cad_sources']}

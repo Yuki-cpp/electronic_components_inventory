@@ -9,6 +9,7 @@ from werkzeug.exceptions import HTTPException
 from . import auth, frontend, mcp_server
 from .api import (
     agents,
+    attachments,
     calculators,
     catalog,
     choices,
@@ -91,6 +92,7 @@ def create_app(config=None):
         session,
         overview,
         parts,
+        attachments,
         exchange,
         files,
         orders,

@@ -15,7 +15,7 @@ from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
 from .api.common import ApiError, read_form
-from .api.parts import adjust
+from .api.parts import adjust, list_attachments
 from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
 from .api.profiles import cover, read_place, skip
 from .api.projects import (
@@ -408,6 +408,8 @@ def get_part(form, _agent):
                 'needs_companion_parts': len(load_companions(component['id'])),
                 'kicad_files': sorted(component['cad']),
                 'projects': list_projects_with(component['id']),
+                # Photos and files that the user added. Agents cannot read them.
+                'files': [row['filename'] for row in list_attachments(component['id'])],
                 'substitutes': [
                     {**describe(other), **without_empty({'check_these': other['unchecked']})}
                     for other in find_substitutes(component)

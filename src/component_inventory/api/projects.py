@@ -13,6 +13,7 @@ from ..forms import whole_number
 from ..part_data import FIELDS, KIND_OF, DataError, describe_kinds, value_input, value_text
 from ..part_profiles import line_params
 from ..parts import find_by_part_number, find_components, get_component
+from ..photos import photo_type
 from ..power import LOAD_COLUMNS, get_load, list_rails
 from ..power_sources import (
     SUPPLY_FIELDS,
@@ -65,12 +66,6 @@ MAX_UPLOAD = 50 * 1024 * 1024
 NOT_FOUND = 'Project not found.'
 NO_LINE = 'That part is no longer in the project.'
 # How the pictures start that every browser can show.
-PHOTOS = (
-    (re.compile(rb'\xff\xd8\xff'), 'image/jpeg'),
-    (re.compile(rb'\x89PNG\r\n\x1a\n'), 'image/png'),
-    (re.compile(rb'RIFF....WEBP', re.DOTALL), 'image/webp'),
-    (re.compile(rb'GIF8[79]a'), 'image/gif'),
-)
 
 
 def require_project(project_id):
@@ -604,10 +599,6 @@ def add_files(project_id):
     touch(db, project_id)
     db.commit()
     return {'message': f'Added {len(uploads)} file{"" if len(uploads) == 1 else "s"}.'}, 201
-
-
-def photo_type(content):
-    return next((kind for start, kind in PHOTOS if start.match(content)), '')
 
 
 @bp.get('/<int:project_id>/files/<int:file_id>')

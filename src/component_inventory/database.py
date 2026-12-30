@@ -401,6 +401,15 @@ def init_db(db):
             tag TEXT NOT NULL COLLATE NOCASE,
             PRIMARY KEY (component_id, tag)
         );
+        -- Photos and other files of a part, such as a picture of its bag or an application note.
+        CREATE TABLE IF NOT EXISTS part_files (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            filename TEXT NOT NULL,
+            photo_type TEXT NOT NULL DEFAULT '',
+            size INTEGER NOT NULL,
+            content BLOB NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             renewed_at REAL NOT NULL,
@@ -432,6 +441,7 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_project_inputs_rail ON project_inputs(rail_id);
         CREATE INDEX IF NOT EXISTS idx_project_companions_project ON project_companions(project_id);
         CREATE INDEX IF NOT EXISTS idx_part_tags_tag ON part_tags(tag);
+        CREATE INDEX IF NOT EXISTS idx_part_files_component ON part_files(component_id);
         """
     )
     for statement in CAD_TABLES.values():
