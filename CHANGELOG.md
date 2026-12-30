@@ -5,6 +5,14 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Sketch looks more hand-drawn:** cards, fields and buttons with a line get rough frames drawn twice, like in Excalidraw, the
+  main buttons are filled with strokes, page titles and the open tab are underlined with a scribble, and the chosen page in
+  the menu is marked as with a highlighter.
+- **Circuit board looks more like a board:** its grid is much fainter, traces with vias run behind the pages and the menu,
+  and cards get plated mounting holes in their corners and a printed outline.
+
 ### Added
 
 - **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
