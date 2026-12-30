@@ -1535,7 +1535,7 @@ function Backups() {
         <div className="space-y-3 border-t pt-5">
           <h3 className="font-medium">Automatic backups</h3>
           <p className="text-muted-foreground">
-            The app makes one before a new version upgrades your inventory, and before you restore a backup. It keeps the last{' '}
+            The app makes one before a new version upgrades your inventory, before you restore a backup, and before you add the parts of a file. It keeps the last{' '}
             {data.max_kept} of each, in the folder below. {!data.backups.length && 'There are none yet.'}
           </p>
           {!!data.backups.length && (

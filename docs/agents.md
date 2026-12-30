@@ -1,0 +1,130 @@
+# AI agents
+
+An AI agent can use the inventory through the [Model Context Protocol](https://modelcontextprotocol.io/) (MCP). Ask it, for
+example, what you can build with the parts you own, to choose parts for a circuit, or to turn a parts list into a project.
+
+1. Open **Settings > Agents**, enter a name and choose **Add agent**. The app shows a key, only this once.
+2. For Claude Code, run the command shown there in a terminal. It looks like this:
+
+   ```sh
+   claude mcp add --scope user --transport http inventory http://127.0.0.1:8764/mcp --header "Authorization: Bearer inventory_…"
+   ```
+
+   Other agents need the same address and header. They must support MCP over HTTP with a header of your own.
+3. Keep the app running while the agent works.
+
+| An agent can | |
+|---|---|
+| Read parts, stock, orders, datasheets, projects and the refill list, and use the calculators | Always |
+| Change projects, their power budgets and the refill list | Always |
+| Fill in the datasheet values, companion parts and power profile of a part | Always, but never over what you typed or checked |
+| Add tags to a part, and mark that its details need a review | Always |
+| Plan several projects, put what they lack on the refill list, and copy a project | Always |
+| Try a power profile, choose the parameters of a part in a project, and add companion parts to a project that others use | Always |
+| Connect the power of a project, choose the pins it uses, and mark companion parts that it has already or does without | Always |
+| Change the stock, also by building a project | Only with **May change the stock** |
+| See your password or supplier keys, order, create a DigiKey list or Mouser cart, delete a project, add or delete parts, star a part, say that it was reviewed, or change anything else about them | Never |
+
+To fill in values, ask for example: "Read the datasheets of my LEDs and regulators, and fill in their datasheet values and
+companion parts." It can read a datasheet that the app has as a PDF. Check what it filled in before you rely on it.
+
+What it does to the stock is in the part's **Stock history** with its name, or in the builds of the project, and you can undo
+it there. Notes of a project are only added to, never replaced. Other changes to projects and the refill list have no undo.
+
+The agent must run on this computer, or on another one in your network if you [open the app to it](settings.md#other-devices). Services on
+the internet, such as Claude on the web or on your phone, cannot reach the app. What an agent reads is sent to the company
+that runs its AI model. A key does not end when you change the password, so remove an agent you no longer use.
+
+![The agents in the settings, with what they may do](screenshots/agents.png)
+
+## The tools
+
+An agent sees these tools, with a longer description of each and what it takes. Those that only read never change anything.
+
+### The inventory
+
+| Tool | What it does |
+|---|---|
+| `inventory_overview` | Get the number of parts by category and by storage location, and how many run low. |
+| `get_statistics` | Get figures about the whole inventory: parts and pieces by type, how many lack a location, a category, a datasheet, a footprint or a minimum stock, the parts used in most projects, the largest stocks, the fullest storage locations, and how many pieces were added and taken in each of the last twelve months. |
+| `search_parts` | Find parts in the user's inventory by value, size, part number, description or place. |
+| `get_part` | Get everything about one part: specifications, custom fields, datasheet link and values, the projects that use it, the history of its stock, and what could replace it if it runs out. |
+| `list_stock_changes` | Get the latest changes of the stock of all parts, newest first: when, which part, by how much, the stock after it, why (step, change, edit, order, build, agent, import, undo, added) and its note. |
+| `list_orders` | List the orders whose parts were imported into the inventory, the latest first, with how many of each part. |
+| `export_parts` | Get parts as the app saves them in a file of parts, with every detail: custom fields, datasheet values, companions, power profile and tags, without datasheets, KiCad files and stock history. |
+| `tag_part` | Give a part tags, take tags off it, or mark that its details need a review. |
+| `change_stock` | Add pieces of a part to the stock, or take some out. Needs **May change the stock**. |
+
+### Datasheets and companions
+
+| Tool | What it does |
+|---|---|
+| `read_datasheet` | Read the text of a part's datasheet, if the app has its PDF. |
+| `list_datasheet_values` | List the LEDs, voltage regulators, crystals and chips of the inventory with the values that are filled in from their datasheets, the names of those that are missing, and how many companion parts each lists. |
+| `set_datasheet_values` | Fill in what the datasheet of a part says, so that the calculators and power budgets can use it. |
+| `set_companion_parts` | List the parts that a part needs around it according to its datasheet: the capacitors, inductor and diode of a regulator, or the decoupling capacitors, pull-ups and crystal of a microcontroller. |
+| `get_companion_parts` | Get the parts that a part needs around it, such as the capacitors of a regulator, and which parts in stock suit each. |
+
+### Calculators
+
+| Tool | What it does |
+|---|---|
+| `calculate` | Find the resistors and capacitors in the user's stock that suit a voltage divider, an LED, an RC filter, the feedback of a regulator or a crystal best. |
+
+### Projects
+
+| Tool | What it does |
+|---|---|
+| `list_projects` | List the user's projects, the last changed first. |
+| `get_project` | Get a project with its notes, links, builds and parts list, and what is missing to build a number of units. |
+| `create_project` | Create a project, also with its parts list. |
+| `update_project` | Change a project's name, description or status, or add to its notes and links. |
+| `copy_project` | Make a copy of a project, such as for a new version of a board: its parts, power, companions, notes, links and files, as an idea. |
+| `match_parts_list` | Check a whole parts list or bill of materials against the inventory at once. |
+| `add_project_parts` | Add parts to the parts list of a project. |
+| `change_project_part` | Change the quantity or the note of a part in a project, or replace it by another part of the inventory. |
+| `remove_project_part` | Remove a part from the parts list of a project. |
+| `build_project` | Take the parts for a number of units of a project out of the stock, because the user has built it. Needs **May change the stock**. |
+| `get_project_plan` | Get what several projects need together from the stock, as when all of them are built: each part with needed, stock and missing. |
+| `refill_for_plan` | Put on the refill list what several projects together lack and is not on order yet. |
+
+### Power
+
+| Tool | What it does |
+|---|---|
+| `get_power_budget` | Get the power budget of a project: its supply rails with their load, limit and heat in the regulator, what each part draws, and how many hours the battery lasts. |
+| `get_power_flow` | Get the power of a project as a flow, as the app draws it: nodes are the sources, the rails, the parts that draw and the heat in the regulators, and each link carries watts (power_w) and amperes (current_a) from one node to the next. |
+| `connect_power` | Put every input of the parts of a project that is on no rail yet on the rail whose voltage suits it, where exactly one does. |
+| `set_supply_rail` | Add a supply rail to the power budget of a project, or replace one. |
+| `remove_supply_rail` | Remove a supply rail from the power budget of a project. |
+| `set_part_power` | Set what one piece of a part in a project draws on one of its inputs, and from which supply rail. |
+| `set_project_supply` | Say what a project gives, such as a buck converter that makes 5 V from 7 to 24 V. |
+| `set_part_outputs` | Choose which outputs of a part a project uses, such as the one pin of a microcontroller that supplies a sensor. |
+| `set_part_parameters` | Choose what a part's profile leaves to each project, such as the output voltage of an adjustable regulator or the clock of a microcontroller. |
+
+### Power profiles
+
+| Tool | What it does |
+|---|---|
+| `get_power_profile` | Get the power profile of a part or a project: its parameters, inputs, outputs and script. |
+| `get_profile_template` | Get a profile to start from, with the companion parts that go with it. |
+| `try_power_profile` | Work out a profile without saving it: what each input draws and each output gives at these voltages and loads, the companions that its script adds, its warnings, and the problems with its formulas. |
+| `set_power_profile` | Give a part, or a project that others use, a power profile of its own: what each of its inputs takes and draws, the rails that its outputs make, the parameters that each project sets, and a script. |
+
+### Companions of a project
+
+| Tool | What it does |
+|---|---|
+| `get_project_companions` | Get the companion parts that every part of a project needs here, worked out from their conditions and formulas for the rails they are on and the parameters the project sets. |
+| `cover_project_companion` | Say which part of a project is a companion that get_project_companions lists as open, when the app cannot tell by itself, for example because the description of a crystal has other words than the companion. |
+| `skip_project_companion` | Say that a project does without a companion part, for example because its module has it already. |
+| `add_project_companions` | Add to what a project needs around it in the projects that use it as a part, such as the input capacitor of a buck converter module. |
+
+### Refill
+
+| Tool | What it does |
+|---|---|
+| `get_refill_list` | Get the list of parts to buy. |
+| `add_to_refill_list` | Put parts on the list of parts to buy. |
+| `remove_from_refill_list` | Take one part off the list of parts to buy. |
+| `refill_project` | Put everything on the refill list that is missing to build a number of units of a project. |
