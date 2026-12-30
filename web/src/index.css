@@ -394,21 +394,36 @@
   stroke-linejoin: round;
 }
 
-/* Only the labels go on the paper, where they are at the top left of the sheet. */
+/* The copy of the labels that is printed. See pages/labels.tsx. */
+.print-copy {
+  display: none;
+}
+
 @media print {
   @page {
     margin: 10mm;
   }
-  body:has(.print-labels) * {
-    visibility: hidden;
+  /* Only the labels go on the paper. */
+  body:has(> .print-copy) > :not(.print-copy) {
+    display: none !important;
   }
-  body:has(.print-labels) .print-labels,
-  body:has(.print-labels) .print-labels * {
-    visibility: visible;
+  /* Each sheet on a page of its own, with the labels where those of a real sheet are. */
+  .print-copy {
+    display: block;
+    page: labels;
   }
-  .print-labels {
-    position: absolute;
-    top: 0;
-    left: 0;
+  /* A sheet of labels has its own margins, which the sheets in labels.ts give. */
+  @page labels {
+    margin: 0;
+  }
+  .label-sheet {
+    column-gap: var(--label-gap);
+    row-gap: 0;
+    padding-top: var(--label-top);
+    margin-left: var(--label-left);
+    break-after: page;
+  }
+  .label-sheet:last-child {
+    break-after: auto;
   }
 }

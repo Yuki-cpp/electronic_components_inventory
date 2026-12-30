@@ -1,14 +1,15 @@
 /** Labels with a square code for parts and storage locations, to print on sheets or a roll. */
 import { useQuery } from '@tanstack/react-query'
 import { PrinterIcon } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router'
 
 import { LoadingRows, Page, PageHeader, Problem } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { drawCodes, partCode, placeCode, SIZES } from '@/lib/labels'
+import { drawCodes, partCode, placeCode, sheets, SIZES, type LabelSize } from '@/lib/labels'
 import { groupByLocation } from '@/lib/locations'
 import { usePartList } from '@/lib/queries'
 import { count } from '@/lib/text'
@@ -88,36 +89,59 @@ export function LabelsPage() {
       <Problem error={error ?? codes.error} />
       {!data && !error && <LoadingRows label="Loading the labels" />}
       {data && !items.length && <p className="text-sm text-muted-foreground">There is nothing to make a label for. Choose parts in the list, or give parts a location.</p>}
-      <div
-        className="print-labels grid justify-start gap-[2mm] print:gap-0"
-        style={{ gridTemplateColumns: `repeat(${size.columns || 1}, ${size.width}mm)` }}
-        aria-label="Labels"
-      >
-        {items.map((item, index) => (
-          <div
-            key={item.code}
-            aria-label={`Label of ${item.title}`}
-            className="flex items-center gap-[1.5mm] overflow-hidden rounded-sm border border-dashed border-border bg-white p-[1.5mm] text-black print:rounded-none print:border-transparent"
-            style={{ width: `${size.width}mm`, height: `${size.height}mm`, breakInside: 'avoid' }}
-          >
-            {codes.data?.[index] ? (
-              <img src={codes.data[index]} alt={`Code of ${item.title}`} className="aspect-square h-full shrink-0" />
-            ) : (
-              <span className="aspect-square h-full shrink-0 animate-pulse bg-neutral-200" aria-hidden />
-            )}
-            <span className="min-w-0 leading-tight" style={{ fontSize: size.height < 25 ? '2.4mm' : '3.2mm' }}>
-              <b className="block font-semibold wrap-anywhere" style={{ fontSize: size.height < 25 ? '2.9mm' : '4mm' }}>
-                {item.title}
-              </b>
-              {item.lines.map((line) => (
-                <span key={line} className="line-clamp-2 block wrap-anywhere">
-                  {line}
-                </span>
-              ))}
-            </span>
-          </div>
-        ))}
-      </div>
+      <LabelSheets items={items} codes={codes.data} size={size} />
+      {/* Printed from a copy at the top of the page, so that nothing around it widens the page and shrinks the labels. */}
+      {createPortal(<LabelSheets items={items} codes={codes.data} size={size} isCopy />, document.body)}
     </Page>
+  )
+}
+
+function LabelSheets({ items, codes, size, isCopy = false }: { items: Item[]; codes?: string[]; size: LabelSize; isCopy?: boolean }) {
+  return (
+    <div className={isCopy ? 'print-copy' : 'space-y-[2mm] print:hidden'} aria-label={isCopy ? undefined : 'Labels'} aria-hidden={isCopy || undefined}>
+      {sheets(
+        items.map((item, index) => ({ item, index })),
+        size,
+      ).map((sheet, number) => (
+        <div
+          key={number}
+          className="label-sheet grid justify-start gap-[2mm]"
+          style={
+            {
+              gridTemplateColumns: `repeat(${size.columns || 1}, ${size.width}mm)`,
+              // On paper, the labels are where those of a real sheet are. The printed page has no margin of its own.
+              '--label-top': `${size.columns ? size.top : 5}mm`,
+              '--label-left': `${size.columns ? size.left : 5}mm`,
+              '--label-gap': `${size.gap}mm`,
+            } as CSSProperties
+          }
+        >
+          {sheet.map(({ item, index }) => (
+            <div
+              key={item.code}
+              aria-label={isCopy ? undefined : `Label of ${item.title}`}
+              className="flex items-center gap-[1.5mm] overflow-hidden rounded-sm border border-dashed border-border bg-white p-[1.5mm] text-black print:rounded-none print:border-transparent"
+              style={{ width: `${size.width}mm`, height: `${size.height}mm`, breakInside: 'avoid' }}
+            >
+              {codes?.[index] ? (
+                <img src={codes[index]} alt={isCopy ? '' : `Code of ${item.title}`} className="aspect-square h-full shrink-0" />
+              ) : (
+                <span className="aspect-square h-full shrink-0 animate-pulse bg-neutral-200" aria-hidden />
+              )}
+              <span className="min-w-0 leading-tight" style={{ fontSize: size.height < 25 ? '2.4mm' : '3.2mm' }}>
+                <b className="block font-semibold wrap-anywhere" style={{ fontSize: size.height < 25 ? '2.9mm' : '4mm' }}>
+                  {item.title}
+                </b>
+                {item.lines.map((line) => (
+                  <span key={line} className="line-clamp-2 block wrap-anywhere">
+                    {line}
+                  </span>
+                ))}
+              </span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
   )
 }

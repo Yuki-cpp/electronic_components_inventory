@@ -33,8 +33,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   datasheet or a footprint, the parts used in most projects, the largest stocks and fullest drawers, and how many pieces came
   and went each month. Below, the latest changes of the stock of all parts are in one list, where each can be undone. Agents get
   the same with `get_statistics` and `list_stock_changes`.
-- **Labels with a code:** print labels for the parts you tick, or for all storage locations, on sheets of 65 or 21 labels or on a
-  roll. Each has a square code. **Scan a label** in the parts list opens the part or the location from a photo of it, and also
+- **Labels with a code:** print labels for the parts you tick, or for all storage locations, on A4 sheets of 65 or 21 labels,
+  laid out like Avery L7651 and L7160, or on a roll. Each has a square code. **Scan a label** in the parts list opens the part or the location from a photo of it, and also
   finds a part from the label of a DigiKey, Mouser or LCSC bag.
 - **Photos and files of a part:** add a photo of a part or its bag, an application note or any other file under **Files and
   history**. The first photo shows in the part's panel in the list. They go with a deleted part, come back with it, and travel

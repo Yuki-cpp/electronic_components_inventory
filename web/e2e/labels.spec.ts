@@ -30,3 +30,18 @@ test('storage locations get labels too', async ({ page, open }) => {
   await page.getByLabel('Photo of a label').setInputFiles({ name: 'label.png', mimeType: 'image/png', buffer: photo })
   await expect(page).toHaveURL(/location=Drawer\+A0/)
 })
+
+test('only the labels are printed, at their real size, a sheet to a page', async ({ page, open }) => {
+  await open('/labels')
+  await page.getByLabel('Label size').selectOption('38 × 21 mm, 65 on an A4 sheet')
+  await expect(page.getByLabel('Label of SS14').getByRole('img')).toBeVisible()
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.getByRole('heading', { name: 'Labels for parts' })).toBeHidden()
+  const printed = page.locator('.print-copy .label-sheet').first()
+  await expect(printed).toBeVisible()
+  const [first, second] = await printed.locator(':scope > div').evaluateAll((labels) =>
+    labels.slice(0, 2).map((label) => label.getBoundingClientRect().left),
+  )
+  // 40.6 mm from one label to the next, as on the sheet. A millimeter is 96 / 25.4 pixels.
+  expect((second - first) / (96 / 25.4)).toBeCloseTo(40.6, 0)
+})
