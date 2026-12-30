@@ -17,6 +17,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   of its rail, and a condition, such as a bulk capacitor only above 12 V. A project's new **Companions** tab works them out for
   that project, matches them with your stock, and adds the missing ones in one go. It counts the pieces, so one capacitor on
   the list does not pass for three, and you can say that a project does without one.
+  A companion with only a name, such as an 8 MHz crystal, is found by the words in a part's description, or you choose its part.
 - **Connect what fits:** on a project's power page, one button puts each input on the rail whose voltage suits it, wherever
   only one does. The page also lists everything that needs attention in one place, such as an overloaded rail, a voltage that a
   part cannot take, or a part on no rail.

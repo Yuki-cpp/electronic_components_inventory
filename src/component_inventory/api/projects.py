@@ -26,7 +26,7 @@ from ..power_sources import (
     sync_rails,
     take_over_rail,
 )
-from ..project_companions import load_skipped, set_skipped
+from ..project_companions import load_covered, load_skipped, set_covered, set_skipped
 from ..projects import (
     MAX_DELETED,
     MAX_LINES,
@@ -316,6 +316,14 @@ def restore_power(db, project_id, line_id, saved):
     for key in saved.get('skipped', []):
         if isinstance(key, str) and len(key) <= 300:
             set_skipped(db, line_id, key, True)
+    lines = {row['id'] for row in db.execute('SELECT id FROM project_parts WHERE project_id = ?', (project_id,))}
+    for row in saved.get('covers', []):
+        # None stands for the part that comes back.
+        if not isinstance(row, dict) or not isinstance(row.get('key'), str) or len(row['key']) > 300:
+            continue
+        owner, covered_by = (row.get(name) or line_id for name in ('line_id', 'covered_by'))
+        if owner in lines and covered_by in lines and owner != covered_by:
+            set_covered(db, owner, row['key'], covered_by)
     params = saved.get('params')
     if isinstance(params, dict):
         clean = {key: value for key, value in params.items() if isinstance(key, str) and isinstance(value, str)}
@@ -406,6 +414,11 @@ def remove_part(project_id, line_id):
     if db.execute('SELECT 1 FROM project_loads WHERE line_id = ? AND no_rail = 1', (line_id,)).fetchone():
         opted_out.append('')
     skipped = [key for owner, key in load_skipped(project_id) if owner == line_id]
+    covers = [
+        {'line_id': None if owner == line_id else owner, 'key': key, 'covered_by': None if by == line_id else by}
+        for (owner, key), by in load_covered(project_id).items()
+        if line_id in (owner, by)
+    ]
     db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
     touch(db, project_id)
     db.commit()
@@ -420,6 +433,7 @@ def remove_part(project_id, line_id):
             'params': line_params(line),
             'opted_out': opted_out,
             'skipped': skipped,
+            'covers': covers,
         },
     }
 

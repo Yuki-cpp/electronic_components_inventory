@@ -497,7 +497,7 @@ example, what you can build with the parts you own, to choose parts for a circui
 | Change projects, their power budgets and the refill list | Always |
 | Fill in the datasheet values, companion parts and power profile of a part | Always, but never over what you typed or checked |
 | Try a power profile, choose the parameters of a part in a project, and add companion parts to a project that others use | Always |
-| Connect the power of a project, and mark a companion part that it does without | Always |
+| Connect the power of a project, and mark companion parts that it has already or does without | Always |
 | Change the stock, also by building a project | Only with **May change the stock** |
 | See your password or supplier keys, order, create a DigiKey list or Mouser cart, delete a project, or add or delete parts, or change anything else about them | Never |
 

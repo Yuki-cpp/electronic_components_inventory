@@ -376,6 +376,13 @@ def init_db(db):
             companion_key TEXT NOT NULL,
             PRIMARY KEY (line_id, companion_key)
         );
+        -- The line of a project that the user says is a companion, where the app cannot tell by itself.
+        CREATE TABLE IF NOT EXISTS covered_companions (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            companion_key TEXT NOT NULL,
+            covered_by INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            PRIMARY KEY (line_id, companion_key)
+        );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             renewed_at REAL NOT NULL,

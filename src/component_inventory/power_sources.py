@@ -247,7 +247,7 @@ def list_warnings(rails, power, of_its_part=True):
             found.append('Nothing feeds it. Choose the rail that its regulator is on.')
             continue
         volts = Decimal(feeder['voltage_v'])
-        if rail['kind'] == 'linear' and Decimal(rail['voltage_v']) > volts:
+        if rail['kind'] == 'linear' and Decimal(rail['voltage_v']) >= volts:
             found.append(f'A linear regulator cannot make {rail["voltage_v"]} V from {feeder["voltage_v"]} V.')
         if is_told:
             continue

@@ -628,6 +628,11 @@ class ProfileToolTests(AgentTestCase):
         self.assertEqual(state(), 'skipped')
         self.use('skip_project_companion', **skip, is_skipped=False)
         self.assertEqual(state(), 'open')
+        usb = self.use('get_project', project_id=project)['parts'][0]['line_id']
+        self.use('cover_project_companion', **skip, covered_by=usb)
+        self.assertEqual(state(), 'covered')
+        self.use('cover_project_companion', **skip)
+        self.assertEqual(state(), 'open')
 
     def test_a_project_that_others_use_gets_companions_and_keeps_the_users_profile(self):
         module = self.use('create_project', name='Buck module', parts=[{'part': 'MCU', 'quantity': 1}])['project_id']

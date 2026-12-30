@@ -464,7 +464,9 @@ def connect_inputs(project_id):
     db.execute('BEGIN IMMEDIATE')
     require_project(project_id)
     connected = []
-    while True:
+    # Each round connects at least one input, so there cannot be more rounds than inputs.
+    inputs = sum(len(profile_of(line)['profile']['inputs']) for line in list_lines(project_id))
+    for _round in range(inputs + 1):
         sync_rails(db, project_id)
         power = evaluate_project(project_id)
         connections = load_connections(project_id)
@@ -484,6 +486,9 @@ def connect_inputs(project_id):
             connected.append({'line_id': line['id'], 'part': name, 'input': row['label'], 'rail': rail['name']})
         if not makers:
             break
+    else:
+        db.rollback()
+        raise RuntimeError('Connecting the inputs did not come to an end.')
     if not connected:
         db.rollback()
         return {

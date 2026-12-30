@@ -17,6 +17,8 @@ from .profiles import evaluate, number_text
 from .units import decimal_text
 
 PASSES = 12
+# How far the input of a linear regulator must be above its output, unless its lowest voltage is known.
+USUAL_DROPOUT = 0.3
 # The columns of a rail that follow the output of a part, unless the user typed them.
 FOLLOWING = ('name', 'kind', 'voltage_v', 'max_current_a', 'efficiency_percent', 'own_current_a', 'battery_mah')
 OUTPUT_COLUMNS = {
@@ -327,11 +329,14 @@ def fitting_rails(state, key, power):
     lowest, highest = found.get('min_v'), found.get('max_v')
     if lowest is None and highest is None:
         return []
+    above_output = 0
     for index, row in outputs_from(state['profile'], key):
         volts = output_columns(state, index)[0]['voltage_v']
         if row['kind'] == 'linear' and volts:
-            # A linear regulator only takes voltage off.
-            lowest = max(lowest or 0, float(volts))
+            # A linear regulator only takes voltage off, and needs some to work with.
+            least = float(volts) + (USUAL_DROPOUT if found.get('min_v') is None else 0)
+            above_output = max(above_output, float(volts))
+            lowest = max(lowest or 0, least)
     own = {rail['id'] for rail in power['rails'] if rail['line_id'] == state['line']['id']}
     feeds = {rail['id']: rail['fed_by'] for rail in power['rails']}
 
@@ -345,7 +350,8 @@ def fitting_rails(state, key, power):
     return [
         rail
         for rail in power['rails']
-        if (lowest is None or float(rail['voltage_v']) >= lowest * (1 - 1e-9))
+        if float(rail['voltage_v']) > above_output
+        and (lowest is None or float(rail['voltage_v']) >= lowest * (1 - 1e-9))
         and (highest is None or float(rail['voltage_v']) <= highest * (1 + 1e-9))
         and not is_behind(rail['id'])
     ]

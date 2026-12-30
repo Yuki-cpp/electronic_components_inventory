@@ -1,5 +1,7 @@
 """Profiles of parts and projects: several inputs and outputs, parameters, formulas, scripts and companions."""
 
+from unittest.mock import patch
+
 from helpers import CAPACITOR, RESISTOR, AppTestCase
 
 from component_inventory.part_data import read_companion
@@ -403,6 +405,42 @@ class ConnectTests(ProfileTestCase):
         self.call('PATCH', f'projects/{self.project}/power/loads/{ldo}', data={'rail_id': ''})
         self.assertEqual(self.line(ldo)['inputs'][0]['fitting'], [five])
 
+    def test_a_linear_regulator_needs_more_than_it_gives(self):
+        self.call(
+            'PUT',
+            'part/values',
+            data={'kind': 'source', 'values': {'source_v': '3.3', 'source_max_a': '1 A'}},
+            id='USB',
+        )
+        _usb, ldo = self.add('USB', 'LDO')
+        self.assertEqual(self.line(ldo)['inputs'][0]['fitting'], [])
+        self.assertEqual(self.connect_all()['connected'], [])
+        # By hand it is possible, with a warning.
+        rail = self.rails()['3.3 V']['id']
+        self.call('PATCH', f'projects/{self.project}/power/loads/{ldo}', data={'rail_id': rail})
+        self.assertIn('cannot make 3.3 V from 3.3 V', ' '.join(row['text'] for row in self.power()['checks']))
+
+    def test_the_dropout_of_a_linear_regulator_counts(self):
+        def fitting(volts, **values):
+            source = {'source_v': volts, 'source_max_a': '1 A'}
+            self.call('PUT', 'part/values', data={'kind': 'source', 'values': source}, id='USB')
+            values = {'regulator_type': 'linear', 'output_v': '3.3', 'input_max_v': '15 V', **values}
+            self.call('PUT', 'part/values', data={'kind': 'regulator', 'values': values}, id='LDO')
+            return len(self.line(ldo)['inputs'][0]['fitting'])
+
+        _usb, ldo = self.add('USB', 'LDO')
+        self.assertEqual((fitting('3.5'), fitting('3.6')), (0, 1))
+        # Its lowest input voltage says more than the usual dropout, but it still cannot give what it gets.
+        self.assertEqual(fitting('3.5', input_min_v='3.4'), 1)
+        self.assertEqual(fitting('3.3', input_min_v='2.5'), 0)
+
+    def test_connecting_always_ends(self):
+        _usb, _ldo = self.add('USB', 'LDO')
+        with patch('component_inventory.api.power.save_input'), self.assertRaisesRegex(RuntimeError, 'an end'):
+            self.connect_all()
+        # Nothing is locked or half done.
+        self.assertEqual(len(self.connect_all()['connected']), 1)
+
     def test_the_checks_list_an_overloaded_rail_and_a_wrong_voltage_once(self):
         self.set_profile('MCU', self.MCU)
         _usb, mcu = self.add('USB', 'MCU')
@@ -540,6 +578,51 @@ class CompanionTests(ProfileTestCase):
         self.call('PUT', path, data={'line_id': line, 'key': rows[0]['key'], 'is_skipped': False})
         self.assertEqual([row['state'] for row in self.companions()['MCU']], ['open', 'skipped'])
         self.call('PUT', path, 404, {'line_id': line, 'key': '999', 'is_skipped': True})
+
+    def test_a_named_companion_is_found_by_its_words(self):
+        self.add_part('ABM8-8', description='CRYSTAL 8.0000MHZ 18PF SMD')
+        self.add_part('ABM8-16', description='CRYSTAL 16.0000MHZ 8PF SMD')
+        self.post('part/companions', {'type': 'Others', 'name': '8 MHz crystal', 'purpose': 'Clock'}, id='MCU')
+        self.add('MCU', 'ABM8-16')
+        [row] = self.companions()['MCU']
+        self.assertEqual((row['state'], [part['id'] for part in row['choices']]), ('open', ['ABM8-8']))
+        self.add('ABM8-8')
+        [row] = self.companions()['MCU']
+        self.assertEqual((row['state'], row['covered_by']['part_number']), ('covered', 'ABM8-8'))
+
+    def test_the_user_says_which_part_is_a_companion(self):
+        self.add_part('X1', description='QUARTZ 8M')
+        self.post('part/companions', {'type': 'Others', 'name': '8 MHz crystal', 'purpose': 'Clock'}, id='MCU')
+        mcu, quartz = self.add('MCU', 'X1')
+        path = f'projects/{self.project}/companions/covered'
+        [row] = self.companions()['MCU']
+        self.assertEqual(row['state'], 'open')
+        choice = {'line_id': mcu, 'key': row['key'], 'covered_by': quartz}
+        self.call('PUT', path, 400, {**choice, 'covered_by': mcu})
+        self.call('PUT', path, 404, {**choice, 'covered_by': 999})
+        self.call('PUT', path, data=choice)
+
+        def covered():
+            [row] = self.companions()['MCU']
+            return row['state'], bool(row['covered_by'] and row['covered_by']['is_chosen'])
+
+        self.assertEqual(covered(), ('covered', True))
+        # Undo brings it back, whichever of the two was removed.
+        for part, line in (('X1', quartz), ('MCU', mcu)):
+            restore = self.delete(f'projects/{self.project}/parts/{line}')['restore']
+            [new] = self.add({'component_id': part, 'quantity': 1, 'restore': restore})
+            self.assertEqual(covered(), ('covered', True))
+        self.call('PUT', path, data={'line_id': new, 'key': row['key'], 'covered_by': ''})
+        self.assertEqual(covered(), ('open', False))
+
+    def test_equal_companions_of_a_script_are_told_apart(self):
+        script = "companion('Capacitors', 100e-9, 'Decoupling')\ncompanion('Capacitors', 1e-6, 'Decoupling')"
+        self.set_profile('MCU', {**MCU, 'script': script})
+        [line] = self.add('MCU')
+        rows = self.companions()['MCU']
+        skip = {'line_id': line, 'key': rows[1]['key'], 'is_skipped': True}
+        self.call('PUT', f'projects/{self.project}/companions/skipped', data=skip)
+        self.assertEqual([row['state'] for row in self.companions()['MCU']], ['open', 'skipped'])
 
     def test_undo_leaves_out_what_is_not_a_list(self):
         self.add({'component_id': 'MCU', 'quantity': 1, 'restore': {'made_rails': 3, 'inputs': 'x', 'params': []}})

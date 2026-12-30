@@ -17,7 +17,7 @@ from pypdf.errors import PyPdfError
 from .api.common import ApiError, read_form
 from .api.parts import adjust
 from .api.power import connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
-from .api.profiles import read_place, skip
+from .api.profiles import cover, read_place, skip
 from .api.projects import (
     add_lines,
     add_project,
@@ -1350,6 +1350,22 @@ def get_project_companions(form, _agent):
             for group in groups
         ]
     }
+
+
+@tool(
+    'Say which part is a companion',
+    ['project_id', 'line_id', 'key'],
+    is_repeatable=True,
+    project_id=PROJECT,
+    line_id=number('The line_id of the part that needs it, from get_project_companions'),
+    key=text('The key of the companion, from get_project_companions'),
+    covered_by=number('The line_id of the part that is the companion. Leave it out to forget what was said before'),
+)
+def cover_project_companion(form, _agent):
+    """Say which part of a project is a companion that get_project_companions lists as open, when the app cannot tell
+    by itself, for example because the description of a crystal has other words than the companion."""
+    covered_by = read_number(form, 'covered_by', None, 2**53)
+    return cover(project_id(form), line_id(form), field(form, 'key'), covered_by)
 
 
 @tool(

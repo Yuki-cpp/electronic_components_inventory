@@ -47,6 +47,7 @@ from ..project_companions import (
     change_project_companion,
     load_project_companions,
     needed_companions,
+    set_covered,
     set_skipped,
 )
 from ..project_power import list_lines, profile_of
@@ -294,13 +295,40 @@ def skip_companion(project_id):
     return skip(project_id, whole_number(form.get('line_id')), text_field(form, 'key'), is_yes(form.get('is_skipped')))
 
 
-def skip(project_id, line_id, key, is_skipped):
-    """Remember that a project does without a companion of one of its parts, or wants it again."""
+def require_companion(project_id, line_id, key):
     require_project(project_id)
     groups = needed_companions(project_id)
     known = {(group['line_id'], row['key']) for group in groups for row in group['companions']}
     if (line_id, key) not in known:
         raise ApiError('That companion is no longer in the project.', status=404)
+
+
+@bp.put('/projects/<int:project_id>/companions/covered')
+def cover_companion(project_id):
+    form = body()
+    covered_by = whole_number(form.get('covered_by')) if text_field(form, 'covered_by') else None
+    return cover(project_id, whole_number(form.get('line_id')), text_field(form, 'key'), covered_by)
+
+
+def cover(project_id, line_id, key, covered_by):
+    """Remember which line of a project is a companion of one of its parts, or with None, forget that."""
+    require_companion(project_id, line_id, key)
+    if covered_by is not None:
+        line = require_line(project_id, covered_by)
+        if covered_by == line_id or line['module_id']:
+            raise ApiError('Choose another part of this project.')
+    db = get_db()
+    set_covered(db, line_id, key, covered_by)
+    if covered_by is not None:
+        set_skipped(db, line_id, key, False)
+    touch(db, project_id)
+    db.commit()
+    return {'message': 'The app looks for it again.' if covered_by is None else 'That part is the companion now.'}
+
+
+def skip(project_id, line_id, key, is_skipped):
+    """Remember that a project does without a companion of one of its parts, or wants it again."""
+    require_companion(project_id, line_id, key)
     db = get_db()
     set_skipped(db, line_id, key, is_skipped)
     touch(db, project_id)

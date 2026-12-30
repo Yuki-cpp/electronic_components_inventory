@@ -43,8 +43,14 @@ interface NeededCompanion {
   needed: number
   choices: Substitute[]
   /** The line of the project that has some already. The ID is empty for one that is still to be bought. */
-  covered_by: { line_id: number; part_number: string; component_id: string | null } | null
+  covered_by: { line_id: number; part_number: string; component_id: string | null; is_chosen: boolean } | null
   search: Record<string, string> | null
+}
+
+interface ProjectLine {
+  id: number
+  part_number: string
+  module: object | null
 }
 
 interface CompanionGroup {
@@ -87,7 +93,7 @@ export function ProjectCompanionsPage() {
   })
   const name = useQuery({
     queryKey: ['project', id, 'name'],
-    queryFn: () => request<{ project: { name: string } }>(`projects/${encodeURIComponent(id)}`),
+    queryFn: () => request<{ project: { name: string }; lines: ProjectLine[] }>(`projects/${encodeURIComponent(id)}`),
   })
   const add = useChange((parts: Added[]) => request<{ message: string }>(`projects/${id}/parts`, { method: 'POST', body: { parts } }), {
     onSuccess: ({ message }) => void toast.success(message),
@@ -98,7 +104,15 @@ export function ProjectCompanionsPage() {
   const groups = data?.parts ?? []
   const missing = groups.flatMap((group) => group.companions.filter(isMissing).map((companion) => ({ group, companion })))
   const unknown = groups.flatMap(({ companions }) => companions).filter(({ state }) => state === 'unknown').length
-  const addAll = () => add.mutate(missing.map(({ group, companion }) => toAdd(group, companion, companion.choices[0]?.id)))
+  // The parts picked in the rows, by the companion they are for.
+  const [picks, setPicks] = useState<Record<string, string>>({})
+  const pickKey = (group: CompanionGroup, companion: NeededCompanion) => `${group.line_id} ${companion.key}`
+  const choiceFor = (group: CompanionGroup, companion: NeededCompanion) =>
+    companion.choices.find((part) => part.id === picks[pickKey(group, companion)]) ?? companion.choices[0]
+  const cover = useChange((body: { line_id: number; key: string; covered_by: string }) =>
+    request<{ message: string }>(`projects/${id}/companions/covered`, { method: 'PUT', body }),
+  )
+  const addAll = () => add.mutate(missing.map(({ group, companion }) => toAdd(group, companion, choiceFor(group, companion)?.id)))
   return (
     <Page>
       <Link to={`/projects/${id}`} className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -147,11 +161,15 @@ export function ProjectCompanionsPage() {
             <span className="block text-xs font-normal text-muted-foreground">{group.description}</span>
           </h2>
           <ul className="divide-y">
-            {group.companions.map((companion, index) => (
+            {group.companions.map((companion) => (
               <Row
-                key={`${companion.id ?? 'script'} ${index}`}
+                key={companion.key}
                 companion={companion}
-                busy={add.isPending || skip.isPending}
+                choice={choiceFor(group, companion)}
+                lines={(name.data?.lines ?? []).filter((line) => line.id !== group.line_id && !line.module)}
+                busy={add.isPending || skip.isPending || cover.isPending}
+                onPick={(part) => setPicks((old) => ({ ...old, [pickKey(group, companion)]: part }))}
+                onCover={(covered_by) => cover.mutate({ line_id: group.line_id, key: companion.key, covered_by })}
                 onAdd={(part) => add.mutate([toAdd(group, companion, part)])}
                 onSkip={(is_skipped) => skip.mutate({ line_id: group.line_id, key: companion.key, is_skipped })}
               />
@@ -165,17 +183,22 @@ export function ProjectCompanionsPage() {
 
 interface RowProps {
   companion: NeededCompanion
+  /** The part of the inventory to add. */
+  choice?: Substitute
+  /** The other parts of the project. */
+  lines: ProjectLine[]
+  onPick: (part: string) => void
+  /** Says which line of the project it is, or with an empty text, that the app should look again. */
+  onCover: (line: string) => void
   busy: boolean
   onAdd: (part?: string) => void
   onSkip: (isSkipped: boolean) => void
 }
 
-function Row({ companion, busy, onAdd, onSkip }: RowProps) {
+function Row({ companion, choice, lines, busy, onAdd, onSkip, onPick, onCover }: RowProps) {
   const { ready, enabled } = useApp()
   const { pathname, search } = useLocation()
-  const [picked, setPicked] = useState<string>()
   const supplier = (ready.length ? ready : enabled).find(({ is_shop }) => is_shop)
-  const choice = companion.choices.find(({ id }) => id === picked) ?? companion.choices[0]
   const { state, covered_by } = companion
   const listed = covered_by && (
     <>
@@ -193,7 +216,7 @@ function Row({ companion, busy, onAdd, onSkip }: RowProps) {
     <li className={cn('grid gap-2 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]', (state === 'not-needed' || state === 'skipped') && 'opacity-70')}>
       <div className="min-w-0 space-y-0.5">
         <p className="wrap-anywhere">
-          {companion.is_needed && <span className="text-muted-foreground">{companion.needed.toLocaleString('en-US')} × </span>}
+          {(state === 'covered' || state === 'short' || state === 'open') && <span className="text-muted-foreground">{companion.needed.toLocaleString('en-US')} × </span>}
           <b className="font-semibold">{companion.text}</b>
         </p>
         <p className="text-xs text-muted-foreground wrap-anywhere">
@@ -225,9 +248,16 @@ function Row({ companion, busy, onAdd, onSkip }: RowProps) {
         ) : state === 'unknown' ? (
           <p className="text-muted-foreground">It cannot be worked out yet. Connect its part on the power page, or check its parameters.</p>
         ) : state === 'covered' ? (
-          <p className="flex items-start gap-1.5 text-success">
-            <CheckIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> <span>{listed}</span>
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-start gap-1.5 text-success">
+              <CheckIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> <span>{listed}</span>
+            </p>
+            {covered_by?.is_chosen && (
+              <BusyButton variant="ghost" size="sm" className="pointer-coarse:h-10" aria-label={`Choose again for ${companion.text}`} busy={busy} onClick={() => onCover('')}>
+                Choose again
+              </BusyButton>
+            )}
+          </div>
         ) : (
           <>
             {state === 'short' && (
@@ -266,7 +296,7 @@ function Row({ companion, busy, onAdd, onSkip }: RowProps) {
             {choice && choice.unchecked.length > 0 && <p className="text-xs text-warning">Not filled in, so check: {choice.unchecked.join(', ')}</p>}
             <div className="flex flex-wrap items-center gap-2">
               {companion.choices.length > 1 && (
-                <NativeSelect size="sm" aria-label={`Part for ${companion.text}`} value={choice?.id} onChange={(event) => setPicked(event.target.value)}>
+                <NativeSelect size="sm" aria-label={`Part for ${companion.text}`} value={choice?.id} onChange={(event) => onPick(event.target.value)}>
                   {companion.choices.map((one) => (
                     <NativeSelectOption key={one.id} value={one.id}>
                       {one.id} ({one.quantity.toLocaleString('en-US')} in stock)
@@ -280,6 +310,16 @@ function Row({ companion, busy, onAdd, onSkip }: RowProps) {
               <BusyButton variant="ghost" size="sm" className="pointer-coarse:h-10" aria-label={`Do without ${companion.text}`} busy={busy} onClick={() => onSkip(true)}>
                 Do without
               </BusyButton>
+              {state === 'open' && companion.type === 'Others' && lines.length > 0 && (
+                <NativeSelect size="sm" aria-label={`Part of the project that is ${companion.text}`} disabled={busy} value="" onChange={(event) => onCover(event.target.value)}>
+                  <NativeSelectOption value="">It is already in the project as…</NativeSelectOption>
+                  {lines.map((line) => (
+                    <NativeSelectOption key={line.id} value={line.id}>
+                      {line.part_number}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
             </div>
           </>
         )}

@@ -5,6 +5,7 @@ capacitor above 12 V, and its value can come from a formula, such as the resisto
 script can add companions too. Each one is matched with the stock, and with what the project lists already.
 """
 
+import re
 from decimal import Decimal
 
 from .database import get_db
@@ -101,10 +102,25 @@ def from_script(row):
     return companion
 
 
+# The words of a name, and its numbers, together with a unit after them.
+WORDS = re.compile(r'(\d+(?:\.\d+)?)(?:\s*((?:[pnumkg]?(?:hz|v|a|f|h|w)|[km]?ohms?)\b))?|[a-zµμ]+')
+
+
+def words_of(text):
+    """Return the words of a text, so that "8 MHz crystal" is in "CRYSTAL 8.0000MHZ 18PF"."""
+    return {
+        f'{float(match[1]):g}{match[2] or ""}' if match[1] else match[0] for match in WORDS.finditer(text.casefold())
+    }
+
+
 def suits(companion, part):
     """Tell whether a part of the inventory can be this companion, and which ratings could not be checked."""
     if companion.get('part_id'):
         return part['id'] == companion['part_id'], []
+    if companion['type'] == 'Others':
+        # It only has a name, so all of that must be in what is known about the part.
+        words = words_of(companion['name'])
+        return bool(words) and words <= words_of(f'{part["id"]} {part["description"] or ""}'), []
     if not companion['value'] or part['component_type'] != companion['type']:
         return False, []
     column = VALUE_COLUMNS[companion['type']][0]
@@ -123,9 +139,18 @@ def suits(companion, part):
     return True, unchecked
 
 
-def companion_key(row):
-    """Return what tells a companion of a part from the others. One that a script adds has no ID."""
-    return str(row['id']) if row.get('id') is not None else f'script: {row["type"]}, {row["purpose"]}'
+def add_keys(rows):
+    """Give each companion of a part what tells it from the others. One that a script adds has no ID, so that is its
+    type and purpose, with a number for the second one with the same."""
+    seen = {}
+    for row in rows:
+        if row.get('id') is not None:
+            row['key'] = str(row['id'])
+            continue
+        key = f'script: {row["type"]}, {row["purpose"]}'
+        seen[key] = seen.get(key, 0) + 1
+        row['key'] = key if seen[key] == 1 else f'{key} ({seen[key]})'
+    return rows
 
 
 def load_skipped(project_id):
@@ -145,17 +170,35 @@ def set_skipped(db, line_id, key, is_skipped):
         db.execute('DELETE FROM skipped_companions WHERE line_id = ? AND companion_key = ?', (line_id, key))
 
 
-def take_listed(companion, text, line_id, listed, by_id, pieces, each):
-    """Take the pieces of a companion from the parts that the project lists. Return the first line that has some, and
-    how many are short. A piece that one companion takes is no longer there for the next."""
+def load_covered(project_id):
+    """Return the lines that the user says are companions, by (line ID, key of the companion)."""
+    rows = get_db().execute(
+        """SELECT covered_companions.* FROM covered_companions JOIN project_parts ON project_parts.id = line_id
+        WHERE project_id = ?""",
+        (project_id,),
+    )
+    return {(row['line_id'], row['companion_key']): row['covered_by'] for row in rows}
+
+
+def set_covered(db, line_id, key, covered_by):
+    """Remember which line of the project is a companion, or with None, leave that to the app again."""
+    db.execute('DELETE FROM covered_companions WHERE line_id = ? AND companion_key = ?', (line_id, key))
+    if covered_by is not None:
+        db.execute('INSERT INTO covered_companions VALUES (?, ?, ?)', (line_id, key, covered_by))
+
+
+def take_listed(companion, text, line_id, listed, by_id, pieces, each, chosen=None):
+    """Take the pieces of a companion from the parts that the project lists, first from the line that the user chose.
+    Return the first line that has some, and how many are short. A piece that one companion takes is no longer there for
+    the next."""
     covered, short = None, each
-    for other in listed:
+    for other in sorted(listed, key=lambda other: other['id'] != chosen):
         if other['id'] == line_id or not pieces[other['id']]:
             continue
         part = by_id.get(other['component_id'])
         # A part that is still to be bought is listed under the text of the companion.
         is_it = suits(companion, part)[0] if part else (other['part_number'] or '').casefold() == text.casefold()
-        if is_it:
+        if is_it or other['id'] == chosen:
             taken = min(short, pieces[other['id']])
             pieces[other['id']] -= taken
             short -= taken
@@ -178,7 +221,7 @@ def needed_companions(project_id, units=1, size='', power=None):
     left = {part['id']: part['quantity'] for part in everything}
     listed = [state['line'] for state in power['lines'].values() if not state['line']['module_id']]
     pieces = {line['id']: line['quantity'] for line in listed}
-    skipped = load_skipped(project_id)
+    skipped, chosen_lines = load_skipped(project_id), load_covered(project_id)
     groups = []
     for state in power['lines'].values():
         line = state['line']
@@ -188,7 +231,7 @@ def needed_companions(project_id, units=1, size='', power=None):
             rows = load_project_companions(line['module_id'])
         else:
             rows = []
-        rows = [*rows, *(from_script(row) for row in state['result']['companions'])]
+        rows = add_keys([*rows, *(from_script(row) for row in state['result']['companions'])])
         if not rows:
             continue
         found = []
@@ -197,7 +240,8 @@ def needed_companions(project_id, units=1, size='', power=None):
             each = companion['quantity'] * line['quantity']
             needed = each * units
             choices, covered, short = [], None, 0
-            key = companion_key(row)
+            key = row['key']
+            chosen = chosen_lines.get((line['id'], key))
             text = companion_text({**companion, 'condition': ''}) if is_needed else companion_text(row)
             if not is_needed:
                 state_here = 'unknown' if problem else 'not-needed'
@@ -206,11 +250,10 @@ def needed_companions(project_id, units=1, size='', power=None):
             elif not (companion['value'] or companion.get('part_id') or companion['type'] == 'Others'):
                 state_here = 'unknown'
             else:
-                if companion['value'] or companion.get('part_id'):
-                    choices = rank_choices(companion, everything, left, needed, size)
+                choices = rank_choices(companion, everything, left, needed, size)
                 if choices:
                     left[choices[0]['id']] -= min(needed, left[choices[0]['id']])
-                covered, short = take_listed(companion, text, line['id'], listed, by_id, pieces, each)
+                covered, short = take_listed(companion, text, line['id'], listed, by_id, pieces, each, chosen)
                 state_here = 'covered' if not short else 'short' if covered else 'open'
             found.append(
                 {
@@ -235,6 +278,8 @@ def needed_companions(project_id, units=1, size='', power=None):
                         'line_id': covered['id'],
                         'part_number': covered['component_id'] or covered['part_number'],
                         'component_id': covered['component_id'],
+                        # The user said so, rather than the app.
+                        'is_chosen': covered['id'] == chosen,
                     }
                     if covered
                     else None,
