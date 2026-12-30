@@ -5,6 +5,14 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A battery or other rail can change its voltage, such as from 5 V to 3.7 V, while a load switch or a pin passes it on. The
+  rail after it follows, also with its name, unless you typed a voltage of its own for it.
+- Unused rails that parts made before you could choose their outputs are cleaned up only once, after a backup, and no longer
+  at every start.
+- An upgraded inventory keeps the index that makes the power pages of large projects fast, right from the first start.
+
 ## [2.0.0] - 2026-12-30
 
 ### Added

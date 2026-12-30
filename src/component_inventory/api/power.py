@@ -245,7 +245,12 @@ def check_rails(rails, changed):
                 f'{rail["name"]} has a linear regulator, which cannot make {rail["voltage_v"]} V '
                 f'from the {feeder["voltage_v"]} V of {feeder["name"]}. Use a switching one.'
             )
-        if rail['kind'] == PASSTHROUGH and Decimal(rail['voltage_v']) > Decimal(feeder['voltage_v']):
+        # A part that passes its input on follows the rail before it, as soon as the parts are worked out again.
+        if (
+            rail['kind'] == PASSTHROUGH
+            and not rail.get('line_id')
+            and Decimal(rail['voltage_v']) > Decimal(feeder['voltage_v'])
+        ):
             raise ApiError(
                 f'{rail["name"]} only passes on the {feeder["voltage_v"]} V of {feeder["name"]}, so it cannot have '
                 f'{rail["voltage_v"]} V.'
@@ -295,7 +300,11 @@ def replace_rail(project_id, rail_id, form):
     rails = list_rails(project_id)
     rail = find_rail(rails, rail_id)
     values = read_rail(form, rails)
-    check_rails([{**other, **values} if other is rail else other for other in rails], rail_id)
+    followers = following_rails(rails, rail, values['voltage_v'])
+    check_rails(
+        [{**other, **values} if other is rail else {**other, **followers.get(other['id'], {})} for other in rails],
+        rail_id,
+    )
     # Without line_id, the part that makes it stays the same.
     values |= read_maker(project_id, {'line_id': str(rail['line_id'] or ''), **form}, values, rail)
     # A rail that another part makes now is its first output.
@@ -305,12 +314,43 @@ def replace_rail(project_id, rail_id, form):
         f'UPDATE project_rails SET {", ".join(f"{column} = ?" for column in values)} WHERE id = ?',
         (*values.values(), rail_id),
     )
+    for follower_id, columns in followers.items():
+        db.execute(
+            f'UPDATE project_rails SET {", ".join(f"{column} = ?" for column in columns)} WHERE id = ?',
+            (*columns.values(), follower_id),
+        )
     if rail['line_id'] and rail['line_id'] != values['line_id']:
         set_opted_out(db, rail['line_id'], True, rail['output_key'])
     connect_maker(db, project_id, values, rail['output_key'] if rail['line_id'] == values['line_id'] else '')
+    # Rails that parts make after this one follow it.
+    sync_rails(db, project_id)
     touch(db, project_id)
     db.commit()
     return {'message': f'{values["name"]} was changed.'}
+
+
+def following_rails(rails, rail, voltage):
+    """Return the new voltage and name of the rails made by hand that only pass on the voltage of this one, and of
+    those after them. One whose voltage is not that of the rail before it was typed, and stays as it is."""
+    found, changed = {}, [(rail, voltage)]
+    while changed:
+        feeder, new_voltage = changed.pop()
+        for other in rails:
+            if (
+                other['fed_by'] != feeder['id']
+                or other['kind'] != PASSTHROUGH
+                or other['line_id']
+                or other['id'] in found
+                or Decimal(other['voltage_v']) != Decimal(feeder['voltage_v'])
+                or Decimal(new_voltage) == Decimal(feeder['voltage_v'])
+            ):
+                continue
+            columns = {'voltage_v': new_voltage}
+            if other['name'] == f'{feeder["voltage_v"]} V':
+                columns['name'] = f'{new_voltage} V'
+            found[other['id']] = columns
+            changed.append((other, new_voltage))
+    return found
 
 
 def read_maker(project_id, form, values, rail):
