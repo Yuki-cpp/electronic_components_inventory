@@ -1,0 +1,496 @@
+"""Saving some or all parts to a file, and adding the parts of such a file to an inventory.
+
+The file is JSON. Each part has the rows of its tables, as in the copies of deleted parts, so that nothing is lost on
+the way. Files such as datasheets are in base64. When a part of the file is in the inventory already, the user chooses
+what happens: keep their own part, take the one of the file, or add it under another ID. Its stock can be added to
+theirs.
+"""
+
+import base64
+import binascii
+import hashlib
+import json
+import re
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
+
+from . import __version__
+from .categories import normalize_category
+from .database import get_db
+from .forms import MAX_MINIMUM, MAX_STOCK
+from .part_data import COMPANION_TYPES, FIELDS
+from .parts import link_to_projects
+from .profiles import ProfileError, read_profile
+from .specs import COMPONENT_TYPES, SPEC_COLUMNS, TEXT_FIELDS
+from .stock_history import record_change
+
+FORMAT = 'component-inventory-parts'
+VERSION = 1
+MAX_PARTS = 20_000
+MAX_ID = 200
+MAX_TEXT = 20_000
+# The tables of a part that a file carries, and the column that names the part. The details come first.
+DETAIL_TABLES = ('component_fields', 'part_values', 'part_companions', 'part_profiles', 'part_tags')
+FILE_TABLES = ('cad_sources', 'component_cad', 'component_placement', 'component_datasheet')
+HISTORY_TABLES = ('stock_changes',)
+# Columns that belong to this inventory, not to the part.
+LOCAL_COLUMNS = {'id', 'component_id'}
+# What is compared to find out whether two parts are the same. The stock is not.
+COMPARED_COLUMNS = ('description', 'component_type', 'category', 'location', 'datasheet_url', 'minimum_quantity')
+NUMBER_COLUMNS = tuple(
+    column for column in SPEC_COLUMNS if column not in (*TEXT_FIELDS, 'capacitor_type', 'diode_type')
+)
+ACTIONS = ('add', 'skip', 'keep', 'replace', 'copy')
+STOCK_ACTIONS = ('add', 'keep', 'replace')
+CONTROL = re.compile(r'[\x00-\x1f\x7f]')
+LABELS = {
+    'description': 'Description',
+    'component_type': 'Type',
+    'category': 'Category',
+    'location': 'Storage location',
+    'datasheet_url': 'Datasheet link',
+    'minimum_quantity': 'Minimum stock',
+    'is_favorite': 'Favorite',
+    'needs_review': 'Needs review',
+    'resistance_ohm': 'Resistance',
+    'tolerance_percent': 'Tolerance',
+    'power_w': 'Power',
+    'capacitance_pf': 'Capacitance',
+    'capacitor_type': 'Capacitor type',
+    'voltage_v': 'Voltage rating',
+    'size_code': 'Size',
+    'inductance_nh': 'Inductance',
+    'current_a': 'Current rating',
+    'led_color': 'LED color',
+    'diode_type': 'Diode type',
+    'component_fields': 'Custom fields',
+    'part_values': 'Datasheet values',
+    'part_companions': 'Companion parts',
+    'part_profiles': 'Power profile',
+    'part_tags': 'Tags',
+    'component_datasheet': 'Datasheet',
+    'cad_sources': 'KiCad files',
+}
+
+
+class ExchangeError(Exception):
+    """A file that cannot be read, or a choice that cannot be made, with a message for the user."""
+
+
+def columns_of(db, table):
+    return [row['name'] for row in db.execute('SELECT name FROM pragma_table_info(?)', (table,))]
+
+
+def encode(value):
+    return {'base64': base64.b64encode(value).decode()} if isinstance(value, bytes) else value
+
+
+def decode(value):
+    if isinstance(value, dict):
+        try:
+            return base64.b64decode(value.get('base64', ''), validate=True)
+        except (binascii.Error, TypeError, ValueError):
+            raise ExchangeError('A file in it is damaged.') from None
+    return value
+
+
+def export_parts(component_ids=None, with_files=False, with_history=False):
+    """Return the file for these parts, or for all of them."""
+    db = get_db()
+    if component_ids is None:
+        component_ids = [row['id'] for row in db.execute('SELECT id FROM components ORDER BY component_type, id')]
+    tables = (*DETAIL_TABLES, *(FILE_TABLES if with_files else ()), *(HISTORY_TABLES if with_history else ()))
+    parts = []
+    for component_id in dict.fromkeys(component_ids):
+        row = db.execute('SELECT * FROM components WHERE id = ?', (component_id,)).fetchone()
+        if row is None:
+            continue
+        part = {'components': [dict(row)]}
+        for table in tables:
+            part[table] = [
+                {column: encode(value) for column, value in dict(found).items() if column != 'id'}
+                for found in db.execute(f'SELECT * FROM {table} WHERE component_id = ? ORDER BY rowid', (component_id,))
+            ]
+        parts.append(part)
+    return {
+        'format': FORMAT,
+        'version': VERSION,
+        'app_version': __version__,
+        'exported_at': f'{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}',
+        'has_files': with_files,
+        'has_history': with_history,
+        'parts': parts,
+    }
+
+
+def read_file(content):
+    """Return the parts of a file, each checked, or raise ExchangeError."""
+    try:
+        data = json.loads(content)
+    except (ValueError, UnicodeDecodeError):
+        raise ExchangeError(
+            'This is not a file of parts from the app. It must be a .json file that the app saved.'
+        ) from None
+    if not isinstance(data, dict) or data.get('format') != FORMAT:
+        raise ExchangeError('This is not a file of parts from the app. It must be a .json file that the app saved.')
+    if not isinstance(data.get('version'), int) or data['version'] > VERSION:
+        raise ExchangeError('This file comes from a newer version of the app. Update the app to add its parts.')
+    parts = data.get('parts')
+    if not isinstance(parts, list) or len(parts) > MAX_PARTS:
+        raise ExchangeError(f'The file must have a list of at most {MAX_PARTS:,} parts.')
+    db = get_db()
+    known = {table: columns_of(db, table) for table in ('components', *DETAIL_TABLES, *FILE_TABLES, *HISTORY_TABLES)}
+    found, seen = [], set()
+    for number, part in enumerate(parts, 1):
+        checked = read_part(part, number, known)
+        key = checked['component']['id'].casefold()
+        if key in seen:
+            raise ExchangeError(f'{checked["component"]["id"]} is twice in the file.')
+        seen.add(key)
+        found.append(checked)
+    return {'parts': found, 'has_files': bool(data.get('has_files')), 'exported_at': str(data.get('exported_at', ''))}
+
+
+def read_part(part, number, known):
+    if not isinstance(part, dict) or not isinstance(part.get('components'), list) or len(part['components']) != 1:
+        raise ExchangeError(f'Part {number} of the file is damaged.')
+    raw = part['components'][0]
+    if not isinstance(raw, dict):
+        raise ExchangeError(f'Part {number} of the file is damaged.')
+    component = {column: raw.get(column) for column in known['components'] if column in raw}
+    name = component.get('id')
+    if not isinstance(name, str) or not name.strip() or len(name) > MAX_ID or CONTROL.search(name):
+        raise ExchangeError(f'Part {number} of the file has no usable ID.')
+    component['id'] = name.strip()
+    label = component['id']
+    if component.get('component_type') not in COMPONENT_TYPES:
+        raise ExchangeError(f'{label} has a type the app does not know.')
+    for column, value in list(component.items()):
+        if column in ('quantity', 'minimum_quantity', 'is_favorite', 'needs_review'):
+            continue
+        if value is not None and (not isinstance(value, str) or len(value) > MAX_TEXT):
+            raise ExchangeError(f'{label} has a {LABELS.get(column, column)} that is not text.')
+    for column in NUMBER_COLUMNS:
+        if component.get(column) not in (None, ''):
+            try:
+                value = Decimal(component[column])
+            except InvalidOperation:
+                raise ExchangeError(f'{label} has a {LABELS[column]} that is not a number.') from None
+            if not value.is_finite() or value < 0:
+                raise ExchangeError(f'{label} has a {LABELS[column]} that is not a number.')
+    quantity = component.get('quantity')
+    if not isinstance(quantity, int) or isinstance(quantity, bool) or not 0 <= quantity <= MAX_STOCK:
+        raise ExchangeError(f'{label} has a stock that is not a whole number from 0 to {MAX_STOCK:,}.')
+    minimum = component.get('minimum_quantity')
+    if minimum is not None and (not isinstance(minimum, int) or not 0 < minimum <= MAX_MINIMUM):
+        component['minimum_quantity'] = None
+    for flag in ('is_favorite', 'needs_review'):
+        if flag in component:
+            component[flag] = 1 if component[flag] in (1, True) else 0
+    url = component.get('datasheet_url')
+    if url and not re.match(r'https?://\S+$', url, re.IGNORECASE):
+        component['datasheet_url'] = None
+    if 'category' in component:
+        component['category'] = normalize_category(component['category']) or None
+    component.setdefault('description', '')
+    tables = {}
+    for table in (*DETAIL_TABLES, *FILE_TABLES, *HISTORY_TABLES):
+        rows = part.get(table, [])
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ExchangeError(f'{label} is damaged in the file.')
+        tables[table] = [read_row(table, row, known[table], label) for row in rows]
+    tables['part_values'] = [row for row in tables['part_values'] if row.get('name') in FIELDS]
+    tables['part_companions'] = [
+        row
+        for row in tables['part_companions']
+        if row.get('type') in COMPANION_TYPES and isinstance(row.get('quantity'), int) and row['quantity'] > 0
+    ]
+    profiles = []
+    for row in tables['part_profiles'][:1]:
+        try:
+            read_profile(row.get('profile') or '')
+        except ProfileError:
+            continue
+        profiles.append(row)
+    tables['part_profiles'] = profiles
+    tables['component_cad'] = [
+        row for row in tables['component_cad'] if row.get('kind') in ('symbol', 'footprint', 'model')
+    ]
+    return {'component': component, 'tables': tables}
+
+
+def read_row(table, row, columns, label):
+    found = {}
+    for column in columns:
+        if column in LOCAL_COLUMNS or column not in row:
+            continue
+        value = decode(row[column])
+        if not (value is None or isinstance(value, (str, int, float, bytes))) or isinstance(value, bool):
+            raise ExchangeError(f'{label} is damaged in the file.')
+        if isinstance(value, str) and len(value) > MAX_TEXT and table not in ('part_profiles', 'component_cad'):
+            raise ExchangeError(f'{label} is damaged in the file.')
+        found[column] = value
+    return found
+
+
+def find_own(component_id):
+    row = get_db().execute('SELECT * FROM components WHERE id = ? COLLATE NOCASE', (component_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def own_tables(component_id):
+    db = get_db()
+    tables = {}
+    for table in (*DETAIL_TABLES, *FILE_TABLES):
+        columns = [column for column in columns_of(db, table) if column not in LOCAL_COLUMNS]
+        tables[table] = [
+            {column: row[column] for column in columns}
+            for row in db.execute(f'SELECT * FROM {table} WHERE component_id = ? ORDER BY rowid', (component_id,))
+        ]
+    return tables
+
+
+def fingerprint(table, rows):
+    """Return what tells two lists of rows apart, without the order of rows that have none of their own."""
+
+    def text(row):
+        return json.dumps(
+            {
+                key: hashlib.sha256(value).hexdigest() if isinstance(value, bytes) else value
+                for key, value in row.items()
+                # Who filled it in and when do not make it another part.
+                if key not in ('agent', 'changed_at', 'is_checked', 'source', 'page', 'is_fetched', 'is_used')
+            },
+            sort_keys=True,
+            default=str,
+        )
+
+    found = [text(row) for row in rows]
+    return found if table == 'component_fields' else sorted(found)
+
+
+def differences(own, own_rows, theirs, with_files):
+    """Return what differs between a part of the inventory and that of the file, as labels with both values."""
+    found = []
+    columns = [*COMPARED_COLUMNS, *SPEC_COLUMNS, 'is_favorite', 'needs_review']
+    for column in columns:
+        if column not in theirs['component']:
+            continue
+        mine, other = own.get(column), theirs['component'][column]
+        if (mine or None) != (other or None) and str(mine) != str(other):
+            found.append({'field': LABELS.get(column, column), 'mine': show(mine), 'theirs': show(other)})
+    tables = DETAIL_TABLES + (('component_datasheet', 'cad_sources', 'component_cad') if with_files else ())
+    for table in tables:
+        if fingerprint(table, own_rows.get(table, [])) != fingerprint(table, theirs['tables'].get(table, [])):
+            label = LABELS.get(table, LABELS['cad_sources'])
+            if not any(row['field'] == label for row in found):
+                found.append(
+                    {
+                        'field': label,
+                        'mine': summarize(table, own_rows.get(table, [])),
+                        'theirs': summarize(table, theirs['tables'].get(table, [])),
+                    }
+                )
+    return found
+
+
+def show(value):
+    if value is None or value == '':
+        return '—'
+    return str(value)
+
+
+def summarize(table, rows):
+    if not rows:
+        return '—'
+    if table == 'component_fields':
+        return ', '.join(f'{row.get("name")}: {row.get("value")}' for row in rows)
+    if table == 'part_tags':
+        return ', '.join(str(row.get('tag')) for row in rows)
+    if table == 'part_values':
+        return ', '.join(f'{row.get("name")} {row.get("value")}' for row in rows)
+    if table in ('component_datasheet', 'part_profiles'):
+        return 'Yes'
+    return f'{len(rows)} entries'
+
+
+def review(content):
+    """Return each part of a file with what would happen to it: new, the same as one of the inventory, or different."""
+    data = read_file(content)
+    parts = []
+    for part in data['parts']:
+        component = part['component']
+        own = find_own(component['id'])
+        row = {
+            'id': component['id'],
+            'description': component.get('description', ''),
+            'component_type': component['component_type'],
+            'quantity': component['quantity'],
+            'has_datasheet': bool(part['tables']['component_datasheet']),
+            'has_cad': bool(part['tables']['component_cad']),
+        }
+        if own is None:
+            parts.append({**row, 'status': 'new', 'own_quantity': None, 'differences': []})
+            continue
+        found = differences(own, own_tables(own['id']), part, data['has_files'])
+        parts.append(
+            {
+                **row,
+                'own_id': own['id'],
+                'status': 'conflict' if found else 'same',
+                'own_quantity': own['quantity'],
+                'differences': found,
+            }
+        )
+    counts = {status: sum(part['status'] == status for part in parts) for status in ('new', 'same', 'conflict')}
+    return {'parts': parts, 'counts': counts, 'has_files': data['has_files'], 'exported_at': data['exported_at']}
+
+
+def free_id(component_id):
+    """Return an ID like this one that no part has yet."""
+    number = 2
+    while find_own(f'{component_id} ({number})') is not None:
+        number += 1
+    return f'{component_id} ({number})'
+
+
+def apply(content, choices, note=''):
+    """Add the parts of a file as the user chose. Return how many were added, changed and skipped.
+
+    choices has the action and the stock of each part that is in the inventory already, by its ID. A part that is
+    not has the action add or skip. The whole file is added, or nothing.
+    """
+    data = read_file(content)
+    if not isinstance(choices, dict):
+        raise ExchangeError('Choose what happens to each part.')
+    db = get_db()
+    result = {'added': 0, 'changed': 0, 'skipped': 0, 'copied': 0}
+    planned = []
+    for part in data['parts']:
+        component = part['component']
+        own = find_own(component['id'])
+        choice = choices.get(component['id']) or {}
+        if not isinstance(choice, dict):
+            raise ExchangeError(f'Choose what happens to {component["id"]}.')
+        action = choice.get('action') or ('add' if own is None else None)
+        stock = choice.get('stock') or 'add'
+        if own is None and action not in ('add', 'skip'):
+            raise ExchangeError(f'{component["id"]} is new, so it can only be added or skipped.')
+        if own is not None and action not in ('skip', 'keep', 'replace', 'copy'):
+            if differences(own, own_tables(own['id']), part, data['has_files']):
+                raise ExchangeError(f'Choose what happens to {component["id"]}, which differs from yours.')
+            action = 'keep'
+        if stock not in STOCK_ACTIONS:
+            raise ExchangeError(f'Choose what happens to the stock of {component["id"]}.')
+        planned.append((part, own, action, stock))
+    db.execute('BEGIN IMMEDIATE')
+    # A companion can name a part that comes later in the file. Those that never come are let go at the end.
+    db.execute('PRAGMA defer_foreign_keys = ON')
+    try:
+        for part, own, action, stock in planned:
+            component = part['component']
+            if action == 'skip':
+                result['skipped'] += 1
+            elif action == 'add':
+                insert_part(db, part, component['id'], note)
+                result['added'] += 1
+            elif action == 'copy':
+                insert_part(db, part, free_id(component['id']), note)
+                result['copied'] += 1
+            else:
+                update_part(db, part, own, action, stock, data['has_files'], note)
+                result['changed'] += 1
+        # Companions may name parts that are not here.
+        db.execute(
+            'UPDATE part_companions SET part_id = NULL WHERE part_id IS NOT NULL '
+            'AND part_id NOT IN (SELECT id FROM components)'
+        )
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    return result
+
+
+def insert_rows(db, table, component_id, rows):
+    for row in rows:
+        values = {**row, 'component_id': component_id}
+        db.execute(
+            f'INSERT OR IGNORE INTO {table} ({", ".join(values)}) VALUES ({", ".join("?" for _ in values)})',
+            list(values.values()),
+        )
+
+
+def insert_part(db, part, component_id, note):
+    component = {**part['component'], 'id': component_id}
+    db.execute(
+        f'INSERT INTO components ({", ".join(component)}) VALUES ({", ".join("?" for _ in component)})',
+        list(component.values()),
+    )
+    for table in (*DETAIL_TABLES, *FILE_TABLES):
+        insert_rows(db, table, component_id, part['tables'][table])
+    history = part['tables']['stock_changes']
+    if history:
+        # They happened in the other inventory, so they cannot be undone here.
+        insert_rows(db, 'stock_changes', component_id, [{**row, 'reason': 'earlier'} for row in history])
+    record_change(db, component_id, component['quantity'], component['quantity'], 'added', note)
+    fields = [(row.get('name', ''), row.get('value', '')) for row in part['tables']['component_fields']]
+    link_to_projects(db, component_id, fields)
+
+
+def update_part(db, part, own, action, stock, has_files, note):
+    component_id = own['id']
+    theirs = part['component']
+    if action == 'replace':
+        columns = {
+            column: value for column, value in theirs.items() if column not in ('id', 'quantity') and column in own
+        }
+        if columns:
+            db.execute(
+                f'UPDATE components SET {", ".join(f"{column} = ?" for column in columns)} WHERE id = ?',
+                [*columns.values(), component_id],
+            )
+        tables = (*DETAIL_TABLES, *(FILE_TABLES if has_files else ()))
+        for table in reversed(tables):
+            db.execute(f'DELETE FROM {table} WHERE component_id = ?', (component_id,))
+        for table in tables:
+            insert_rows(db, table, component_id, part['tables'][table])
+    else:
+        # Keep what is there, and add only what the part lacks.
+        mine = own_tables(component_id)
+        for table in ('part_values', 'part_tags'):
+            have = {row.get('name', row.get('tag')) for row in mine[table]}
+            insert_rows(
+                db,
+                table,
+                component_id,
+                [row for row in part['tables'][table] if row.get('name', row.get('tag')) not in have],
+            )
+        for table in ('part_companions', 'part_profiles', 'component_datasheet'):
+            if not mine[table]:
+                insert_rows(db, table, component_id, part['tables'][table])
+        sources = {row['source'].casefold() for row in mine['cad_sources']}
+        new = [row for row in part['tables']['cad_sources'] if str(row.get('source', '')).casefold() not in sources]
+        names = {str(row.get('source', '')).casefold() for row in new}
+        has_used = any(row['is_used'] for row in mine['cad_sources'])
+        insert_rows(
+            db,
+            'cad_sources',
+            component_id,
+            [{**row, 'is_used': 0 if has_used else row.get('is_used', 0)} for row in new],
+        )
+        for table in ('component_cad', 'component_placement'):
+            insert_rows(
+                db,
+                table,
+                component_id,
+                [row for row in part['tables'][table] if str(row.get('source', '')).casefold() in names],
+            )
+    quantity = {'add': own['quantity'] + theirs['quantity'], 'keep': own['quantity'], 'replace': theirs['quantity']}[
+        stock
+    ]
+    if quantity > MAX_STOCK:
+        raise ExchangeError(f'{component_id} would have more than {MAX_STOCK:,} pieces.')
+    if quantity != own['quantity']:
+        db.execute('UPDATE components SET quantity = ? WHERE id = ?', (quantity, component_id))
+        record_change(db, component_id, quantity - own['quantity'], quantity, 'import', note)

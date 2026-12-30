@@ -175,7 +175,7 @@ export interface StockChange {
   changed_at: string
   delta: number
   quantity: number
-  reason: 'added' | 'step' | 'change' | 'edit' | 'order' | 'build' | 'agent' | 'undo'
+  reason: 'added' | 'step' | 'change' | 'edit' | 'order' | 'build' | 'agent' | 'undo' | 'import' | 'earlier'
   note: string
   is_undone: boolean
   can_undo: boolean
@@ -582,7 +582,7 @@ export interface ChoiceList {
 
 export interface Backup {
   name: string
-  reason: 'before-upgrade' | 'before-restore'
+  reason: 'before-upgrade' | 'before-restore' | 'before-import'
   saved_at: string
   size: number
 }

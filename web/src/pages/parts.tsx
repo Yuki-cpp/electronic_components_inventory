@@ -3,6 +3,7 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   DownloadIcon,
+  FileJsonIcon,
   FolderTreeIcon,
   PackageSearchIcon,
   PlusIcon,
@@ -17,6 +18,7 @@ import { BulkBar } from '@/components/bulk-bar'
 import { CategoryTree } from '@/components/category-tree'
 import { Empty, LoadingRows, Page, Problem, Segmented, Spinner, StockNumber } from '@/components/common'
 import { DetailsPane } from '@/components/details-pane'
+import { ExportDialog } from '@/components/export-parts'
 import { PartDetails } from '@/components/part-details'
 import { DatasheetLink, KicadFlags, ListTick, OrderMark, ValueAndSpecs } from '@/components/part-marks'
 import { SpecFilters } from '@/components/spec-filters'
@@ -66,6 +68,7 @@ export function PartsPage() {
   const [shown, setShown] = useState(PAGE)
   const [isTreeOpen, setIsTreeOpen] = useState(false)
   const [areFiltersOpen, setAreFiltersOpen] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
   // Beside the list, which then shows fewer columns unless there is room for all. On small screens it opens on top.
   const isDocked = useMedia('(min-width: 1200px)')
   const [detailsWidth, setDetailsWidth] = useStored<number | null>('details-width', null)
@@ -177,6 +180,18 @@ export function PartsPage() {
               </a>
             </Button>
           )}
+          {parts.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="pointer-coarse:h-10"
+              title="Save these parts to a file that another inventory can add"
+              onClick={() => setIsSaving(true)}
+            >
+              <FileJsonIcon /> Save to a file
+            </Button>
+          )}
+          {isSaving && <ExportDialog scope={{ filters: query }} total={list.data?.total} onClose={() => setIsSaving(false)} />}
         </div>
 
         {areFiltersOpen && <SpecFilters query={query} onApply={(next) => setParameters(next)} />}

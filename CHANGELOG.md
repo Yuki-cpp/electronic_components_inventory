@@ -11,6 +11,12 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
   active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new
   tool `get_power_flow`.
+- **Parts in a file:** save the parts you tick, those the list shows, or all of them under Settings, to a file with every detail,
+  and optionally their datasheets, KiCad files and stock history. **Parts from a file** in the menu adds such a file to another
+  inventory. It first shows which parts are new, which you have already and how those differ, field by field. For each one you
+  choose to keep yours, take the one of the file or add it under a new ID, and whether to add the stock together. A backup is
+  made just before, and the added stock can be undone in the part's history. Agents can read parts in this format with
+  `export_parts`.
 
 ### Fixed
 

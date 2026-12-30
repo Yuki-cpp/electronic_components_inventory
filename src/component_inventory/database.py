@@ -395,6 +395,12 @@ def init_db(db):
             covered_by INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
             PRIMARY KEY (line_id, companion_key)
         );
+        -- Words that group parts across categories, such as "audio" or "for the robot".
+        CREATE TABLE IF NOT EXISTS part_tags (
+            component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            tag TEXT NOT NULL COLLATE NOCASE,
+            PRIMARY KEY (component_id, tag)
+        );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             renewed_at REAL NOT NULL,
@@ -425,6 +431,7 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_build_parts_component ON build_parts(component_id);
         CREATE INDEX IF NOT EXISTS idx_project_inputs_rail ON project_inputs(rail_id);
         CREATE INDEX IF NOT EXISTS idx_project_companions_project ON project_companions(project_id);
+        CREATE INDEX IF NOT EXISTS idx_part_tags_tag ON part_tags(tag);
         """
     )
     for statement in CAD_TABLES.values():
@@ -473,6 +480,10 @@ def init_db(db):
     if 'minimum_quantity' not in columns:
         # Added after v1.0.0.
         db.execute('ALTER TABLE components ADD COLUMN minimum_quantity INTEGER')
+    for column in ('is_favorite', 'needs_review'):
+        # Added after v2.0.0.
+        if column not in columns:
+            db.execute(f'ALTER TABLE components ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0')
     refill_columns = {row['name'] for row in db.execute('PRAGMA table_info(refill_items)')}
     for column in ('mouser_number', 'supplier'):
         # Added after v1.0.0.

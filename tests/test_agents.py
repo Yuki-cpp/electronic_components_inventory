@@ -296,6 +296,15 @@ class ReadingTests(AgentTestCase):
             'Enter the current', self.use_wrongly('calculate', kind='led', supply='5', forward='2', current='x')
         )
 
+    def test_parts_come_in_the_file_format_of_the_app(self):
+        saved = self.use('export_parts', parts=['R1'])
+        self.assertEqual(
+            (saved['format'], [part['components'][0]['id'] for part in saved['parts']]),
+            ('component-inventory-parts', ['R1']),
+        )
+        self.assertGreaterEqual(len(self.use('export_parts')['parts']), 1)
+        self.assertIn('not in the inventory', self.use_wrongly('export_parts', parts=['NOPE']))
+
     def test_wrong_arguments_are_explained(self):
         self.assertIn('It takes', self.use_wrongly('get_part', part='R1', id='R1'))
         self.assertIn('needs part', self.use_wrongly('get_part'))
@@ -329,7 +338,7 @@ class ReadingTests(AgentTestCase):
                     self.assertNotIn('hash', answer)
 
 
-READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_', 'try_')
+READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_', 'try_', 'export_')
 
 
 class ProjectTests(AgentTestCase):

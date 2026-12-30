@@ -16,6 +16,8 @@ const REASONS: Record<StockChange['reason'], string> = {
   build: 'Built',
   agent: 'Agent',
   undo: 'Undone',
+  import: 'Added from a file',
+  earlier: 'In the inventory it came from',
 }
 
 const numbers = new Intl.NumberFormat('en-US', { signDisplay: 'exceptZero' })

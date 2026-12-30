@@ -17,9 +17,10 @@ from .import_review import forget_import_reviews
 FOLDER_NAME = 'backups'
 BEFORE_UPGRADE = 'before-upgrade'
 BEFORE_RESTORE = 'before-restore'
+BEFORE_IMPORT = 'before-import'
 # How many are kept for each of the two reasons.
 MAX_KEPT = 3
-NAME = re.compile(rf'({BEFORE_UPGRADE}|{BEFORE_RESTORE})-(\d{{4}}-\d\d-\d\d-\d{{6}})\.sqlite3')
+NAME = re.compile(rf'({BEFORE_UPGRADE}|{BEFORE_RESTORE}|{BEFORE_IMPORT})-(\d{{4}}-\d\d-\d\d-\d{{6}})\.sqlite3')
 TIME = '%Y-%m-%d-%H%M%S'
 
 # DigiKey replaces this at every use, so the one in a backup is worthless or belongs to another computer by now.

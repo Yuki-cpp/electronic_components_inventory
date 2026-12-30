@@ -35,6 +35,7 @@ from .calculators import CALCULATORS
 from .calculators import calculate as run_calculator
 from .categories import show_category
 from .database import get_db
+from .exchange import export_parts as save_parts
 from .forms import whole_number
 from .import_history import list_orders as find_orders
 from .part_data import (
@@ -628,6 +629,23 @@ def match_parts_list(form, _agent):
     if len(lines) > MAX_LINES:
         raise ToolError(f'This list has more than {MAX_LINES} parts. Send it in pieces.')
     return {'parts': [without_empty(row) | {'matches': row['matches']} for row in find_matches(lines)]}
+
+
+@tool(
+    'Save parts in the file format of the app',
+    is_reading=True,
+    parts={'type': 'array', 'items': {'type': 'string'}, 'description': 'IDs or part numbers. Leave it out for all'},
+)
+def export_parts(form, _agent):
+    """Get parts as the app saves them in a file of parts, with every detail: custom fields, datasheet values,
+    companions, power profile and tags, without datasheets, KiCad files and stock history. The user can add such a
+    file to another inventory under Parts from a file, where they choose what happens to parts it has already. Agents
+    cannot add parts themselves."""
+    wanted = form.get('parts')
+    if wanted is not None and not (isinstance(wanted, list) and all(isinstance(part, str) for part in wanted)):
+        raise ToolError('parts must be a list of part IDs.')
+    ids = None if wanted is None else [find_part(part)['id'] for part in wanted]
+    return save_parts(ids)
 
 
 @tool('List projects', is_reading=True)

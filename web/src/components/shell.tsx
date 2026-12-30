@@ -4,6 +4,7 @@ import {
   CalculatorIcon,
   CircuitBoardIcon,
   FileDownIcon,
+  FileJsonIcon,
   FolderKanbanIcon,
   Grid3x3Icon,
   HammerIcon,
@@ -151,6 +152,7 @@ function Navigation() {
       items: [
         { to: '/parts/new', label: 'Add one part', icon: PlusIcon },
         { to: '/import', label: 'Import an order', icon: FileDownIcon },
+        { to: '/parts/from-file', label: 'Parts from a file', icon: FileJsonIcon },
         { to: '/refill', label: 'Refill list', icon: ShoppingCartIcon, badge: counts.refill },
       ],
     },

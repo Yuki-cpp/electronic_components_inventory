@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Combobox } from '@/components/combobox'
 import { BusyButton, ConfirmDialog } from '@/components/common'
 import { CompanionOffer, useAddParts, type Offer } from '@/components/companion-offer'
+import { ExportDialog } from '@/components/export-parts'
 import { CategoryInput } from '@/components/part-fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,6 +24,7 @@ const ACTIONS = {
   refill: 'Add to refill list',
   library: 'Add to KiCad library',
   fetch: 'Fetch KiCad files',
+  export: 'Save to a file',
   delete: 'Delete',
 }
 
@@ -32,6 +34,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
   const [action, setAction] = useState<keyof typeof ACTIONS>('location')
   const [value, setValue] = useState('')
   const [isAsking, setIsAsking] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
   const restore = useRestore()
   // It takes a while, so it goes on in the background, and every page shows how far it is.
   const fetchFiles = useChange(() => request<{ message: string }>('cad-files', { method: 'POST', body: { ids } }), {
@@ -66,6 +69,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
         event.preventDefault()
         if (action === 'delete') setIsAsking(true)
         else if (action === 'fetch') fetchFiles.mutate()
+        else if (action === 'export') setIsSaving(true)
         else if (action === 'project') addToProject.mutate({ project: value, parts: ids.map((id) => ({ component_id: id, quantity: 1 })) })
         else apply.mutate()
       }}
@@ -144,6 +148,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
           Clear selection
         </Button>
       </div>
+      {isSaving && <ExportDialog scope={{ ids }} onClose={() => setIsSaving(false)} />}
       <ConfirmDialog
         open={isAsking}
         title={`Delete ${count(ids.length, 'part')}?`}
