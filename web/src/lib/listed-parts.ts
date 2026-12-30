@@ -11,6 +11,8 @@ export function useListedParts(parameters: URLSearchParams) {
   const query = useMemo(() => {
     const all = Object.fromEntries(parameters)
     delete all.selected
+    // A tab of the page of a part.
+    delete all.tab
     return all
   }, [parameters])
   const selected = parameters.get('selected') ?? ''

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { SearchXIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
+import { Link, Route, Routes, useLocation } from 'react-router'
 
 import { Empty, Loading, Page, Problem } from '@/components/common'
 import { Shell } from '@/components/shell'
@@ -13,6 +13,7 @@ import type { Session } from '@/lib/types'
 import { BuildPage } from '@/pages/build'
 import { CalculatorsPage } from '@/pages/calculators'
 import { CatalogPage } from '@/pages/catalog'
+import { HomePage } from '@/pages/home'
 import { ChoicesPage } from '@/pages/choices'
 import { ImportPage } from '@/pages/import'
 import { LibraryPage } from '@/pages/library'
@@ -22,6 +23,9 @@ import { EditPartPage, NewPartPage } from '@/pages/part-form'
 import { PartPage } from '@/pages/part'
 import { PartsPage } from '@/pages/parts'
 import { PowerPage } from '@/pages/power'
+import { PartProfilePage, ProjectProfilePage } from '@/pages/profile'
+import { ProjectCalculatorsPage } from '@/pages/project-calculators'
+import { ProjectCompanionsPage } from '@/pages/project-companions'
 import { ProjectPage } from '@/pages/project'
 import { ProjectsPage } from '@/pages/projects'
 import { RefillPage } from '@/pages/refill'
@@ -81,7 +85,7 @@ function SignedIn() {
   return (
     <Shell>
       <Routes>
-        <Route path="/" element={<Navigate to="/parts" replace />} />
+        <Route path="/" element={<HomePage />} />
         <Route path="/parts" element={<PartsPage />} />
         <Route path="/parts/details" element={<PartPage />} />
         <Route path="/parts/new" element={<NewPartPage />} />
@@ -94,6 +98,7 @@ function SignedIn() {
           }
         />
         <Route path="/parts/edit" element={<EditPartPage />} />
+        <Route path="/parts/profile" element={<PartProfilePage />} />
         <Route
           path="/parts/model"
           element={
@@ -108,6 +113,9 @@ function SignedIn() {
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/build" element={<BuildPage />} />
         <Route path="/projects/:id/power" element={<PowerPage />} />
+        <Route path="/projects/:id/companions" element={<ProjectCompanionsPage />} />
+        <Route path="/projects/:id/calculators" element={<ProjectCalculatorsPage />} />
+        <Route path="/projects/:id/profile" element={<ProjectProfilePage />} />
         <Route path="/calculators" element={<CalculatorsPage />} />
         <Route path="/refill" element={<RefillPage />} />
         <Route path="/library" element={<LibraryPage />} />

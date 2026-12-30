@@ -13,6 +13,8 @@ async function openPage(page: Page, id: string) {
   await expect(page.getByRole('heading', { name: id, level: 1 })).toBeVisible()
 }
 
+const openTab = (page: Page, name: string) => page.getByRole('navigation', { name: 'About this part' }).getByRole('link', { name }).click()
+
 async function addPart(page: Page, open: (path: string) => Promise<void>, id: string, more: () => Promise<void> = async () => {}) {
   await open('/parts/new?component_type=Others')
   const form = page.getByRole('form', { name: 'New part' })
@@ -68,32 +70,37 @@ test('stock changes in the details', async ({ page, open }) => {
   await expect(stock.getByText('1', { exact: true })).toBeVisible()
 })
 
-test('sections of the details fold to their title, and stay folded for other parts', async ({ page, open }) => {
-  const main = page.getByRole('main')
-  await open('/parts/details?selected=SS14')
-  for (const title of ['Specifications', 'Datasheet', 'KiCad files', 'Custom fields', 'Stock history']) {
-    const section = main.getByRole('region', { name: title, exact: true })
-    const heading = section.getByRole('button', { name: title, exact: true })
-    await expect(heading).toHaveAttribute('aria-expanded', 'true')
-    await heading.click()
-    await expect(heading).toHaveAttribute('aria-expanded', 'false')
-    expect((await section.innerText()).trim()).toBe(title)
-  }
-  await open('/parts/details?selected=1N4007')
-  const specs = main.getByRole('region', { name: 'Specifications' })
-  await expect(specs).toBeVisible()
-  await expect(specs).not.toContainText('Category')
-  await expect(main.getByRole('region', { name: 'Stock', exact: true })).toBeVisible()
-  // With the keyboard, only this one opens again.
-  await specs.getByRole('button', { name: 'Specifications' }).focus()
-  await page.keyboard.press('Enter')
-  await expect(specs).toContainText('Category')
-  await page.keyboard.press('Space')
-  await expect(specs).not.toContainText('Category')
-  await page.keyboard.press('Space')
+test('the page of a part has tabs, which stay for the next part and have addresses', async ({ page, open }) => {
+  const tabs = page.getByRole('navigation', { name: 'About this part' })
+  const section = (name: string) => page.getByRole('main').getByRole('region', { name, exact: true })
+  await open('/parts?component_type=Diodes&selected=1N4007')
+  await openPage(page, '1N4007')
+  await expect(tabs.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+  await expect(section('Stock')).toBeVisible()
+  await expect(section('Specifications')).toHaveCount(0)
+  await openTab(page, 'Specifications')
+  await expect(section('Specifications')).toContainText('Category')
+  await expect(section('Stock')).toHaveCount(0)
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('BZT52C5V1')
+  await expect(section('Specifications')).toBeVisible()
   await page.reload()
-  await expect(specs).toContainText('Category')
-  await expect(main.getByRole('button', { name: 'Datasheet', exact: true })).toHaveAttribute('aria-expanded', 'false')
+  await expect(section('Specifications')).toBeVisible()
+  await openTab(page, 'Files and history')
+  for (const name of ['KiCad files', 'Datasheet', 'Stock history']) await expect(section(name)).toBeVisible()
+  // The tabs are one page for Back, and the list does not keep them.
+  await page.getByRole('link', { name: 'Back to the list' }).click()
+  await expect(details(page).getByRole('heading', { name: 'BZT52C5V1' })).toBeVisible()
+  await expect(page).not.toHaveURL(/tab=/)
+  await expect(page).toHaveURL(/component_type=Diodes/)
+})
+
+test('a part without KiCad files says how to get them', async ({ page, open }) => {
+  await open('/parts/details?selected=RC0603FR-0710KL')
+  const pictures = page.getByRole('region', { name: 'Symbol, footprint and 3D model' })
+  await expect(pictures.getByRole('button', { name: 'Get footprint' })).toBeVisible()
+  await pictures.getByRole('link', { name: 'Add your own files' }).click()
+  await expect(page.getByRole('region', { name: 'KiCad files' }).getByText('Drop files here')).toBeVisible()
 })
 
 test('the details are made wider by dragging their edge, and stay that wide', async ({ page, open }) => {
@@ -147,7 +154,9 @@ test('a part is added, edited, renamed, deleted and brought back', async ({ page
   })
   await expect(details(page)).toContainText('Shelf 9')
   await openPage(page, 'EDIT-1')
+  await openTab(page, 'Specifications')
   await expect(page.getByRole('main')).toContainText('Blue')
+  await openTab(page, 'Overview')
   await page.getByRole('link', { name: 'Edit part' }).click()
   const form = page.getByRole('form', { name: 'Edit the part' })
   await form.getByLabel('Part ID / MPN').fill('EDIT-2')
@@ -250,6 +259,7 @@ test('KiCad files are added from a zip, asked about when several fit, and remove
   expected.errors.push(/409/)
   await addPart(page, open, 'FILES-1')
   await openPage(page, 'FILES-1')
+  await openTab(page, 'Files and history')
   const input = page.getByRole('main').locator('input[type=file]').first()
   await input.setInputFiles(`${app.folder}/samples/two.zip`)
   const choice = page.getByRole('main').getByRole('combobox', { name: /Choose the one/ })
@@ -270,6 +280,7 @@ test('a KiCad download is spotted and added with one click', async ({ page, open
   const { copyFile } = await import('node:fs/promises')
   await addPart(page, open, 'WATCH-1')
   await openPage(page, 'WATCH-1')
+  await openTab(page, 'Files and history')
   await context.route(/https:/, (route) => route.fulfill({ body: 'A made-up website' }))
   await context.exposeBinding('noop', () => {})
   const popup = context.waitForEvent('page')
@@ -345,15 +356,20 @@ test('stock changes are listed with a note, and undone', async ({ page, open }) 
   await openPage(page, 'HISTORY-1')
   const stock = page.getByRole('main').getByRole('region', { name: 'Stock', exact: true })
   const history = page.getByRole('main').getByRole('region', { name: 'Stock history' })
+  await openTab(page, 'Files and history')
   await expect(history).toContainText('Part added')
+  await openTab(page, 'Overview')
   await stock.getByLabel('Note').fill('Desk lamp')
   await stock.getByLabel('Number of pieces').fill('3')
   await stock.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(stock.getByText('2', { exact: true })).toBeVisible()
+  await openTab(page, 'Files and history')
   await expect(history.getByRole('listitem').first()).toContainText('Desk lamp')
   await expect(history.getByRole('listitem').first()).toContainText('−3')
+  await openTab(page, 'Overview')
   await stock.getByRole('button', { name: 'Undo the last change' }).click()
   await expect(stock.getByText('5', { exact: true })).toBeVisible()
+  await openTab(page, 'Files and history')
   await expect(history).toContainText('undone later')
 })
 
@@ -455,8 +471,14 @@ test('the panel keeps to what is needed most, and the page has the rest', async 
   await expect(panel.getByRole('region')).toHaveCount(2)
   await openPage(page, 'STM32F103C8T6')
   await expect(page).toHaveTitle(/^STM32F103C8T6/)
-  for (const title of ['Specifications', 'Datasheet values', 'Companion parts', 'Datasheet', 'KiCad files', 'Custom fields', 'Stock history']) {
-    await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Symbol, footprint and 3D model' })).toBeVisible()
+  for (const [tab, titles] of [
+    ['Specifications', ['Specifications', 'Datasheet values']],
+    ['Projects', ['Used in', 'Power in projects', 'Companion parts']],
+    ['Files and history', ['KiCad files', 'Datasheet', 'Stock history']],
+  ] as const) {
+    await openTab(page, tab)
+    for (const title of titles) await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible()
   }
   await page.goBack()
   await expect(panel.getByRole('heading', { name: 'STM32F103C8T6' })).toBeVisible()
@@ -496,4 +518,55 @@ test('a part without files gets its footprint and datasheet from the panel', asy
   await expect(panel.getByRole('link', { name: 'Datasheet' })).toBeVisible({ timeout: 20_000 })
   await page.close()
   await stop()
+})
+
+test('the projects tab has the power, the companions and the projects of a part', async ({ page, open }) => {
+  await open('/parts/details?selected=MCP2551-I/SN&tab=projects')
+  await expect(page.getByRole('region', { name: 'Power in projects' }).getByRole('link', { name: 'Make a profile' })).toBeVisible()
+  await page.getByRole('region', { name: 'Companion parts' }).getByRole('button', { name: 'Add a companion' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await open('/parts/details?selected=RC0603FR-0710KL&tab=projects')
+  const used = page.getByRole('region', { name: 'Used in' })
+  await expect(used).toContainText('No project uses it yet.')
+  await expect(page.getByRole('region', { name: 'Power in projects' })).toHaveCount(0)
+  await used.getByRole('button', { name: 'Add to a project' }).click()
+  await expect(page.getByLabel('Project', { exact: true })).toBeVisible()
+})
+
+test('a look has several colors, and each look remembers its own', async ({ page, open }) => {
+  await open('/settings#appearance')
+  const root = page.locator('html')
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  await page.getByRole('radio', { name: /Circuit board/ }).click()
+  const green = await background()
+  await page.getByRole('button', { name: 'Circuit board in blue' }).click()
+  await expect(root).toHaveAttribute('data-color', 'blue')
+  expect(await background()).not.toBe(green)
+  // Choosing a color also chooses its look.
+  await page.getByRole('button', { name: 'Sketch in orange' }).click()
+  await expect(root).toHaveAttribute('data-look', 'sketch')
+  await expect(root).toHaveAttribute('data-color', 'orange')
+  await page.reload()
+  await expect(root).toHaveAttribute('data-color', 'orange')
+  await expect(page.getByRole('button', { name: 'Sketch in orange' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('radio', { name: /Circuit board/ }).click()
+  await expect(root).toHaveAttribute('data-color', 'blue')
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: 'Green' }).click()
+  await expect(root).not.toHaveAttribute('data-color')
+  await expect.poll(background).toBe(green)
+})
+
+test('every look can be chosen, stays after a reload, and has a preview', async ({ page, open }) => {
+  await open('/settings#appearance')
+  const looks = page.getByRole('radiogroup', { name: 'Look' }).getByRole('radio')
+  await expect(looks).toHaveCount(12)
+  for (const [label, name] of [['Sketch', 'sketch'], ['Retro desktop', 'retro']]) {
+    await looks.filter({ hasText: label }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-look', name)
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-look', name)
+  }
+  expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('Tahoma')
 })

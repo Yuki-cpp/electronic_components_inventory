@@ -1,16 +1,22 @@
 """AI agents: their keys, the protocol they speak, and what they may do."""
 
+import io
 import json
 import logging
 import unittest
 from unittest.mock import patch
 
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.t2CharStringPen import T2CharStringPen
 from helpers import CAPACITOR, RESISTOR, AppTestCase
+from pypdf import PdfWriter
+from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 from test_digikey_import import make_pdf
 
 from component_inventory import agent_tools, agents
 from component_inventory.app import HEADER
-from component_inventory.database import save_settings
+from component_inventory.database import get_db, save_settings
+from component_inventory.datasheets import save_datasheet
 
 VERSION = '2026-07-28'
 META = 'io.modelcontextprotocol/'
@@ -225,12 +231,55 @@ class ReadingTests(AgentTestCase):
         self.assertEqual(part['stock_history'][0]['note'], 'Lamp')
         self.assertIn('no datasheet', self.use_wrongly('read_datasheet', part='R1'))
         with self.app.app_context():
-            from component_inventory.datasheets import get_db, save_datasheet
-
             save_datasheet(get_db(), 'R1', make_pdf(['Rated power 0.1 W']))
         self.assertIn('Rated power', self.use('read_datasheet', part='R1')['pages']['1'])
         self.assertIn('1 to 1', self.use_wrongly('read_datasheet', part='R1', first_page=9))
         self.assertIn('search_parts', self.use_wrongly('get_part', part='Missing'))
+
+    def test_a_datasheet_whose_font_explains_its_own_characters(self):
+        font = FontBuilder(1000, isTTF=False)
+        font.setupGlyphOrder(['.notdef', 'Omega'])
+        glyph = T2CharStringPen(600, None).getCharString()
+        font.setupCFF('Signs', {}, {'.notdef': glyph, 'Omega': glyph}, {})
+        signs = font.font['CFF '].cff
+        signs.topDictIndex[0].Encoding = ['.notdef', 'Omega', *['.notdef'] * 254]
+        data = io.BytesIO()
+        signs.compile(data, font.font)
+        writer = PdfWriter()
+        page = writer.add_blank_page(200, 200)
+        program, content = DecodedStreamObject(), DecodedStreamObject()
+        program.set_data(data.getvalue())
+        program[NameObject('/Subtype')] = NameObject('/Type1C')
+        content.set_data(b'BT /F1 12 Tf 20 100 Td (\x01) Tj ET')
+        descriptor = DictionaryObject(
+            {
+                NameObject('/Type'): NameObject('/FontDescriptor'),
+                NameObject('/FontName'): NameObject('/Signs'),
+                NameObject('/Flags'): NumberObject(4),
+                NameObject('/FontFile3'): writer._add_object(program),
+            }
+        )
+        described = DictionaryObject(
+            {
+                NameObject('/Type'): NameObject('/Font'),
+                NameObject('/Subtype'): NameObject('/Type1'),
+                NameObject('/BaseFont'): NameObject('/Signs'),
+                NameObject('/FirstChar'): NumberObject(1),
+                NameObject('/LastChar'): NumberObject(1),
+                NameObject('/Widths'): ArrayObject([NumberObject(600)]),
+                NameObject('/FontDescriptor'): writer._add_object(descriptor),
+            }
+        )
+        fonts = DictionaryObject({NameObject('/F1'): writer._add_object(described)})
+        page[NameObject('/Resources')] = DictionaryObject({NameObject('/Font'): fonts})
+        page[NameObject('/Contents')] = writer._add_object(content)
+        pdf = io.BytesIO()
+        writer.write(pdf)
+        with self.app.app_context():
+            save_datasheet(get_db(), 'R1', pdf.getvalue())
+        with self.assertNoLogs('pypdf'):
+            pages = self.use('read_datasheet', part='R1')['pages']
+        self.assertIn(pages['1'], ('Ω', '\u2126'))
 
     def test_a_parts_list_is_matched(self):
         rows = self.use('match_parts_list', list='4x R1\n2x 100nF 0402')['parts']
@@ -266,6 +315,10 @@ class ReadingTests(AgentTestCase):
             'get_power_budget': {'project_id': project},
             'match_parts_list': {'list': 'R1'},
             'calculate': {'kind': 'led', 'supply': '5', 'forward': '2', 'current': '1m'},
+            'get_power_profile': {'part': 'R1'},
+            'get_profile_template': {'template': 'led'},
+            'get_project_companions': {'project_id': project},
+            'try_power_profile': {'profile': {'inputs': [{'key': 'A', 'current': '1 mA'}]}},
         }
         for name in self.tools():
             if name.startswith(READING) and name != 'read_datasheet':
@@ -275,7 +328,7 @@ class ReadingTests(AgentTestCase):
                     self.assertNotIn('hash', answer)
 
 
-READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_')
+READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_', 'try_')
 
 
 class ProjectTests(AgentTestCase):
@@ -529,3 +582,136 @@ class StockTests(AgentTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ProfileToolTests(AgentTestCase):
+    """The power profiles that agents can fill in, try and use in projects."""
+
+    PROFILE = {
+        'params': [{'key': 'clock', 'label': 'Clock in MHz', 'default': '16'}],
+        'inputs': [
+            {'key': 'VDD', 'label': 'Digital', 'current': '=0.001 * params.clock'},
+            {'key': 'VDDA', 'label': 'Analog', 'current': '2 mA'},
+        ],
+        'script': "companion('Capacitors', 100e-9, 'Decoupling')",
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.add_part('MCU', description='IC MCU')
+        self.add_part('USB', description='USB socket')
+        self.call('PUT', 'part/values', data={'kind': 'source', 'values': SOURCE}, id='USB')
+
+    def test_an_agent_fills_in_a_profile_that_the_user_checks(self):
+        tried = self.use('try_power_profile', profile=self.PROFILE, params={'clock': '48'})
+        self.assertAlmostEqual(tried['inputs']['VDD']['current'], 0.048)
+        self.assertEqual(tried['companions'][0]['purpose'], 'Decoupling')
+        self.use('set_power_profile', part='MCU', profile=self.PROFILE)
+        shown = self.use('get_power_profile', part='MCU')
+        self.assertEqual((shown['is_own'], shown['filled_in_by']), (True, 'Claude Code'))
+        self.assertIn('led', [row['key'] for row in shown['templates']])
+        self.assertFalse(self.get('part/profile', id='MCU')['is_checked'])
+        self.post('part/profile/checked', id='MCU')
+        message = self.use_wrongly('set_power_profile', part='MCU', profile={'inputs': []})
+        self.assertIn('stays', message)
+
+    def test_a_wrong_profile_is_explained(self):
+        message = self.use_wrongly(
+            'set_power_profile', part='MCU', profile={'inputs': [{'key': 'VDD', 'current': '=1 +'}]}
+        )
+        self.assertIn('not a formula', message)
+        self.assertIn('Give part', self.use_wrongly('get_power_profile'))
+        self.assertIn('There is no such template', self.use_wrongly('get_profile_template', template='nope'))
+        self.assertEqual(self.use('get_profile_template', template='led')['key'], 'led')
+
+    def test_a_project_uses_the_profile_with_its_parameters(self):
+        self.use('set_power_profile', part='MCU', profile=self.PROFILE)
+        project = self.use(
+            'create_project', name='Board', parts=[{'part': 'USB', 'quantity': 1}, {'part': 'MCU', 'quantity': 1}]
+        )['project_id']
+        budget = self.use('get_power_budget', project_id=project)
+        [five] = budget['rails']
+        mcu = next(load for load in budget['loads'] if load['part_number'] == 'MCU')
+        self.use('set_part_power', project_id=project, line_id=mcu['line_id'], rail_id=five['id'])
+        self.use('set_part_power', project_id=project, line_id=mcu['line_id'], input='VDDA', rail_id=five['id'])
+        self.use('set_part_parameters', project_id=project, line_id=mcu['line_id'], params={'clock': '100'})
+        [five] = self.use('get_power_budget', project_id=project)['rails']
+        self.assertAlmostEqual(five['current_a'], 0.102)
+        wrong = self.use_wrongly('set_part_parameters', project_id=project, line_id=mcu['line_id'], params={'x': '1'})
+        self.assertIn('no parameter x', wrong)
+        [group] = [
+            group for group in self.use('get_project_companions', project_id=project)['parts'] if group['part'] == 'MCU'
+        ]
+        self.assertEqual((group['companions'][0]['purpose'], group['companions'][0]['needed']), ('Decoupling', 1))
+
+    def test_an_agent_chooses_pins_and_hears_about_companions(self):
+        pins = [{'key': key, 'label': key, 'kind': 'passthrough', 'from': 'VDD'} for key in ('PA0', 'PA1')]
+        self.use('set_power_profile', part='MCU', profile={'inputs': [{'key': 'VDD'}], 'outputs': pins})
+        self.call('POST', 'part/companions', data={'type': 'Others', 'name': 'Crystal', 'purpose': 'Clock'}, id='MCU')
+        project = self.use('create_project', name='Board', parts=[{'part': 'USB', 'quantity': 1}])['project_id']
+        added = self.use('add_project_parts', project_id=project, parts=[{'part': 'MCU', 'quantity': 2}])
+        [companion] = added['companions_to_add']
+        self.assertEqual((companion['for_part'], companion['what'], companion['quantity']), ('MCU', 'Crystal', 2))
+        budget = self.use('get_power_budget', project_id=project)
+        line = next(load['line_id'] for load in budget['loads'] if load['part_number'] == 'MCU')
+        self.use('set_part_power', project_id=project, line_id=line, rail_id=budget['rails'][0]['id'])
+        self.use('set_part_outputs', project_id=project, line_id=line, outputs=['PA1'])
+        rails = self.use('get_power_budget', project_id=project)['rails']
+        self.assertEqual([rail['name'] for rail in rails], ['5 V', 'PA1'])
+
+    def test_companions_can_have_conditions_and_formulas(self):
+        companions = [
+            {
+                'type': 'Resistors',
+                'formula': "nearest((inputs.VDD.voltage - 2) / 0.01, 'E24', 'up')",
+                'condition': 'inputs.VDD.connected',
+                'purpose': 'Series resistor',
+                'source': 'Page 3',
+            }
+        ]
+        self.use('set_power_profile', part='MCU', profile={'inputs': [{'key': 'VDD', 'label': 'Supply'}]})
+        self.use('set_companion_parts', part='MCU', companions=companions)
+        [row] = self.use('get_power_profile', part='MCU')['companions']
+        self.assertEqual((row['condition'], row['formula']), (companions[0]['condition'], companions[0]['formula']))
+        project = self.use(
+            'create_project', name='Lamp', parts=[{'part': 'USB', 'quantity': 1}, {'part': 'MCU', 'quantity': 1}]
+        )['project_id']
+        [group] = self.use('get_project_companions', project_id=project)['parts']
+        [row] = group['companions']
+        self.assertEqual((row['is_needed'], row['state']), (False, 'not-needed'))
+        self.use('set_power_profile', part='MCU', profile={'inputs': [{'key': 'VDD', 'max_v': '5.5 V'}]})
+        connected = self.use('connect_power', project_id=project)['connected']
+        self.assertEqual([(one['part'], one['rail']) for one in connected], [('MCU', '5 V')])
+
+        def state():
+            return self.use('get_project_companions', project_id=project)['parts'][0]['companions'][0]['state']
+
+        self.assertEqual(state(), 'open')
+        skip = {'project_id': project, 'line_id': group['line_id'], 'key': row['key']}
+        self.use('skip_project_companion', **skip, is_skipped=True)
+        self.assertEqual(state(), 'skipped')
+        self.use('skip_project_companion', **skip, is_skipped=False)
+        self.assertEqual(state(), 'open')
+        usb = self.use('get_project', project_id=project)['parts'][0]['line_id']
+        self.use('cover_project_companion', **skip, covered_by=usb)
+        self.assertEqual(state(), 'covered')
+        self.use('cover_project_companion', **skip)
+        self.assertEqual(state(), 'open')
+
+    def test_a_project_that_others_use_gets_companions_and_keeps_the_users_profile(self):
+        module = self.use('create_project', name='Buck module', parts=[{'part': 'MCU', 'quantity': 1}])['project_id']
+        added = self.use(
+            'add_project_companions',
+            project_id=module,
+            companions=[{'type': 'Capacitors', 'value': '10uF', 'purpose': 'At its input'}],
+        )
+        self.assertEqual(added['added'], 1)
+        [row] = self.use('get_power_profile', project_id=module)['companions']
+        self.assertEqual(row['purpose'], 'At its input')
+        board = self.use('create_project', name='Board', parts=[{'uses_project': module, 'quantity': 2}])['project_id']
+        groups = self.use('get_project_companions', project_id=board)['parts']
+        self.assertEqual(groups[0]['companions'][0]['needed'], 2)
+        # What the user saves stays.
+        self.call('PUT', f'projects/{module}/profile', data={'profile': {'inputs': [{'key': 'VIN', 'label': 'In'}]}})
+        message = self.use_wrongly('set_power_profile', project_id=module, profile={'inputs': []})
+        self.assertIn('stays', message)

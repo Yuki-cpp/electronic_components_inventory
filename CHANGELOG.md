@@ -7,6 +7,38 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Power profiles:** a part, or a project that you use in others, can say how it takes and gives power: several inputs such as
+  VIN and VBAT, each with its voltage range and current, the rails it makes, and parameters that each project chooses, such as
+  the output voltage of an adjustable regulator. Start from a template for an LED, a regulator, a microcontroller, a battery or a
+  USB-C socket. Fields take a value or a formula, and **Try it** shows the result before you save.
+- **Scripts in profiles:** for what a formula cannot say, such as an efficiency that drops at light loads, a profile can have a
+  short script in a small part of Python. It runs in the app's own interpreter, which cannot read files or use the network.
+- **Companions that follow the project:** a companion part can have a formula, such as the resistor of an LED from the voltage
+  of its rail, and a condition, such as a bulk capacitor only above 12 V. A project's new **Companions** tab works them out for
+  that project, matches them with your stock, and adds the missing ones in one go. It counts the pieces, so one capacitor on
+  the list does not pass for three, and you can say that a project does without one.
+  A companion with only a name, such as an 8 MHz crystal, is found by the words in a part's description, or you choose its part.
+- **Connect what fits:** on a project's power page, one button puts each input on the rail whose voltage suits it, wherever
+  only one does. The page also lists everything that needs attention in one place, such as an overloaded rail, a voltage that a
+  part cannot take, or a part on no rail.
+- **Projects get tabs:** Parts, Power, Companions and Calculators. The calculators of a project list its parts that need one and
+  open with what the project knows.
+- **Home page:** your projects in work, what runs low and shortcuts, on the first page you see.
+- **Looks:** choose one of twelve, each in light and dark, under Appearance in the menu or in Settings, which shows a small
+  preview of each. Classic is the look the app always had. Graphite, Blueprint, Solder, Phosphor and High contrast change the
+  colors. Sketch, drawn by hand with the lettering of Excalidraw, Circuit board, Datasheet, Retro desktop, Pop and Cloud also
+  change the shape of buttons, fields and cards.
+- **Colors for the looks:** Phosphor, Sketch, Circuit board, Datasheet, Retro desktop, Pop and Cloud come in several colors, such as
+  Sketch in orange or a Circuit board in blue, red, purple or black. Choose one below the preview of the look, or under Appearance.
+- **Pins and load switches:** an output in a power profile can pass its input on, such as a pin of a microcontroller that feeds a
+  sensor. It gives the voltage of its input, without the warnings of a regulator.
+- **Only the outputs you use:** when a part has several outputs, such as the pins of a microcontroller, they start switched off in a
+  project. Tick the ones it uses on its power page, and only these make supply rails. A part with one output, such as a regulator,
+  still makes its rail by itself.
+- **Companions right when you add a part:** after you add parts to a project, the app offers what they need around them. Tick
+  what you want, and choose which part of your stock to use where several suit.
+- **AI agents** can read, try and set power profiles, choose the parameters of a part in a project, connect its
+  power, see a project's companions, and add companions to a project that others use. As with datasheet values, they never change a profile that you made or checked.
 - **AI agents:** an agent such as Claude Code can use your inventory, for example to answer "what can I build with what I
   own?", choose parts for a design, or fill a project's parts list, power budget and the refill list. Make a key for each agent in Settings >
   Agents, and remove it there at any time. An agent never sees your password or supplier keys and cannot order anything.
@@ -81,13 +113,26 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Projects are in the menu next to the inventory**, with the ones you are working on listed under them.
+- **Settings > Suppliers** has one tab for each supplier, with its mark and whether it is connected. The KiCad sources and files
+  have their own tab there.
+- **The power page** shows the rails as a tree with what is on each one, and every input and output of a part.
+- **Undo after removing a part from a project** also brings back its other inputs, the rails of all its outputs and its parameters.
 - **A page for each part:** the panel beside the list now only has what you need most: the main values, the stock, the
-  symbol, and buttons to get the datasheet and the footprint. "Details" opens a page with everything about the part, where
-  you also edit, copy or delete it. The arrow keys go through the filtered list there too.
+  symbol, and buttons to get the datasheet and the footprint. "Details" opens a page with four tabs. Overview has the stock
+  and the symbol, footprint and 3D model. Specifications has all values, Projects has the power profile, the companion parts and
+  the projects that use the part, and Files and history has the datasheet, the KiCad files and the stock history.
+- **Adding parts to a project** has a window of its own: search or browse your inventory by type, choose several parts with their
+  quantities, and add them together.
+
+### Removed
+
+- Folding the sections of a part's details. The page of a part has tabs instead.
 
 ### Fixed
 
 - Tantalum capacitors from a supplier could be filled in as aluminum electrolytic ones.
+- AI agents could miss or misread special characters, such as Ω and µ, in some datasheets.
 
 ## [1.1.0] - 2026-12-28
 

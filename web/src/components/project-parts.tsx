@@ -72,6 +72,8 @@ interface Removed {
   load: SavedLoad | null
   /** The rail it made, if that has stayed. */
   made_rail: number | null
+  /** Its other inputs, the rails of all its outputs and what the project chose for it. */
+  restore?: unknown
 }
 
 export function ProjectParts({ data }: { data: ProjectDetails }) {
@@ -79,12 +81,12 @@ export function ProjectParts({ data }: { data: ProjectDetails }) {
   const change = useChange(({ id, ...body }: { id: number; quantity?: number; note?: string; component_id?: string }) =>
     request(`projects/${project.id}/parts/${id}`, { method: 'PATCH', body }),
   )
-  const bringBack = useChange(async ({ line, load, made_rail }: { line: ProjectLine } & Removed) => {
+  const bringBack = useChange(async ({ line, load, made_rail, restore }: { line: ProjectLine } & Removed) => {
     const { component, module, part_number, description, note, quantity } = line
     const part = module ? { module_id: module.id } : component ? { component_id: component.id } : { part_number, description }
     const { ids } = await request<{ ids: number[] }>(`projects/${project.id}/parts`, {
       method: 'POST',
-      body: { parts: [{ ...part, note, quantity, made_rail }] },
+      body: { parts: [{ ...part, note, quantity, ...(restore ? { restore } : { made_rail }) }] },
     })
     if (load) await saveLoad(project.id, ids[0], loadInput(load))
   })
@@ -114,10 +116,10 @@ export function ProjectParts({ data }: { data: ProjectDetails }) {
           }
           onRemove={() =>
             remove.mutate(line, {
-              onSuccess: ({ message, load, made_rail }) =>
+              onSuccess: ({ message, load, made_rail, restore }) =>
                 void toast.success(message, {
                   duration: 15_000,
-                  action: { label: 'Undo', onClick: () => bringBack.mutate({ line, load, made_rail }) },
+                  action: { label: 'Undo', onClick: () => bringBack.mutate({ line, load, made_rail, restore }) },
                 }),
             })
           }

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, Empty, LoadingRows, OutLink, Page, PageHeader, Problem } from '@/components/common'
+import { ProjectNav } from '@/components/project-nav'
 import { ProjectSupply } from '@/components/project-supply'
 import { PowerSummary } from '@/components/power-summary'
 import { AddParts } from '@/components/project-add'
@@ -83,15 +84,19 @@ function Details({ data, units, isLoading, onUnits }: { data: ProjectDetails; un
         </Button>
         <DeleteProject project={project} />
       </PageHeader>
+      <ProjectNav project={project.id} />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0 space-y-4">
           {lines.length > 0 && <CanBuild data={data} units={units} isLoading={isLoading} onUnits={onUnits} />}
-          <AddParts project={project.id} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-semibold">Parts for one unit</h2>
+            <AddParts project={project.id} />
+          </div>
           {lines.length ? (
             <ProjectParts data={data} />
           ) : (
             <Empty icon={ClipboardListIcon} title="No parts yet">
-              Add the parts for one unit above. You can also tick parts in <Link to="/parts">the parts list</Link> and choose
+              Choose “Add parts” to pick them from your inventory, or paste a list. You can also tick parts in <Link to="/parts">the parts list</Link> and choose
               “Add to a project”.
             </Empty>
           )}

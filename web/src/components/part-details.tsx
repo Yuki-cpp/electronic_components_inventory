@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ColumnsIcon,
@@ -22,14 +21,13 @@ import { lazy, Suspense, useId, useState, type FormEvent, type ReactNode } from 
 import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
 
-import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Problem } from '@/components/common'
+import { BusyButton, ConfirmDialog, LoadingRows, Problem } from '@/components/common'
 import { FindButton } from '@/components/find-button'
 import { useDatasheetFetch, useFetchFiles } from '@/components/part-files'
 import { ListTick } from '@/components/part-marks'
 import { showDelta, showTime, useUndo } from '@/components/stock-history'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,7 +37,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { apiUrl, request } from '@/lib/api'
 import { summarize } from '@/lib/cad-sites'
-import { useStored } from '@/lib/hooks'
 import { useApp, useChange, usePart, useRestore } from '@/lib/queries'
 import { compareUrl, detailsUrl, safeUrl } from '@/lib/text'
 import type { Part, PartDetails as Loaded, StockChange } from '@/lib/types'
@@ -137,7 +134,7 @@ function Summary({ part, last }: { part: Part; last?: StockChange }) {
   )
 }
 
-function MainValues({ specs }: { specs: Part['specs'] }) {
+export function MainValues({ specs }: { specs: Part['specs'] }) {
   return (
     <dl aria-label="Main values" className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-x-4 gap-y-3">
       {specs.map(([label, value]) => (
@@ -150,39 +147,15 @@ function MainValues({ specs }: { specs: Part['specs'] }) {
   )
 }
 
-/** Folds down to its title. A folded section stays folded for every part, and nothing in it is loaded. */
+/** A card with a title, on the page of a part. */
 export function Section({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
-  const [isOpen, setIsOpen] = useStored(`page-section-open-${title}`, true)
   return (
-    <Collapsible asChild open={isOpen} onOpenChange={setIsOpen}>
-      <section aria-label={title} className={cn('rounded-xl border bg-card px-5 py-2', className)}>
-        <h3 className="text-sm font-semibold">
-          <CollapsibleTrigger className="group flex min-h-11 w-full items-center justify-between gap-2 rounded text-left outline-none hover:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
-            {title}
-            <ChevronDownIcon
-              className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=closed]:-rotate-90 motion-reduce:transition-none"
-              aria-hidden
-            />
-          </CollapsibleTrigger>
-        </h3>
-        <CollapsibleContent className="space-y-3 pt-2 pb-3">{children}</CollapsibleContent>
-      </section>
-    </Collapsible>
-  )
-}
-
-export function Definitions({ rows }: { rows: [string, ReactNode][] }) {
-  return (
-    <dl className="grid gap-y-2 text-sm">
-      {rows.map(([label, value], index) => (
-        <div key={index} className="grid grid-cols-[minmax(7rem,2fr)_3fr] gap-3">
-          <dt className="text-muted-foreground wrap-anywhere">{label}</dt>
-          <dd className="wrap-anywhere">
-            {typeof value === 'string' && safeUrl(value) ? <OutLink href={value}>{value}</OutLink> : value}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <section aria-label={title} data-slot="section" className={cn('min-w-0 rounded-xl border bg-card p-5', className)}>
+      <h2 className="text-sm font-semibold">{title}</h2>
+      <div data-slot="section-content" className="space-y-3 pt-3">
+        {children}
+      </div>
+    </section>
   )
 }
 
@@ -228,7 +201,7 @@ export function DatasheetButton({ part }: { part: Part }) {
   )
 }
 
-function GetFootprint({ part }: { part: Part }) {
+export function GetFootprint({ part }: { part: Part }) {
   const fetchThem = useFetchFiles(part, {
     onSuccess: ({ sites }) => {
       const text = sites.map(summarize).join(' ')

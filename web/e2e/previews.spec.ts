@@ -4,45 +4,25 @@ import { expect, test } from './fixtures'
 
 const CHIP = '/parts/details?selected=STM32F103C8T6'
 const details = (page: Page) => page.getByRole('main')
-const kicad = (page: Page) => details(page).getByRole('region', { name: 'KiCad files' })
+const kicad = (page: Page) => details(page).getByRole('region', { name: 'Symbol, footprint and 3D model' })
 const heavy = /preview|drawing|model|occt|wasm/
 
-test('nothing for the previews is loaded until they come into view, and the 3D viewer only when chosen', async ({ page, open }) => {
+test('nothing for the previews is loaded on other tabs, and the 3D viewer only when chosen', async ({ page, open }) => {
   const asked: string[] = []
   page.on('request', (request) => {
     if (heavy.test(request.url())) asked.push(new URL(request.url()).pathname)
   })
-  await page.setViewportSize({ width: 1000, height: 600 })
-  await open(CHIP)
-  await expect(details(page).getByRole('heading', { name: 'STM32F103C8T6' })).toBeVisible()
-  await expect(kicad(page)).toBeAttached()
+  await open(CHIP + '&tab=files')
+  await expect(details(page).getByRole('region', { name: 'KiCad files' })).toBeVisible()
   await page.waitForLoadState('networkidle')
   expect(asked).toEqual([])
-  await kicad(page).scrollIntoViewIfNeeded()
+  await details(page).getByRole('link', { name: 'Overview' }).click()
   await expect(page.getByRole('img', { name: 'Symbol of STM32F103C8T6' })).toBeVisible()
   await page.waitForLoadState('networkidle')
   expect(asked.filter((path) => /occt|wasm|model/.test(path))).toEqual([])
   await kicad(page).getByRole('button', { name: '3D model', exact: true }).click()
   await expect(page.getByRole('img', { name: '3D model of STM32F103C8T6' })).toBeVisible({ timeout: 20_000 })
   expect(asked.some((path) => path.endsWith('.wasm'))).toBe(true)
-})
-
-test('a folded section loads no previews', async ({ page, open }) => {
-  await open('/parts/details?selected=SS14')
-  await kicad(page).getByRole('button', { name: 'KiCad files', exact: true }).click()
-  const asked: string[] = []
-  page.on('request', (request) => {
-    if (heavy.test(request.url())) asked.push(new URL(request.url()).pathname)
-  })
-  await open(CHIP)
-  const heading = kicad(page).getByRole('button', { name: 'KiCad files', exact: true })
-  await heading.scrollIntoViewIfNeeded()
-  await expect(heading).toBeInViewport()
-  await page.waitForLoadState('networkidle')
-  expect(asked).toEqual([])
-  await heading.click()
-  await kicad(page).getByText('Get KiCad files from').scrollIntoViewIfNeeded()
-  await expect(page.getByRole('img', { name: 'Symbol of STM32F103C8T6' })).toBeVisible()
 })
 
 test('the symbol, footprint and 3D model show, and can be enlarged', async ({ page, open }) => {
@@ -106,8 +86,11 @@ test('a new file with the same name replaces the preview', async ({ page, open, 
   await expect(page.getByRole('img', { name: 'Symbol of AMS1117-3.3' })).toContainText('Demo')
   const { readFile } = await import('node:fs/promises')
   const symbol = (await readFile(`${app.folder}/samples/demo.kicad_sym`, 'utf-8')).replace('"Value" "Demo"', '"Value" "Newer"')
+  await details(page).getByRole('link', { name: 'Files and history' }).click()
   const input = details(page).locator('input[type=file]').first()
   await input.setInputFiles({ name: 'demo.kicad_sym', mimeType: 'text/plain', buffer: Buffer.from(symbol) })
+  await expect(page.getByText(/^Added/).first()).toBeVisible()
+  await details(page).getByRole('link', { name: 'Overview' }).click()
   await expect(page.getByRole('img', { name: 'Symbol of AMS1117-3.3' })).toContainText('Newer')
 })
 

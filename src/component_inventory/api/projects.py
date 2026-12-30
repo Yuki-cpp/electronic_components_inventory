@@ -4,14 +4,16 @@ import io
 import json
 import re
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, request, send_file
 
 from ..database import get_db
 from ..forms import whole_number
 from ..part_data import FIELDS, KIND_OF, DataError, describe_kinds, value_input, value_text
+from ..part_profiles import line_params
 from ..parts import find_by_part_number, find_components, get_component
-from ..power import get_load
+from ..power import LOAD_COLUMNS, get_load, list_rails
 from ..power_sources import (
     SUPPLY_FIELDS,
     describe_supply,
@@ -19,10 +21,12 @@ from ..power_sources import (
     load_project_values,
     release_rail,
     save_project_values,
+    set_opted_out,
     suggest_project_values,
     sync_rails,
     take_over_rail,
 )
+from ..project_companions import load_covered, load_skipped, set_covered, set_skipped
 from ..projects import (
     MAX_DELETED,
     MAX_LINES,
@@ -270,10 +274,63 @@ def add_lines(project_id, form):
         if text_field(row, 'made_rail').isdecimal():
             # Undo after removing a part whose rail has stayed.
             take_over_rail(db, project_id, int(row['made_rail']), line_id)
+        if isinstance(row.get('restore'), dict):
+            restore_power(db, project_id, line_id, row['restore'])
     sync_rails(db, project_id)
     touch(db, project_id)
     db.commit()
     return {'message': f'Added {count_parts(len(set(ids)))}.', 'ids': ids}
+
+
+def plain_amount(value):
+    """Return a current or a percent that Undo sent back, if it is one, as it was saved: a plain number."""
+    if not isinstance(value, str) or len(value) > 30:
+        return None
+    try:
+        number = Decimal(value)
+    except InvalidOperation:
+        return None
+    return value if number.is_finite() and 0 <= number <= 1000 else None
+
+
+def restore_power(db, project_id, line_id, saved):
+    """Bring back what a part that was removed had in the power budget: its parameters, inputs and rails."""
+    rails = {rail['id'] for rail in list_rails(project_id)}
+    saved = {key: value for key, value in saved.items() if isinstance(value, dict if key == 'params' else list)}
+    for rail_id in saved.get('made_rails', []):
+        if isinstance(rail_id, int) and rail_id in rails:
+            take_over_rail(db, project_id, rail_id, line_id)
+    for row in saved.get('inputs', []):
+        if not isinstance(row, dict) or not isinstance(row.get('input_key'), str) or not row['input_key']:
+            continue
+        values = [plain_amount(row.get(name)) for name in LOAD_COLUMNS[1:]]
+        rail_id = row.get('rail_id') if row.get('rail_id') in rails else None
+        db.execute(
+            'INSERT OR REPLACE INTO project_inputs (line_id, input_key, rail_id, current_a, sleep_current_a, '
+            'active_percent) VALUES (?, ?, ?, ?, ?, ?)',
+            (line_id, row['input_key'][:40], rail_id, *values),
+        )
+    for key in saved.get('opted_out', []):
+        if isinstance(key, str) and len(key) <= 40:
+            set_opted_out(db, line_id, True, key)
+    for key in saved.get('opted_in', []):
+        if isinstance(key, str) and len(key) <= 40:
+            set_opted_out(db, line_id, False, key)
+    for key in saved.get('skipped', []):
+        if isinstance(key, str) and len(key) <= 300:
+            set_skipped(db, line_id, key, True)
+    lines = {row['id'] for row in db.execute('SELECT id FROM project_parts WHERE project_id = ?', (project_id,))}
+    for row in saved.get('covers', []):
+        # None stands for the part that comes back.
+        if not isinstance(row, dict) or not isinstance(row.get('key'), str) or len(row['key']) > 300:
+            continue
+        owner, covered_by = (row.get(name) or line_id for name in ('line_id', 'covered_by'))
+        if owner in lines and covered_by in lines and owner != covered_by:
+            set_covered(db, owner, row['key'], covered_by)
+    params = saved.get('params')
+    if isinstance(params, dict):
+        clean = {key: value for key, value in params.items() if isinstance(key, str) and isinstance(value, str)}
+        db.execute('UPDATE project_parts SET params = ? WHERE id = ?', (json.dumps(clean), line_id))
 
 
 @bp.post('/read-list')
@@ -342,16 +399,49 @@ def remove_part(project_id, line_id):
     line = require_line(project_id, line_id)
     load, rail = get_load(line_id), find_made_rail(line_id)
     db = get_db()
-    if rail and release_rail(db, rail):
+    kept = []
+    for made in db.execute('SELECT * FROM project_rails WHERE line_id = ? ORDER BY id', (line_id,)).fetchall():
+        if not release_rail(db, dict(made)):
+            kept.append(made['id'])
+    if rail and rail['id'] not in kept:
         rail = None
+    inputs = [
+        {key: row[key] for key in ('input_key', 'rail_id', 'current_a', 'sleep_current_a', 'active_percent')}
+        for row in db.execute('SELECT * FROM project_inputs WHERE line_id = ?', (line_id,))
+    ]
+    # The rails that the user deleted, so that Undo does not make them again.
+    opted_out = [
+        row['output_key']
+        for row in db.execute('SELECT output_key FROM project_rails_off WHERE line_id = ?', (line_id,))
+    ]
+    if db.execute('SELECT 1 FROM project_loads WHERE line_id = ? AND no_rail = 1', (line_id,)).fetchone():
+        opted_out.append('')
+    opted_in = [
+        row['output_key'] for row in db.execute('SELECT output_key FROM project_rails_on WHERE line_id = ?', (line_id,))
+    ]
+    skipped = [key for owner, key in load_skipped(project_id) if owner == line_id]
+    covers = [
+        {'line_id': None if owner == line_id else owner, 'key': key, 'covered_by': None if by == line_id else by}
+        for (owner, key), by in load_covered(project_id).items()
+        if line_id in (owner, by)
+    ]
     db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
     touch(db, project_id)
     db.commit()
-    # What it draws and the rail it made are sent along, so that Undo can bring that back too.
+    # What it draws and the rails it made are sent along, so that Undo can bring that back too.
     return {
         'message': f'{line["component_id"] or line["part_number"]} was removed from the project.',
         'load': load,
         'made_rail': rail and rail['id'],
+        'restore': {
+            'made_rails': kept,
+            'inputs': inputs,
+            'params': line_params(line),
+            'opted_out': opted_out,
+            'opted_in': opted_in,
+            'skipped': skipped,
+            'covers': covers,
+        },
     }
 
 

@@ -2,8 +2,10 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { request } from './api'
+import type { ProfileParam } from './profiles'
 
-export type RailKind = 'source' | 'linear' | 'switching'
+/** Passthrough: gives the voltage of its input, such as a pin of a microcontroller or a load switch. */
+export type RailKind = 'source' | 'linear' | 'switching' | 'passthrough'
 
 /** A supply of the project. What was entered is decimal text in amperes, volts and percent. */
 export interface Rail {
@@ -20,6 +22,8 @@ export interface Rail {
   usable_percent: string | null
   /** The part or project of this project that makes it, and its name. */
   line_id: number | null
+  /** Which of its outputs: none for the first. */
+  output_key: string
   made_by: string | null
   /** What cannot work about it. */
   warnings: string[]
@@ -34,6 +38,8 @@ export interface Rail {
   percent: number | null
   /** What its regulator turns into heat. The source has none. */
   heat_w: number | null
+  /** What its part takes from the rail that feeds it. */
+  taken_a: number | null
   /** How long its battery lasts, if it has one and a load. */
   battery_hours: number | null
   state: 'ok' | 'nearly-full' | 'over' | 'no-limit'
@@ -61,6 +67,49 @@ export interface Load extends SavedLoad {
   known: (Omit<SavedLoad, 'rail_id'> & { project: string }) | null
   /** Set for a part that gives power, or seems to. */
   supply: Supply | null
+  /** Where its inputs and outputs come from. */
+  profile: { is_own: boolean; has_values: boolean; agent: string; is_checked: boolean; has_script: boolean }
+  /** What its profile leaves to each project, and what this one chose. */
+  params: (ProfileParam & { value: string })[]
+  inputs: LineInput[]
+  outputs: LineOutput[]
+  warnings: string[]
+  /** Mistakes in its formulas or script. */
+  problems: string[]
+}
+
+type Currents = Record<'current_a' | 'sleep_current_a' | 'active_percent', string | null>
+
+/** One input of a part: its rail, and what one piece draws there, by its profile or as typed. */
+export interface LineInput {
+  /** None for a part without inputs of its own, which has one. */
+  key: string
+  label: string
+  rail_id: number | null
+  typed: Currents
+  profile: Currents
+  /** What counts: what was typed, or else the profile. */
+  effective: Currents
+  is_typed: boolean
+  min_v: string | null
+  max_v: string | null
+  /** The rails whose voltage suits it. */
+  fitting: number[]
+}
+
+/** One output of a part, with the rail it makes or what it still needs for that. */
+export interface LineOutput {
+  key: string
+  /** How the rail it makes knows it: none for the first. */
+  stored_key: string
+  label: string
+  kind: RailKind | ''
+  from: string
+  rail: Supply['rail']
+  missing: string[]
+  rail_id: number | null
+  /** Whether this project wants its rail. */
+  is_used: boolean
 }
 
 /** What a part gives, by its datasheet values. */
@@ -79,11 +128,24 @@ export interface PowerBudget {
   rails: Rail[]
   loads: Load[]
   battery_hours: number | null
+  /** Why the numbers as a whole are not right. */
+  problems: string[]
+  checks: Check[]
+}
+
+/** Something about a part or a rail that needs attention. */
+export interface Check {
+  about: string
+  rail_id: number | null
+  line_id: number | null
+  text: string
 }
 
 export type LoadInput = Partial<Record<keyof SavedLoad, string>> & {
   /** Brings back the rail of a part after it was deleted. */
   makes_rail?: boolean
+  /** Which output's rail. */
+  output_key?: string
 }
 
 export const usePower = (project: string) =>
@@ -92,8 +154,14 @@ export const usePower = (project: string) =>
     queryFn: ({ signal }) => request<PowerBudget>(`projects/${encodeURIComponent(project)}/power`, { signal }),
   })
 
-export const saveLoad = (project: number | string, line: number, body: LoadInput) =>
-  request(`projects/${project}/power/loads/${line}`, { method: 'PATCH', body })
+export const saveLoad = (project: number | string, line: number, body: LoadInput, input = '') =>
+  request(input ? `projects/${project}/power/inputs/${line}/${encodeURIComponent(input)}` : `projects/${project}/power/loads/${line}`, {
+    method: 'PATCH',
+    body,
+  })
+
+export const saveParams = (project: number | string, line: number, params: Record<string, string>) =>
+  request(`projects/${project}/power/params/${line}`, { method: 'PUT', body: { params } })
 
 const PASSIVE = new Set(['Resistors', 'Capacitors', 'Inductors'])
 

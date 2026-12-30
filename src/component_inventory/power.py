@@ -86,7 +86,7 @@ def input_current(rail, voltage_in, current):
     if rail['kind'] == 'switching':
         efficiency = number(rail['efficiency_percent'], HUNDRED) / HUNDRED
         return number(rail['voltage_v']) * current / (voltage_in * efficiency) + own
-    # A linear regulator passes the current on, and turns the voltage it takes off into heat.
+    # The others pass the current on, and turn the voltage that a linear regulator takes off into heat.
     return current + own
 
 
@@ -172,6 +172,8 @@ def power_budget(rails, loads):
             'limited_by': limited_by,
             'percent': percent,
             'heat_w': heat.get(key),
+            # What it takes from the rail that feeds it.
+            'taken_a': taken.get(key),
             'state': rail_state(percent, limit),
             'battery_hours': battery_life(rail, average[key]),
         }

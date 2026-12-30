@@ -133,6 +133,19 @@ sign out or do not use it for 30 days.
 | `--server` | Runs for other devices on a machine of its own, like the Docker image, on port 8765 |
 | `--host-name NAME` | With `--server`: also answers under this name |
 
+### Looks
+
+Choose how the app looks with **Appearance** at the bottom of the menu, or in **Settings > Appearance**, which shows a preview
+of each look. Each one has a light and a dark mode, and the choice is kept on that browser.
+
+- **Classic**, the look it always had, **Graphite**, **Blueprint**, **Solder**, **Phosphor** and **High contrast** differ in
+  their colors, corners and font.
+- **Sketch**, drawn by hand like in Excalidraw, **Circuit board**, **Datasheet**, **Retro desktop**, **Pop** and **Cloud** also
+  change the shape of buttons, fields and cards.
+
+Phosphor and all looks in the second group come in several colors, such as Sketch in orange or a Circuit board in blue, red,
+purple or black. Click a color under the preview of the look. Each look remembers its own.
+
 ### Your data
 
 Everything is in one folder, also shown under **Settings**.
@@ -277,12 +290,17 @@ This panel opens beside the list, or on top of it on a small screen. The left an
 next part, and Escape closes it. Beside the list, drag its left edge to change the width, or double-click it for the
 usual width.
 
-Choose **Details** in the panel for a page with everything about the part: its specifications, datasheet values, companion
-parts, files, projects and stock history. This is also where you edit, copy or delete it. The arrow keys work there too, with
-the same filters, and Escape goes back to the list. Click the title of a section to fold it away. It stays folded for every
-part until you open it again.
+Choose **Details** in the panel for a page with everything about the part, in four tabs:
 
-![The page of a part, with its stock, companion parts and KiCad files](docs/screenshots/part-details.png)
+- **Overview:** the main values, the stock, and its symbol, footprint and 3D model.
+- **Specifications:** all of them, with your custom fields and the datasheet values.
+- **Projects:** the projects that use it, its power profile and its companion parts.
+- **Files and history:** its datasheet and KiCad files, to fetch, add or remove, and the stock history.
+
+This is also where you edit, copy or delete it. The arrow keys go to the next part on the same tab, with the same filters, and
+Escape goes back to the list.
+
+![The overview of a part, with its stock and its symbol](docs/screenshots/part-details.png)
 
 **Stock history** in the details lists the last 50 changes, with your notes. **Undo** takes a change back by the same number
 of pieces, so later changes stay. Changes from before the app had this list are not in it.
@@ -301,7 +319,15 @@ To add a part like one you have, open the **⋯** menu in its details and choose
 
 ### Projects
 
-A project lists the parts that **one unit** needs. Search for parts in your inventory, or add a part number you do not own yet.
+Projects have their own group in the menu, next to the inventory, with the ones you are working on one click away. The
+**Home** page shows them with what runs low. Each project has four tabs: **Parts**, **Power**, **Companions** and
+**Calculators**.
+
+A project lists the parts that **one unit** needs. **Add parts** opens your inventory: search it or choose a type, click each
+part you want, and add them all together. Click a part again for one more, or press Enter to choose the first one of the list.
+A part number that you do not own yet can be added too. When the new parts need others around them, the app then offers those
+[companion parts](#companion-parts). Tick what you want, and choose the part where several in your stock suit.
+
 **Paste a list** takes one part on each line, such as `4x 10k 0603`, or rows copied from a spreadsheet or CSV file. Check what
 the app found before you add it. When you later add or import a part with a listed number, the project uses it from then on.
 
@@ -312,8 +338,8 @@ what is on order already. Each project is checked on its own: parts are not set 
 **Build** lists the parts by storage location. Tick them off as you collect them, and change a number if you used more or fewer.
 **Take the parts from the stock** then changes the stock. Undo a build on the project's page, not in the history of a part.
 
-A project can also be a part of another one, such as a buck converter that you use in several designs. Search for its name where
-you add parts. Its own parts then count when you check the stock, refill and build.
+A project can also be a part of another one, such as a buck converter that you use in several designs. Choose it under **My
+projects** where you add parts. Its own parts then count when you check the stock, refill and build.
 
 Large photos are made smaller before they are saved. A deleted project can be restored from the list of projects, which keeps
 the last ten.
@@ -348,9 +374,57 @@ to be safe. Efficiency also drops when a switching regulator has little to do.
 
 ![A power budget, with the battery life, the load on each rail and what each part draws](docs/screenshots/power-budget.png)
 
+#### Power profiles
+
+A **power profile** says how a part, or a project that you use in others, takes and gives power. Open it with **Power profile**
+in the details of a part, or **Give it a power profile** on a project's page. Start from a template, such as an LED, a fixed or
+adjustable regulator, a microcontroller, a battery or a USB-C socket, and change what differs.
+
+- **Inputs:** one for each supply pin, such as VIN and VBAT, each with its voltage range and what one piece draws there: its
+  current, its current asleep, and how much of the time it is active. A project chooses a rail for each input. **Connect
+  what fits** on its power page chooses it wherever only one rail suits the voltage range.
+- **Outputs:** the rails that it makes, each from one of its inputs, with its voltage, its highest current and, for a switching
+  one, its efficiency. A part with an output makes that rail in every project you add it to. For a pin of a microcontroller or
+  a load switch, choose **Passes its input on**: it gives the voltage of its input. With several outputs, all of them start
+  off in a project. Tick the ones it uses on its power page.
+- **Parameters:** what each project chooses for it, such as the output voltage of an adjustable regulator or the clock of a
+  microcontroller. They show on the power page, under the part.
+- **Companion parts:** what it needs around it, as on any part. A companion can have a fixed value or a **formula**, and a
+  **condition**, such as a bulk capacitor only above 12 V. The **Companions** tab of a project works them out for that project
+  and adds the missing ones in one go.
+
+A field takes a value, such as `3.3 V` or `20 mA`, or a formula that starts with `=`, such as `=params.vout` or
+`=0.002 + 0.0003 * params.clock_mhz`. Formulas count in volts, amperes, ohms and farads. **Try it** shows what the profile gives
+for the voltages and parameters you enter, before you save it. Parts without a profile keep working as before: the app makes one
+from their datasheet values.
+
+##### Scripts
+
+For what a formula cannot say, a profile can have a short script. It is written in a small part of Python: numbers, text,
+lists, `if`, `for`, functions such as `min`, `max`, `round`, `sqrt` and `nearest(value, 'E24')`, and these names:
+
+- `params`, `inputs.VIN.voltage`, `inputs.VIN.connected`, `outputs.VOUT.current`, `values` (the datasheet values) and `pieces`.
+- `draw('VIN', current, sleep, active)` and `provide('VOUT', voltage, max_current, efficiency)` to set what the fields would.
+- `companion('Resistors', value, purpose)` to add a companion part, and `warn('…')` to show a warning on the power page.
+
+What a script sets with plain names, such as `efficiency = 90`, can be used in the formulas of the fields and of the companions.
+
+Dos:
+
+- Keep a script short, and use it for what depends on the project, such as an efficiency that drops at light loads.
+- Check for `None` before you use a voltage, because an input without a rail has none.
+
+Don'ts:
+
+- Do not expect a script to read files, use the network or import modules. It runs in the app's own interpreter, which only
+  knows the names above, and it stops after a set number of steps.
+- Do not rely on a script for safety. Check the datasheet where it matters.
+
 ### Calculators
 
-**Calculators** in the menu finds the best values you have in stock for a circuit, and shows how close they get:
+**Calculators** in the menu finds the best values you have in stock for a circuit, and shows how close they get. The
+**Calculators** tab of a project lists its parts that need one, and opens it with what the project knows, such as the voltage of
+the rail an LED is on:
 
 - **Voltage divider:** the two resistors for an output voltage.
 - **LED resistor:** the resistor for one LED or several in a row. It never suggests one that gives over 2% more current than
@@ -439,7 +513,9 @@ example, what you can build with the parts you own, to choose parts for a circui
 |---|---|
 | Read parts, stock, orders, datasheets, projects and the refill list, and use the calculators | Always |
 | Change projects, their power budgets and the refill list | Always |
-| Fill in the datasheet values and companion parts of a part | Always, but never over what you typed or checked |
+| Fill in the datasheet values, companion parts and power profile of a part | Always, but never over what you typed or checked |
+| Try a power profile, choose the parameters of a part in a project, and add companion parts to a project that others use | Always |
+| Connect the power of a project, choose the pins it uses, and mark companion parts that it has already or does without | Always |
 | Change the stock, also by building a project | Only with **May change the stock** |
 | See your password or supplier keys, order, create a DigiKey list or Mouser cart, delete a project, or add or delete parts, or change anything else about them | Never |
 
@@ -464,7 +540,7 @@ locations, it has only the `location`. The address can be a device on your netwo
 
 ### KiCad
 
-Open the details of a part and choose **Fetch from PartReel and EasyEDA** to look for its symbol, footprint and 3D model. Only files for
+Open the details of a part, and choose **Fetch from PartReel and EasyEDA** under **Files and history** to look for its symbol, footprint and 3D model. Only files for
 exactly its part number are added: the custom field `Manufacturer Part Number` if it has one, or else its ID. With a custom
 field `LCSC Part Number`, such as `C8734`, EasyEDA is asked for that part. To fetch files for many parts, tick them in the
 list and choose **Fetch KiCad files**. **Settings > Data > Fetch missing KiCad files** looks for every part that has no
@@ -486,7 +562,7 @@ A part can have files from several sources, whose style and quality differ. Choo
 part uses. The symbol, footprint and 3D model always come from the same source. Your own files are sorted by the website of
 their zip if the app recognizes it. Otherwise they are under **My files**, or the name you enter.
 
-![Fetched KiCad files in a part's details, with the list of sources and the 3D model](docs/screenshots/kicad-files.png)
+![Fetched KiCad files in a part's details, with the list of sources](docs/screenshots/kicad-files.png)
 
 The details then show the symbol, footprint and 3D model. Enlarge a preview to zoom in or to move it; drag a 3D model to
 turn it. This needs neither KiCad nor internet access. Previews are simplified and files can be wrong, so check them in

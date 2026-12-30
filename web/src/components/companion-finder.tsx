@@ -73,7 +73,7 @@ export function CompanionFinder({ parts, id, onChoose }: { parts: UsablePart[]; 
           <Empty icon={CpuIcon} title="No companion parts yet">
             <p>Add them in the details of {id}, or ask an AI agent to read its datasheet.</p>
             <Button asChild variant="outline" size="sm" className="mt-4 pointer-coarse:h-10">
-              <Link to={detailsUrl(id)}>Open {id}</Link>
+              <Link to={detailsUrl(id, 'tab=projects')}>Open {id}</Link>
             </Button>
           </Empty>
         ) : (

@@ -214,7 +214,9 @@ def init_db(db):
             note TEXT NOT NULL DEFAULT '',
             quantity INTEGER NOT NULL CHECK (quantity > 0),
             -- Another project that is used as a part of this one.
-            module_id INTEGER REFERENCES projects(id) ON DELETE SET NULL
+            module_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+            -- What this project sets for the parameters of the part's profile, as JSON.
+            params TEXT NOT NULL DEFAULT '{}'
         );
         -- What a project gives when another one uses it as a power source, with the names of part_values.
         CREATE TABLE IF NOT EXISTS project_values (
@@ -255,7 +257,8 @@ def init_db(db):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
             name TEXT NOT NULL,
-            kind TEXT NOT NULL CHECK (kind IN ('source', 'linear', 'switching')),
+            -- source, linear, switching or passthrough
+            kind TEXT NOT NULL,
             fed_by INTEGER REFERENCES project_rails(id) ON DELETE CASCADE,
             voltage_v TEXT NOT NULL,
             max_current_a TEXT,
@@ -264,7 +267,15 @@ def init_db(db):
             battery_mah TEXT,
             usable_percent TEXT,
             line_id INTEGER REFERENCES project_parts(id) ON DELETE SET NULL,
-            typed TEXT NOT NULL DEFAULT ''
+            typed TEXT NOT NULL DEFAULT '',
+            -- Which output of the part makes it. The first one has none.
+            output_key TEXT NOT NULL DEFAULT ''
+        );
+        -- The outputs that the user chose, of parts whose outputs only make a rail when they are chosen.
+        CREATE TABLE IF NOT EXISTS project_rails_on (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            output_key TEXT NOT NULL,
+            PRIMARY KEY (line_id, output_key)
         );
         -- What one piece of a part draws, and from which rail.
         CREATE TABLE IF NOT EXISTS project_loads (
@@ -305,7 +316,79 @@ def init_db(db):
             agent TEXT NOT NULL DEFAULT '',
             source TEXT NOT NULL DEFAULT '',
             page INTEGER,
+            is_checked INTEGER NOT NULL DEFAULT 1,
+            -- Only needed when this formula is true, such as inputs.VIN.voltage > 12.
+            condition TEXT NOT NULL DEFAULT '',
+            -- The value worked out in each project, instead of value and highest.
+            formula TEXT NOT NULL DEFAULT '',
+            tolerance_percent TEXT
+        );
+        -- What a part needs and gives in projects, as JSON: its inputs, outputs, parameters and script. A part without
+        -- one has the profile that its datasheet values stand for.
+        CREATE TABLE IF NOT EXISTS part_profiles (
+            component_id TEXT PRIMARY KEY REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            profile TEXT NOT NULL,
+            agent TEXT NOT NULL DEFAULT '',
+            is_checked INTEGER NOT NULL DEFAULT 1,
+            changed_at TEXT NOT NULL
+        );
+        -- The same for a project that other projects use as a part.
+        CREATE TABLE IF NOT EXISTS project_profiles (
+            project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+            profile TEXT NOT NULL,
+            agent TEXT NOT NULL DEFAULT '',
+            changed_at TEXT NOT NULL
+        );
+        -- The inputs of a part beyond its first, which is in project_loads: their rail, and what one piece draws there,
+        -- if the user typed it rather than taking it from the profile.
+        CREATE TABLE IF NOT EXISTS project_inputs (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            input_key TEXT NOT NULL,
+            rail_id INTEGER REFERENCES project_rails(id) ON DELETE SET NULL,
+            current_a TEXT,
+            sleep_current_a TEXT,
+            active_percent TEXT,
+            PRIMARY KEY (line_id, input_key)
+        );
+        -- The outputs of a part beyond its first whose rail the user deleted, so that it is not made again.
+        CREATE TABLE IF NOT EXISTS project_rails_off (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            output_key TEXT NOT NULL,
+            PRIMARY KEY (line_id, output_key)
+        );
+        -- The parts that a project needs around it when another project uses it, like part_companions.
+        CREATE TABLE IF NOT EXISTS project_companions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            type TEXT NOT NULL,
+            value TEXT,
+            highest TEXT,
+            rating TEXT,
+            part_id TEXT REFERENCES components(id) ON DELETE SET NULL ON UPDATE CASCADE,
+            name TEXT NOT NULL DEFAULT '',
+            purpose TEXT NOT NULL,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            condition TEXT NOT NULL DEFAULT '',
+            formula TEXT NOT NULL DEFAULT '',
+            tolerance_percent TEXT,
+            agent TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT '',
+            page INTEGER,
             is_checked INTEGER NOT NULL DEFAULT 1
+        );
+        -- The companions that a project does without. The key is the ID of the companion, or for one that a script
+        -- adds, its type and purpose.
+        CREATE TABLE IF NOT EXISTS skipped_companions (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            companion_key TEXT NOT NULL,
+            PRIMARY KEY (line_id, companion_key)
+        );
+        -- The line of a project that the user says is a companion, where the app cannot tell by itself.
+        CREATE TABLE IF NOT EXISTS covered_companions (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            companion_key TEXT NOT NULL,
+            covered_by INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            PRIMARY KEY (line_id, companion_key)
         );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
@@ -335,6 +418,8 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_part_companions_part ON part_companions(part_id);
         CREATE INDEX IF NOT EXISTS idx_build_parts_build ON build_parts(build_id);
         CREATE INDEX IF NOT EXISTS idx_build_parts_component ON build_parts(component_id);
+        CREATE INDEX IF NOT EXISTS idx_project_inputs_rail ON project_inputs(rail_id);
+        CREATE INDEX IF NOT EXISTS idx_project_companions_project ON project_companions(project_id);
         """
     )
     for statement in CAD_TABLES.values():
@@ -394,9 +479,18 @@ def init_db(db):
         ('project_rails', 'line_id', 'INTEGER REFERENCES project_parts(id) ON DELETE SET NULL'),
         ('project_rails', 'typed', "TEXT NOT NULL DEFAULT ''"),
         ('project_loads', 'no_rail', 'INTEGER NOT NULL DEFAULT 0'),
+        # Added after v1.1.0, for the profiles of parts.
+        ('project_parts', 'params', "TEXT NOT NULL DEFAULT '{}'"),
+        ('project_rails', 'output_key', "TEXT NOT NULL DEFAULT ''"),
+        ('part_companions', 'condition', "TEXT NOT NULL DEFAULT ''"),
+        ('part_companions', 'formula', "TEXT NOT NULL DEFAULT ''"),
+        ('part_companions', 'tolerance_percent', 'TEXT'),
     ):
         if column not in {row['name'] for row in db.execute(f'PRAGMA table_info({table})')}:
             db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
+    db.commit()
+    allow_other_rails(db)
+    drop_unchosen_rails(db)
     if 'source' not in {row['name'] for row in db.execute('PRAGMA table_info(component_cad)')}:
         add_cad_sources(db)
     db.execute("INSERT OR IGNORE INTO settings (name, value) VALUES ('instance_id', ?)", (secrets.token_hex(4),))
@@ -431,6 +525,47 @@ def add_type_columns(db):
         raise
     finally:
         db.execute('PRAGMA foreign_keys = ON')
+
+
+def allow_other_rails(db):
+    """Drop the rule of v1.1.0 that only allowed three kinds of rails. As for the parts, that takes a copy."""
+    schema = db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'project_rails'").fetchone()[0]
+    without = re.sub(r'\s*CHECK \(kind IN \([^)]*\)\)', '', schema)
+    if without == schema:
+        return
+    db.execute('PRAGMA foreign_keys = OFF')
+    try:
+        db.execute('BEGIN IMMEDIATE')
+        # Other tables name this one, and a rail names the one that feeds it. Both stay right, because the copy gets
+        # the old name back.
+        db.execute(re.sub(r'^CREATE TABLE "?project_rails"?', 'CREATE TABLE project_rails_new', without))
+        db.execute('INSERT INTO project_rails_new SELECT * FROM project_rails')
+        db.execute('DROP TABLE project_rails')
+        db.execute('ALTER TABLE project_rails_new RENAME TO project_rails')
+        if db.execute('PRAGMA foreign_key_check').fetchone():
+            raise sqlite3.IntegrityError('The inventory could not be upgraded.')
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        db.execute('PRAGMA foreign_keys = ON')
+
+
+def drop_unchosen_rails(db):
+    """Delete the rails that a part with several outputs made before the user had a choice, unless they are in use or
+    were changed. power_sources.py does the same whenever a project changes, so nothing else is lost here."""
+    db.execute(
+        """DELETE FROM project_rails WHERE line_id IS NOT NULL AND kind != 'source' AND typed = ''
+        AND (SELECT COUNT(*) FROM project_rails AS others
+            WHERE others.line_id = project_rails.line_id AND others.kind != 'source') > 1
+        AND NOT EXISTS (SELECT 1 FROM project_rails_on AS chosen
+            WHERE chosen.line_id = project_rails.line_id AND chosen.output_key = project_rails.output_key)
+        AND NOT EXISTS (SELECT 1 FROM project_rails AS fed WHERE fed.fed_by = project_rails.id)
+        AND NOT EXISTS (SELECT 1 FROM project_loads WHERE rail_id = project_rails.id)
+        AND NOT EXISTS (SELECT 1 FROM project_inputs WHERE rail_id = project_rails.id)"""
+    )
+    db.commit()
 
 
 def add_cad_sources(db):

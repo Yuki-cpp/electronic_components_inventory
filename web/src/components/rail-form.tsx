@@ -99,12 +99,13 @@ export function RailForm({ project, rails, loads, rail, line, onClose }: Props) 
           <Problem error={save.error} />
           <div className="grid gap-5 sm:grid-cols-2">
             {text('name', 'Name', isSource ? 'e.g. LiPo battery' : 'e.g. 3.3 V', true)}
-            {text('voltage_v', 'Voltage (V)', isSource ? 'e.g. 3.7' : 'e.g. 3.3', true)}
+            {text('voltage_v', 'Voltage (V)', isSource ? 'e.g. 3.7' : values.kind === 'passthrough' ? 'The same as what feeds it' : 'e.g. 3.3', values.kind !== 'passthrough')}
             {feeders.length > 0 &&
               choice('kind', 'Kind', [
                 ['source', 'Power source'],
                 ['linear', 'Linear regulator (LDO)'],
                 ['switching', 'Switching regulator'],
+                ['passthrough', 'Passes its input on (pin, load switch)'],
               ])}
             {!isSource && choice('fed_by', 'Fed by', feeders.map(({ id, name }) => [String(id), name]))}
             {text('max_current_a', 'Most current it can give', 'e.g. 500 mA')}
