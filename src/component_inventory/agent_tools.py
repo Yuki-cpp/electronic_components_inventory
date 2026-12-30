@@ -14,8 +14,8 @@ from typing import NamedTuple
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
-from .api.common import ApiError, read_form
-from .api.parts import adjust, list_attachments
+from .api.common import ApiError, is_yes, read_form
+from .api.parts import adjust, list_attachments, read_tags, save_tags
 from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
 from .api.profiles import cover, read_place, skip
 from .api.projects import (
@@ -626,6 +626,43 @@ def set_companion_parts(form, agent):
     with one_change(db):
         known = replace_agent_companions(db, component['id'], found, agent['name'])
     return {'part': component['id'], 'added': len(found) - known, 'already_listed_by_user': known}
+
+
+@tool(
+    'Tag a part',
+    ['part'],
+    is_repeatable=True,
+    part=PART,
+    add_tags={'type': 'array', 'items': {'type': 'string'}, 'description': 'Tags to give it, such as power or sot-23'},
+    remove_tags={'type': 'array', 'items': {'type': 'string'}, 'description': 'Tags to take off it'},
+    needs_review={
+        'type': 'boolean',
+        'description': 'True to mark that the user should check its details, as when they differ from its datasheet',
+    },
+)
+def tag_part(form, _agent):
+    """Give a part tags, take tags off it, or mark that its details need a review. Tags group parts across categories,
+    and search_parts can filter by them. Only the user can mark a part as a favorite, or say that it was reviewed."""
+    component = find_part(field(form, 'part'))
+    added = form.get('add_tags', [])
+    removed = form.get('remove_tags', [])
+    if not isinstance(added, list) or not isinstance(removed, list):
+        raise ToolError('add_tags and remove_tags must be lists of texts.')
+    if 'needs_review' in form and not is_yes(form['needs_review']):
+        raise ToolError('Only the user can say that a part was reviewed. Leave needs_review out, or set it to true.')
+    db = get_db()
+    gone = {' '.join(str(tag).split()).casefold() for tag in removed}
+    tags = [row['tag'] for row in db.execute('SELECT tag FROM part_tags WHERE component_id = ?', (component['id'],))]
+    tags = read_tags([tag for tag in [*tags, *added] if ' '.join(str(tag).split()).casefold() not in gone])
+    with one_change(db):
+        save_tags(db, component['id'], tags)
+        if 'needs_review' in form:
+            db.execute('UPDATE components SET needs_review = 1 WHERE id = ?', (component['id'],))
+    return {
+        'part': component['id'],
+        'tags': tags,
+        'needs_review': bool('needs_review' in form or component.get('needs_review')),
+    }
 
 
 @tool(

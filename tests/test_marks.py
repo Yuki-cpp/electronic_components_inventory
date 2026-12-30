@@ -77,3 +77,21 @@ class AgentMarkTests(AppTestCase):
             self.assertEqual([part['id'] for part in found['parts']], ['A'])
             self.assertEqual((found['parts'][0]['tags'], found['parts'][0]['needs_review']), (['audio'], True))
             self.assertEqual(call_tool('search_parts', {'only_to_review': True}, agent)['total'], 1)
+
+    def test_agents_tag_parts_and_ask_for_a_review_but_cannot_end_one(self):
+        from component_inventory.agent_tools import ToolError, call_tool
+
+        self.add_part('A')
+        self.call('PUT', 'part/marks', data={'tags': ['Audio', 'old'], 'is_favorite': True}, id='A')
+        with self.app.test_request_context():
+            agent = {'can_change_stock': False, 'name': 'Test'}
+            done = call_tool('tag_part', {'part': 'A', 'add_tags': ['power', 'audio'], 'remove_tags': ['OLD']}, agent)
+            self.assertEqual(done['tags'], ['Audio', 'power'])
+            self.assertFalse(done['needs_review'])
+            self.assertTrue(call_tool('tag_part', {'part': 'A', 'needs_review': True}, agent)['needs_review'])
+            with self.assertRaisesRegex(ToolError, 'Only the user'):
+                call_tool('tag_part', {'part': 'A', 'needs_review': False}, agent)
+            with self.assertRaisesRegex(ToolError, 'at most'):
+                call_tool('tag_part', {'part': 'A', 'add_tags': ['x' * 41]}, agent)
+        part = self.part('A')
+        self.assertEqual((part['tags'], part['needs_review'], part['is_favorite']), (['Audio', 'power'], True, True))

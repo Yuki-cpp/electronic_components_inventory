@@ -224,6 +224,9 @@ async function setUp(api: Api) {
   await marks('STM32F103C8T6', { tags: ['mcu', 'arm'], is_favorite: true })
   await marks('RC0603FR-0710KL', { is_favorite: true })
 
+  await api('POST', 'agents', { name: 'Claude Code', can_change_stock: true })
+  await api('POST', 'agents', { name: 'A local model' })
+
   const take = (id: string, delta: number, note: string) => api('POST', `part/stock?id=${encodeURIComponent(id)}`, { delta, note })
   await take('RC0603FR-0710KL', -24, 'Test board for the logger')
   await take('GRM155R71H104KE14D', -12, 'Test board for the logger')
