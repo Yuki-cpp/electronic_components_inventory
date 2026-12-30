@@ -23,10 +23,12 @@ from ..project_power import (
     describe_supplies,
     evaluate_project,
     find_output,
+    fitting_rails,
     input_keys,
     list_lines,
     load_connections,
     output_columns,
+    outputs_from,
     profile_of,
     stored_key,
 )
@@ -59,6 +61,12 @@ def show_power(project_id):
     made = {rail['line_id']: rail['id'] for rail in rails if rail['line_id'] and not rail['output_key']}
     warnings = list_warnings(rails, power)
     names = {load['line_id']: load['part_number'] for load in loads}
+    lines = {line_id: describe_line(state, power, connections) for line_id, state in power['lines'].items()}
+    problems = []
+    if power['circle']:
+        problems.append('Some rails feed each other in a circle, so nothing can be added up.')
+    elif not power['is_steady']:
+        problems.append('Some formulas depend on each other and never settle, so these numbers are not right.')
     return {
         'name': project['name'],
         'rails': [
@@ -76,13 +84,35 @@ def show_power(project_id):
                 **load,
                 'known': find_known(load, known, supplies[load['line_id']]) if load['current_a'] is None else None,
                 'supply': describe_supply(supplies[load['line_id']], made.get(load['line_id'])),
-                **describe_line(power['lines'][load['line_id']], power, connections),
+                **lines[load['line_id']],
             }
             for load in loads
         ],
         'battery_hours': None if hours is None else float(hours),
-        'problems': ['Some rails feed each other in a circle, so nothing can be added up.'] if power['circle'] else [],
+        'problems': problems,
+        'checks': list_checks(power, lines, names),
     }
+
+
+def list_checks(power, lines, names):
+    """Return everything that needs attention in one list: what it is about, with its part or rail, and the text."""
+    found = []
+    warnings = list_warnings(power['rails'], power, of_its_part=False)
+    for rail in power['rails']:
+        texts = list(warnings[rail['id']])
+        if power['figures'].get(rail['id'], EMPTY_FIGURES)['state'] == 'over':
+            texts.append('The parts on it draw more than it can give.')
+        found += [{'about': rail['name'], 'rail_id': rail['id'], 'line_id': None, 'text': text} for text in texts]
+    for line_id, line in lines.items():
+        texts = [*line['problems'], *line['warnings']]
+        profile = power['lines'][line_id]['profile']
+        for row in line['inputs']:
+            is_used = Decimal(row['effective']['current_a'] or 0) > 0 or outputs_from(profile, row['key'])
+            if row['rail_id'] is None and is_used:
+                name = f'{row["label"]} is' if len(line['inputs']) > 1 else 'It is'
+                texts.append(f'{name} on no rail yet, so what it draws does not count.')
+        found += [{'about': names[line_id], 'rail_id': None, 'line_id': line_id, 'text': text} for text in texts]
+    return found
 
 
 # What a rail shows when the budget cannot be worked out.
@@ -380,6 +410,19 @@ def set_load(project_id, line_id, form, input_key=None):
     if errors:
         raise ApiError(*errors)
     check_feeding(rails, line, profile, input_key if input_key is not None else keys[0], load['rail_id'])
+    save_input(db, line_id, key, load)
+    if is_yes(form.get('makes_rail')):
+        wanted = text_field(form, 'output_key')
+        index = next((index for index, row in enumerate(profile['outputs']) if row['key'] == wanted), 0)
+        set_opted_out(db, line_id, False, stored_key(index, wanted) if wanted else '')
+    sync_rails(db, project_id)
+    touch(db, project_id)
+    db.commit()
+    return {'message': 'The power budget was changed.'}
+
+
+def save_input(db, line_id, key, load):
+    """Save the rail of an input and what was typed for it. The key is the one that connection_key gives."""
     if key:
         db.execute(
             f"""INSERT INTO project_inputs (line_id, input_key, {', '.join(LOAD_COLUMNS)})
@@ -400,19 +443,58 @@ def set_load(project_id, line_id, form, input_key=None):
             ON CONFLICT (line_id) DO UPDATE SET {', '.join(f'{name} = excluded.{name}' for name in LOAD_COLUMNS)}""",
             (line_id, *(load[column] for column in LOAD_COLUMNS)),
         )
-    if is_yes(form.get('makes_rail')):
-        wanted = text_field(form, 'output_key')
-        index = next((index for index, row in enumerate(profile['outputs']) if row['key'] == wanted), 0)
-        set_opted_out(db, line_id, False, stored_key(index, wanted) if wanted else '')
     db.execute(
         f'DELETE FROM project_loads WHERE line_id = ? AND no_rail = 0 '
         f'AND {" AND ".join(f"{name} IS NULL" for name in LOAD_COLUMNS)}',
         (line_id,),
     )
+
+
+@bp.post('/connect')
+def connect_everything(project_id):
+    return connect_inputs(project_id)
+
+
+def connect_inputs(project_id):
+    """Put every input that is on no rail yet on the one whose voltage suits it, where exactly one does.
+
+    Regulators go first, one by one, because the rails they make can suit others, or leave them with a choice.
+    """
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    require_project(project_id)
+    connected = []
+    while True:
+        sync_rails(db, project_id)
+        power = evaluate_project(project_id)
+        connections = load_connections(project_id)
+        makers, others = [], []
+        for line_id, state in power['lines'].items():
+            for row in state['profile']['inputs']:
+                key = connection_key(state['profile'], row['key'])
+                connection = connections.get((line_id, key)) or {}
+                rails = fitting_rails(state, row['key'], power) if connection.get('rail_id') is None else []
+                if len(rails) == 1:
+                    group = makers if outputs_from(state['profile'], row['key']) else others
+                    group.append((state['line'], row, key, connection, rails[0]))
+        for line, row, key, connection, rail in makers[:1] or others:
+            load = {**{column: connection.get(column) for column in LOAD_COLUMNS}, 'rail_id': rail['id']}
+            save_input(db, line['id'], key, load)
+            name = line['component_id'] or line['part_number']
+            connected.append({'line_id': line['id'], 'part': name, 'input': row['label'], 'rail': rail['name']})
+        if not makers:
+            break
+    if not connected:
+        db.rollback()
+        return {
+            'message': 'Nothing was connected. An input needs a voltage range that exactly one rail suits.',
+            'connected': [],
+        }
     sync_rails(db, project_id)
     touch(db, project_id)
     db.commit()
-    return {'message': 'The power budget was changed.'}
+    count = len(connected)
+    return {'message': f'Connected {count} input{"" if count == 1 else "s"}.', 'connected': connected}
 
 
 def get_input(line_id, key):

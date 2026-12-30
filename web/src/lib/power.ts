@@ -90,6 +90,8 @@ export interface LineInput {
   is_typed: boolean
   min_v: string | null
   max_v: string | null
+  /** The rails whose voltage suits it. */
+  fitting: number[]
 }
 
 /** One output of a part, with the rail it makes or what it still needs for that. */
@@ -121,7 +123,17 @@ export interface PowerBudget {
   rails: Rail[]
   loads: Load[]
   battery_hours: number | null
+  /** Why the numbers as a whole are not right. */
   problems: string[]
+  checks: Check[]
+}
+
+/** Something about a part or a rail that needs attention. */
+export interface Check {
+  about: string
+  rail_id: number | null
+  line_id: number | null
+  text: string
 }
 
 export type LoadInput = Partial<Record<keyof SavedLoad, string>> & {

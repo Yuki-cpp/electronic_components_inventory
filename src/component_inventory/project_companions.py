@@ -123,16 +123,62 @@ def suits(companion, part):
     return True, unchecked
 
 
+def companion_key(row):
+    """Return what tells a companion of a part from the others. One that a script adds has no ID."""
+    return str(row['id']) if row.get('id') is not None else f'script: {row["type"]}, {row["purpose"]}'
+
+
+def load_skipped(project_id):
+    rows = get_db().execute(
+        """SELECT skipped_companions.* FROM skipped_companions JOIN project_parts ON project_parts.id = line_id
+        WHERE project_id = ?""",
+        (project_id,),
+    )
+    return {(row['line_id'], row['companion_key']) for row in rows}
+
+
+def set_skipped(db, line_id, key, is_skipped):
+    """Remember whether a project does without a companion of one of its parts."""
+    if is_skipped:
+        db.execute('INSERT OR IGNORE INTO skipped_companions (line_id, companion_key) VALUES (?, ?)', (line_id, key))
+    else:
+        db.execute('DELETE FROM skipped_companions WHERE line_id = ? AND companion_key = ?', (line_id, key))
+
+
+def take_listed(companion, text, line_id, listed, by_id, pieces, each):
+    """Take the pieces of a companion from the parts that the project lists. Return the first line that has some, and
+    how many are short. A piece that one companion takes is no longer there for the next."""
+    covered, short = None, each
+    for other in listed:
+        if other['id'] == line_id or not pieces[other['id']]:
+            continue
+        part = by_id.get(other['component_id'])
+        # A part that is still to be bought is listed under the text of the companion.
+        is_it = suits(companion, part)[0] if part else (other['part_number'] or '').casefold() == text.casefold()
+        if is_it:
+            taken = min(short, pieces[other['id']])
+            pieces[other['id']] -= taken
+            short -= taken
+            covered = covered or other
+            if not short:
+                break
+    return covered, short
+
+
 def needed_companions(project_id, units=1, size='', power=None):
     """Return the companions of every part of a project, for a number of units, by part.
 
-    Each has the parts in stock that suit it, best first, and the line of the project that already has one.
+    Each has the parts in stock that suit it, best first, and the line of the project that already has it. Its state is
+    covered, short (the project lists too few), open (it lists none), unknown (its value cannot be worked out yet),
+    skipped (the project does without) or not-needed (its condition is not true here).
     """
     power = power or evaluate_project(project_id)
     everything = find_components({})[0]
     by_id = {part['id']: part for part in everything}
     left = {part['id']: part['quantity'] for part in everything}
-    listed = [state['line'] for state in power['lines'].values() if state['line']['component_id'] in by_id]
+    listed = [state['line'] for state in power['lines'].values() if not state['line']['module_id']]
+    pieces = {line['id']: line['quantity'] for line in listed}
+    skipped = load_skipped(project_id)
     groups = []
     for state in power['lines'].values():
         line = state['line']
@@ -150,25 +196,32 @@ def needed_companions(project_id, units=1, size='', power=None):
             companion, is_needed, problem = work_out(row, state['result']['names'])
             each = companion['quantity'] * line['quantity']
             needed = each * units
-            choices, covered = [], None
-            if is_needed and (companion['value'] or companion.get('part_id')):
-                choices = rank_choices(companion, everything, left, needed, size)
-                covered = next(
-                    (
-                        other
-                        for other in listed
-                        if other['id'] != line['id'] and suits(companion, by_id[other['component_id']])[0]
-                    ),
-                    None,
-                )
+            choices, covered, short = [], None, 0
+            key = companion_key(row)
+            text = companion_text({**companion, 'condition': ''}) if is_needed else companion_text(row)
+            if not is_needed:
+                state_here = 'unknown' if problem else 'not-needed'
+            elif (line['id'], key) in skipped:
+                state_here = 'skipped'
+            elif not (companion['value'] or companion.get('part_id') or companion['type'] == 'Others'):
+                state_here = 'unknown'
+            else:
+                if companion['value'] or companion.get('part_id'):
+                    choices = rank_choices(companion, everything, left, needed, size)
                 if choices:
                     left[choices[0]['id']] -= min(needed, left[choices[0]['id']])
+                covered, short = take_listed(companion, text, line['id'], listed, by_id, pieces, each)
+                state_here = 'covered' if not short else 'short' if covered else 'open'
             found.append(
                 {
                     'id': row.get('id'),
+                    'key': key,
+                    'state': state_here,
+                    # How many the project still has to list, for one unit.
+                    'short': short,
                     'is_from_script': row.get('id') is None,
                     'type': companion['type'],
-                    'text': companion_text({**companion, 'condition': ''}) if is_needed else companion_text(row),
+                    'text': text,
                     'ideal': companion.get('ideal'),
                     'purpose': companion['purpose'],
                     'condition': row.get('condition') or '',
@@ -178,7 +231,11 @@ def needed_companions(project_id, units=1, size='', power=None):
                     'quantity': companion['quantity'],
                     'needed': needed if is_needed else 0,
                     'choices': choices,
-                    'covered_by': {'line_id': covered['id'], 'part_number': covered['component_id']}
+                    'covered_by': {
+                        'line_id': covered['id'],
+                        'part_number': covered['component_id'] or covered['part_number'],
+                        'component_id': covered['component_id'],
+                    }
                     if covered
                     else None,
                     'search': search_for(companion) if is_needed and companion['value'] else None,

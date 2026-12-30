@@ -15,14 +15,18 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   short script in a small part of Python. It runs in the app's own interpreter, which cannot read files or use the network.
 - **Companions that follow the project:** a companion part can have a formula, such as the resistor of an LED from the voltage
   of its rail, and a condition, such as a bulk capacitor only above 12 V. A project's new **Companions** tab works them out for
-  that project, matches them with your stock, and adds the missing ones in one go.
+  that project, matches them with your stock, and adds the missing ones in one go. It counts the pieces, so one capacitor on
+  the list does not pass for three, and you can say that a project does without one.
+- **Connect what fits:** on a project's power page, one button puts each input on the rail whose voltage suits it, wherever
+  only one does. The page also lists everything that needs attention in one place, such as an overloaded rail, a voltage that a
+  part cannot take, or a part on no rail.
 - **Projects get tabs:** Parts, Power, Companions and Calculators. The calculators of a project list its parts that need one and
   open with what the project knows.
 - **Home page:** your projects in work, what runs low and shortcuts, on the first page you see.
 - **Looks:** choose Classic, the look the app always had, Graphite, Blueprint, Solder, Phosphor or High contrast, each in light
   and dark, under Appearance in the menu or in Settings.
-- **AI agents** can read, try and set power profiles, choose the parameters of a part in a project, see a project's
-  companions, and add companions to a project that others use. As with datasheet values, they never change a profile that you made or checked.
+- **AI agents** can read, try and set power profiles, choose the parameters of a part in a project, connect its
+  power, see a project's companions, and add companions to a project that others use. As with datasheet values, they never change a profile that you made or checked.
 - **AI agents:** an agent such as Claude Code can use your inventory, for example to answer "what can I build with what I
   own?", choose parts for a design, or fill a project's parts list, power budget and the refill list. Make a key for each agent in Settings >
   Agents, and remove it there at any time. An agent never sees your password or supplier keys and cannot order anything.

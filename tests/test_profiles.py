@@ -348,6 +348,98 @@ class OutputChangeTests(ProfileTestCase):
         self.assertTrue(line['problems'])
 
 
+class ConnectTests(ProfileTestCase):
+    MCU = {
+        'inputs': [
+            {'key': 'VDD', 'label': 'Main', 'min_v': '1.8 V', 'max_v': '3.6 V', 'current': '50 mA'},
+            {'key': 'VBUS', 'label': 'USB', 'min_v': '4.4 V', 'max_v': '5.5 V', 'current': '10 mA'},
+        ]
+    }
+
+    def connect_all(self):
+        return self.post(f'projects/{self.project}/power/connect')
+
+    def inputs(self, line_id):
+        return {row['key']: row for row in self.line(line_id)['inputs']}
+
+    def test_inputs_go_on_the_only_rail_that_suits_them(self):
+        self.set_profile('MCU', self.MCU)
+        _usb, ldo, mcu = self.add('USB', 'LDO', 'MCU')
+        self.assertEqual(self.inputs(mcu)['VBUS']['fitting'], [self.rails()['5 V']['id']])
+        self.assertEqual(self.inputs(mcu)['VDD']['fitting'], [])
+        abouts = {(row['about'], row['line_id']) for row in self.power()['checks']}
+        self.assertEqual(abouts, {('LDO', ldo), ('MCU', mcu)})
+        # The 3.3 V rail is only there after the regulator is connected.
+        reply = self.connect_all()
+        self.assertEqual([row['part'] for row in reply['connected']], ['LDO', 'MCU', 'MCU'])
+        rails = self.rails()
+        self.assertEqual(self.inputs(mcu)['VDD']['rail_id'], rails['3.3 V']['id'])
+        self.assertEqual(self.inputs(mcu)['VBUS']['rail_id'], rails['5 V']['id'])
+        self.assertAlmostEqual(rails['5 V']['current_a'], 0.06)
+        self.assertEqual(self.power()['checks'], [])
+        self.assertIn('Nothing was connected', self.connect_all()['message'])
+
+    def test_an_input_with_a_choice_or_without_a_range_is_left_alone(self):
+        self.set_profile('MCU', {'inputs': [{'key': 'VDD', 'label': 'Main', 'min_v': '3 V', 'max_v': '5.5 V'}]})
+        self.add_part('PLAIN')
+        _usb, _ldo, mcu, plain = self.add('USB', 'LDO', 'MCU', 'PLAIN')
+        self.connect_all()
+        self.assertIsNone(self.inputs(mcu)['VDD']['rail_id'])
+        self.assertEqual(len(self.inputs(mcu)['VDD']['fitting']), 2)
+        self.assertIsNone(self.line(plain)['inputs'][0]['rail_id'])
+
+    def test_what_was_typed_stays_when_an_input_is_connected(self):
+        self.set_profile('MCU', self.MCU)
+        _usb, mcu = self.add('USB', 'MCU')
+        self.connect(mcu, 'VBUS', current_a='100 mA')
+        self.connect(mcu, 'VBUS', rail_id='')
+        self.connect_all()
+        self.assertAlmostEqual(self.rails()['5 V']['current_a'], 0.1)
+
+    def test_a_regulator_is_never_put_behind_itself(self):
+        _usb, ldo = self.add('USB', 'LDO')
+        five = self.rails()['5 V']['id']
+        self.call('PATCH', f'projects/{self.project}/power/loads/{ldo}', data={'rail_id': five})
+        self.call('PATCH', f'projects/{self.project}/power/loads/{ldo}', data={'rail_id': ''})
+        self.assertEqual(self.line(ldo)['inputs'][0]['fitting'], [five])
+
+    def test_the_checks_list_an_overloaded_rail_and_a_wrong_voltage_once(self):
+        self.set_profile('MCU', self.MCU)
+        _usb, mcu = self.add('USB', 'MCU')
+        five = self.rails()['5 V']['id']
+        self.connect(mcu, 'VDD', rail_id=five, current_a='2 A')
+        self.connect(mcu, 'VBUS', rail_id=five)
+        checks = [(row['about'], row['text']) for row in self.power()['checks']]
+        self.assertIn(('5 V', 'The parts on it draw more than it can give.'), checks)
+        self.assertEqual(len([text for _about, text in checks if 'takes at most 3.6 V' in text]), 1)
+        self.assertEqual(len(checks), 2)
+
+    def test_formulas_that_never_settle_are_a_problem(self):
+        self.set_profile(
+            'MCU', {'inputs': [{'key': 'VDD', 'label': 'Main', 'current': '=2 * inputs.VDD.voltage / 100'}]}
+        )
+        profile = {
+            'inputs': [{'key': 'IN', 'label': 'In'}],
+            'outputs': [
+                {
+                    'key': 'OUT',
+                    'label': 'Out',
+                    'kind': 'linear',
+                    'from': 'IN',
+                    'voltage': '=1 if outputs.OUT.current > 0.03 else 2',
+                }
+            ],
+        }
+        self.add_part('ODD')
+        self.set_profile('ODD', profile)
+        _usb, odd, mcu = self.add('USB', 'ODD', 'MCU')
+        self.connect(odd, 'IN', rail_id=self.rails()['5 V']['id'])
+        self.assertEqual(self.power()['problems'], [])
+        made = next(rail for rail in self.power()['rails'] if rail['made_by'] == 'ODD')
+        self.connect(mcu, 'VDD', rail_id=made['id'])
+        self.assertIn('never settle', self.power()['problems'][0])
+
+
 class CompanionTests(ProfileTestCase):
     def companions(self, **query):
         return {
@@ -406,6 +498,52 @@ class CompanionTests(ProfileTestCase):
         rows = self.companions()['MCU']
         self.assertEqual([row['purpose'] for row in rows], ['VDD pin 1', 'VDD pin 2'])
         self.assertTrue(all(row['is_from_script'] and row['covered_by']['part_number'] == cap for row in rows))
+
+    def test_a_listed_piece_covers_only_one_companion(self):
+        self.post('parts', {**CAPACITOR, 'id': 'C100N', 'description': '100nF', 'quantity': 50})
+        for purpose in ('At VDD', 'At VDDA'):
+            row = {'type': 'Capacitors', 'value': '100nF', 'purpose': purpose, 'quantity': '2'}
+            self.post('part/companions', row, id='MCU')
+        self.add('MCU', {'component_id': 'C100N', 'quantity': 3})
+        rows = self.companions(units=5)['MCU']
+        self.assertEqual([(row['state'], row['short']) for row in rows], [('covered', 0), ('short', 1)])
+        self.assertEqual(rows[1]['needed'], 10)
+        # What is short can be added to the line that is there.
+        self.add({'component_id': 'C100N', 'quantity': 1})
+        self.assertEqual([row['state'] for row in self.companions()['MCU']], ['covered', 'covered'])
+
+    def test_a_companion_to_buy_is_covered_once_it_is_listed(self):
+        self.post('part/companions', {'type': 'Resistors', 'value': '10k', 'purpose': 'Pull-up'}, id='MCU')
+        self.post('part/companions', {'type': 'Others', 'name': '8 MHz crystal', 'purpose': 'Clock'}, id='MCU')
+        self.add('MCU')
+        rows = self.companions()['MCU']
+        self.assertEqual([(row['state'], row['choices']) for row in rows], [('open', []), ('open', [])])
+        self.add(*({'part_number': row['text'], 'quantity': row['short']} for row in rows))
+        rows = self.companions()['MCU']
+        self.assertEqual([row['state'] for row in rows], ['covered', 'covered'])
+        self.assertIsNone(rows[0]['covered_by']['component_id'])
+
+    def test_a_project_can_do_without_a_companion(self):
+        self.post('part/companions', {'type': 'Resistors', 'value': '10k', 'purpose': 'Pull-up'}, id='MCU')
+        script = "companion('Capacitors', 100e-9, 'Decoupling')"
+        self.set_profile('MCU', {**MCU, 'script': script})
+        [line] = self.add('MCU')
+        path = f'projects/{self.project}/companions/skipped'
+        for row in self.companions()['MCU']:
+            self.call('PUT', path, data={'line_id': line, 'key': row['key'], 'is_skipped': True})
+        self.assertEqual([row['state'] for row in self.companions()['MCU']], ['skipped', 'skipped'])
+        # Undo brings that back with the part.
+        restore = self.delete(f'projects/{self.project}/parts/{line}')['restore']
+        [line] = self.add({'component_id': 'MCU', 'quantity': 1, 'restore': restore})
+        rows = self.companions()['MCU']
+        self.assertEqual([row['state'] for row in rows], ['skipped', 'skipped'])
+        self.call('PUT', path, data={'line_id': line, 'key': rows[0]['key'], 'is_skipped': False})
+        self.assertEqual([row['state'] for row in self.companions()['MCU']], ['open', 'skipped'])
+        self.call('PUT', path, 404, {'line_id': line, 'key': '999', 'is_skipped': True})
+
+    def test_undo_leaves_out_what_is_not_a_list(self):
+        self.add({'component_id': 'MCU', 'quantity': 1, 'restore': {'made_rails': 3, 'inputs': 'x', 'params': []}})
+        self.assertEqual(len(self.power()['loads']), 1)
 
     def test_a_project_used_as_a_part_has_companions_too(self):
         module = self.post('projects', {'name': 'Charger'})['id']

@@ -836,13 +836,13 @@ function Providers({ data, wanted }: { data: Settings; wanted: string }) {
     >
       <TabsList
         aria-label="Suppliers"
-        className="grid h-auto! w-full grid-cols-2 gap-1 bg-transparent p-0 md:flex md:w-56 md:shrink-0 md:flex-col md:items-stretch"
+        className="grid h-auto! w-full grid-cols-2 gap-1 bg-transparent p-0 md:flex md:w-56 md:shrink-0 md:flex-col md:items-stretch md:self-start"
       >
         {providers.map((provider) => (
           <TabsTrigger
             key={provider.key}
             value={provider.key}
-            className="h-auto min-w-0 justify-start gap-3 rounded-lg border border-transparent px-3 py-2 text-left whitespace-normal data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:shadow-sm"
+            className="h-auto min-w-0 flex-none justify-start gap-3 rounded-lg border border-transparent px-3 py-2 text-left whitespace-normal data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:shadow-sm"
           >
             <ProviderLogo provider={provider.logo} />
             <span className="grid min-w-0 leading-tight">

@@ -369,6 +369,13 @@ def init_db(db):
             page INTEGER,
             is_checked INTEGER NOT NULL DEFAULT 1
         );
+        -- The companions that a project does without. The key is the ID of the companion, or for one that a script
+        -- adds, its type and purpose.
+        CREATE TABLE IF NOT EXISTS skipped_companions (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            companion_key TEXT NOT NULL,
+            PRIMARY KEY (line_id, companion_key)
+        );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             renewed_at REAL NOT NULL,

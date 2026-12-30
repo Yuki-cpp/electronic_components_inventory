@@ -6,6 +6,7 @@ on what is drawn from the rails it makes, so the budget is worked out a few time
 """
 
 import json
+import math
 from decimal import Decimal
 
 from .database import get_db
@@ -15,7 +16,7 @@ from .power import LOAD_COLUMNS, list_rails, power_budget
 from .profiles import evaluate, number_text
 from .units import decimal_text
 
-PASSES = 4
+PASSES = 12
 # The columns of a rail that follow the output of a part, unless the user typed them.
 FOLLOWING = ('name', 'kind', 'voltage_v', 'max_current_a', 'efficiency_percent', 'own_current_a', 'battery_mah')
 OUTPUT_COLUMNS = {
@@ -142,7 +143,7 @@ def evaluate_project(project_id):
     connections = load_connections(project_id)
     states = {line['id']: {'line': line, **profile_of(line)} for line in lines}
     rails = [dict(rail) for rail in stored]
-    figures, hours, circle = {}, None, False
+    figures, hours, circle, is_steady = {}, None, False, False
     # A part whose place did not change since the pass before gives the same, so its script does not run again.
     known = {}
     for _attempt in range(PASSES):
@@ -164,7 +165,16 @@ def evaluate_project(project_id):
         rails, figures = new_rails, new_figures
         if is_steady:
             break
-    return {'lines': states, 'rails': rails, 'figures': figures, 'hours': hours, 'circle': circle, 'loads': loads}
+    return {
+        'lines': states,
+        'rails': rails,
+        'figures': figures,
+        'hours': hours,
+        'circle': circle,
+        'loads': loads,
+        # Formulas can depend on each other without an end, such as a load that is only there while it is not.
+        'is_steady': is_steady,
+    }
 
 
 def place_of(state, connections, rails, figures):
@@ -298,6 +308,49 @@ def input_state(state, key, connections):
     }
 
 
+def outputs_from(profile, key):
+    """Return the outputs that are made from an input, each with its index."""
+    first = profile['inputs'][0]['key'] if profile['inputs'] else ''
+    return [
+        (index, row)
+        for index, row in enumerate(profile['outputs'])
+        if row['kind'] != 'source' and (row['from'] or first) == key
+    ]
+
+
+def fitting_rails(state, key, power):
+    """Return the rails whose voltage suits an input, and that it can be on without feeding itself.
+
+    An input without a voltage range suits none, since nothing is known about it.
+    """
+    found = state['result']['inputs'].get(key, {})
+    lowest, highest = found.get('min_v'), found.get('max_v')
+    if lowest is None and highest is None:
+        return []
+    for index, row in outputs_from(state['profile'], key):
+        volts = output_columns(state, index)[0]['voltage_v']
+        if row['kind'] == 'linear' and volts:
+            # A linear regulator only takes voltage off.
+            lowest = max(lowest or 0, float(volts))
+    own = {rail['id'] for rail in power['rails'] if rail['line_id'] == state['line']['id']}
+    feeds = {rail['id']: rail['fed_by'] for rail in power['rails']}
+
+    def is_behind(rail_id):
+        for _step in feeds:
+            if rail_id in own:
+                return True
+            rail_id = feeds.get(rail_id)
+        return False
+
+    return [
+        rail
+        for rail in power['rails']
+        if (lowest is None or float(rail['voltage_v']) >= lowest * (1 - 1e-9))
+        and (highest is None or float(rail['voltage_v']) <= highest * (1 + 1e-9))
+        and not is_behind(rail['id'])
+    ]
+
+
 def list_loads(states, connections):
     """Return what every input of every part draws, for the budget."""
     loads = []
@@ -317,8 +370,20 @@ def list_loads(states, connections):
 
 
 def same_rails(old, new):
-    keys = ('voltage_v', 'max_current_a', 'efficiency_percent', 'own_current_a', 'fed_by', 'kind')
-    return [tuple(rail[key] for key in keys) for rail in old] == [tuple(rail[key] for key in keys) for rail in new]
+    numbers = ('voltage_v', 'max_current_a', 'efficiency_percent', 'own_current_a')
+    return all(
+        before['fed_by'] == after['fed_by']
+        and before['kind'] == after['kind']
+        and all(same_number(before[key], after[key]) for key in numbers)
+        for before, after in zip(old, new, strict=True)
+    )
+
+
+def same_number(old, new):
+    """Tell whether two texts of a rail are the same number, apart from digits that nobody can measure."""
+    if old is None or new is None:
+        return old == new
+    return math.isclose(float(old), float(new), rel_tol=1e-6)
 
 
 def same_figures(old, new):
@@ -391,6 +456,7 @@ def describe_line(state, power, connections):
                 'is_typed': found['is_typed'],
                 'min_v': number_text(found['min_v']),
                 'max_v': number_text(found['max_v']),
+                'fitting': [rail['id'] for rail in fitting_rails(state, row['key'], power)],
             }
         )
     outputs = []

@@ -4,6 +4,7 @@ them in a project."""
 from flask import Blueprint, request
 
 from ..database import get_db
+from ..forms import whole_number
 from ..part_data import (
     MAX_COMPANIONS,
     DataError,
@@ -46,10 +47,11 @@ from ..project_companions import (
     change_project_companion,
     load_project_companions,
     needed_companions,
+    set_skipped,
 )
 from ..project_power import list_lines, profile_of
 from ..projects import touch
-from .common import ApiError, body, read_form, text_field
+from .common import ApiError, body, is_yes, read_form, text_field
 from .part_data import GONE
 from .parts import describe_part, require_part
 from .projects import read_units, require_line, require_project
@@ -284,6 +286,26 @@ def show_needed_companions(project_id):
             for group in groups
         ]
     }
+
+
+@bp.put('/projects/<int:project_id>/companions/skipped')
+def skip_companion(project_id):
+    form = body()
+    return skip(project_id, whole_number(form.get('line_id')), text_field(form, 'key'), is_yes(form.get('is_skipped')))
+
+
+def skip(project_id, line_id, key, is_skipped):
+    """Remember that a project does without a companion of one of its parts, or wants it again."""
+    require_project(project_id)
+    groups = needed_companions(project_id)
+    known = {(group['line_id'], row['key']) for group in groups for row in group['companions']}
+    if (line_id, key) not in known:
+        raise ApiError('That companion is no longer in the project.', status=404)
+    db = get_db()
+    set_skipped(db, line_id, key, is_skipped)
+    touch(db, project_id)
+    db.commit()
+    return {'message': 'The project does without it.' if is_skipped else 'The project needs it again.'}
 
 
 def read_companion_body():

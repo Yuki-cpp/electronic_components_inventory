@@ -26,6 +26,7 @@ from ..power_sources import (
     sync_rails,
     take_over_rail,
 )
+from ..project_companions import load_skipped, set_skipped
 from ..projects import (
     MAX_DELETED,
     MAX_LINES,
@@ -295,10 +296,11 @@ def plain_amount(value):
 def restore_power(db, project_id, line_id, saved):
     """Bring back what a part that was removed had in the power budget: its parameters, inputs and rails."""
     rails = {rail['id'] for rail in list_rails(project_id)}
-    for rail_id in saved.get('made_rails') or []:
+    saved = {key: value for key, value in saved.items() if isinstance(value, dict if key == 'params' else list)}
+    for rail_id in saved.get('made_rails', []):
         if isinstance(rail_id, int) and rail_id in rails:
             take_over_rail(db, project_id, rail_id, line_id)
-    for row in saved.get('inputs') or []:
+    for row in saved.get('inputs', []):
         if not isinstance(row, dict) or not isinstance(row.get('input_key'), str) or not row['input_key']:
             continue
         values = [plain_amount(row.get(name)) for name in LOAD_COLUMNS[1:]]
@@ -308,9 +310,12 @@ def restore_power(db, project_id, line_id, saved):
             'active_percent) VALUES (?, ?, ?, ?, ?, ?)',
             (line_id, row['input_key'][:40], rail_id, *values),
         )
-    for key in saved.get('opted_out') or []:
+    for key in saved.get('opted_out', []):
         if isinstance(key, str) and len(key) <= 40:
             set_opted_out(db, line_id, True, key)
+    for key in saved.get('skipped', []):
+        if isinstance(key, str) and len(key) <= 300:
+            set_skipped(db, line_id, key, True)
     params = saved.get('params')
     if isinstance(params, dict):
         clean = {key: value for key, value in params.items() if isinstance(key, str) and isinstance(value, str)}
@@ -400,6 +405,7 @@ def remove_part(project_id, line_id):
     ]
     if db.execute('SELECT 1 FROM project_loads WHERE line_id = ? AND no_rail = 1', (line_id,)).fetchone():
         opted_out.append('')
+    skipped = [key for owner, key in load_skipped(project_id) if owner == line_id]
     db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
     touch(db, project_id)
     db.commit()
@@ -408,7 +414,13 @@ def remove_part(project_id, line_id):
         'message': f'{line["component_id"] or line["part_number"]} was removed from the project.',
         'load': load,
         'made_rail': rail and rail['id'],
-        'restore': {'made_rails': kept, 'inputs': inputs, 'params': line_params(line), 'opted_out': opted_out},
+        'restore': {
+            'made_rails': kept,
+            'inputs': inputs,
+            'params': line_params(line),
+            'opted_out': opted_out,
+            'skipped': skipped,
+        },
     }
 
 

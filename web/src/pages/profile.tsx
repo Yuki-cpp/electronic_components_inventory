@@ -326,7 +326,7 @@ function Params({ params, onChange }: { params: ProfileParam[]; onChange: (param
               <FieldInput label="Label" value={param.label} onChange={(label) => onChange(replaceAt(params, index, { label }))} />
               <label className="grid gap-1 text-xs text-muted-foreground">
                 Kind
-                <NativeSelect className="h-8 pointer-coarse:h-10" value={param.kind} onChange={(event) => onChange(replaceAt(params, index, { kind: event.target.value as ProfileParam['kind'] }))}>
+                <NativeSelect className="h-8 py-1 pointer-coarse:h-10" value={param.kind} onChange={(event) => onChange(replaceAt(params, index, { kind: event.target.value as ProfileParam['kind'] }))}>
                   {Object.entries(KIND_LABELS).map(([value, label]) => (
                     <NativeSelectOption key={value} value={value}>
                       {label}
@@ -337,7 +337,7 @@ function Params({ params, onChange }: { params: ProfileParam[]; onChange: (param
               {param.kind === 'number' && (
                 <label className="grid gap-1 text-xs text-muted-foreground">
                   Unit
-                  <NativeSelect className="h-8 pointer-coarse:h-10" value={param.unit} onChange={(event) => onChange(replaceAt(params, index, { unit: event.target.value }))}>
+                  <NativeSelect className="h-8 py-1 pointer-coarse:h-10" value={param.unit} onChange={(event) => onChange(replaceAt(params, index, { unit: event.target.value }))}>
                     {['', 'V', 'A', 'Ω', 'F', 'H', 'Hz', 'W', '%', 's'].map((unit) => (
                       <NativeSelectOption key={unit} value={unit}>
                         {UNIT_LABELS[unit] ?? unit}
@@ -427,7 +427,7 @@ function Outputs({ outputs, inputs, kinds, onChange }: { outputs: ProfileOutput[
                 <FieldInput label="Label" value={output.label} onChange={(label) => onChange(replaceAt(outputs, index, { label }))} />
                 <label className="grid gap-1 text-xs text-muted-foreground">
                   Kind
-                  <NativeSelect className="h-8 pointer-coarse:h-10" value={output.kind} onChange={(event) => onChange(replaceAt(outputs, index, { kind: event.target.value as ProfileOutput['kind'] }))}>
+                  <NativeSelect className="h-8 py-1 pointer-coarse:h-10" value={output.kind} onChange={(event) => onChange(replaceAt(outputs, index, { kind: event.target.value as ProfileOutput['kind'] }))}>
                     {kinds.map(({ value, label }) => (
                       <NativeSelectOption key={value} value={value}>
                         {label}
@@ -438,7 +438,7 @@ function Outputs({ outputs, inputs, kinds, onChange }: { outputs: ProfileOutput[
                 {!isSource && (
                   <label className="grid gap-1 text-xs text-muted-foreground">
                     Made from
-                    <NativeSelect className="h-8 pointer-coarse:h-10" value={output.from} onChange={(event) => onChange(replaceAt(outputs, index, { from: event.target.value }))}>
+                    <NativeSelect className="h-8 py-1 pointer-coarse:h-10" value={output.from} onChange={(event) => onChange(replaceAt(outputs, index, { from: event.target.value }))}>
                       <NativeSelectOption value="">The main input</NativeSelectOption>
                       {inputs.map(({ key, label }) => (
                         <NativeSelectOption key={key} value={key}>

@@ -16,8 +16,8 @@ from pypdf.errors import PyPdfError
 
 from .api.common import ApiError, read_form
 from .api.parts import adjust
-from .api.power import delete_rail, new_rail, replace_rail, set_load, show_power
-from .api.profiles import read_place
+from .api.power import connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
+from .api.profiles import read_place, skip
 from .api.projects import (
     add_lines,
     add_project,
@@ -1019,11 +1019,20 @@ def get_power_budget(form, _agent):
     limit_a is the most a rail can give here: max_current_a is its own rating, and with limited_by feed, what is left of
     the rail that feeds it is less than that. Each part also has its power profile here: inputs, each with its rail,
     what its profile says it draws and what was typed, outputs with the rails they make, params that the project sets
-    with set_part_parameters, and warnings and problems of its formulas."""
+    with set_part_parameters, and warnings and problems of its formulas. checks lists everything that needs attention.
+    fitting has the rails whose voltage suits an input. connect_power uses them."""
     shown = show_power(project_id(form))
     shown['rails'] = [without_empty(rail) for rail in shown['rails']]
     shown['loads'] = [without_empty(load) for load in shown['loads']]
     return shown
+
+
+@tool('Connect the power', ['project_id'], is_repeatable=True, project_id=PROJECT)
+def connect_power(form, _agent):
+    """Put every input of the parts of a project that is on no rail yet on the rail whose voltage suits it, where
+    exactly one does. This also uses the rails that regulators make on the way. Inputs without a voltage range in their
+    power profile, or that suit several rails, stay as they are: use set_part_power for those."""
+    return connect_inputs(project_id(form))
 
 
 CURRENT = 'with its unit, such as 20 mA'
@@ -1307,8 +1316,10 @@ def set_part_parameters(form, _agent):
 def get_project_companions(form, _agent):
     """Get the companion parts that every part of a project needs here, worked out from their conditions and
     formulas for the rails they are on and the parameters the project sets. needed is for all pieces and units.
-    use_one_of has parts in stock that suit it, best first. listed_as is a line of the project that has one already.
-    is_needed false means that its condition is not true here."""
+    use_one_of has parts in stock that suit it, best first. listed_as is a line of the project that has some already.
+    state is covered, short (the project lists too few), open (it lists none), unknown (its value cannot be worked out
+    yet), skipped (the project does without) or not-needed (its condition is not true here). short is how many are still
+    to be listed for one unit: add those with add_project_parts."""
     found = project_id(form)
     require_project(found)
     groups = needed_companions(found, read_units(form.get('units', '1')), field(form, 'size'))
@@ -1320,10 +1331,12 @@ def get_project_companions(form, _agent):
                 'companions': [
                     without_empty(
                         {
+                            'key': row['key'],
+                            'state': row['state'],
+                            'short': row['short'] or None,
                             'type': row['type'],
                             'what': row['text'],
                             'purpose': row['purpose'],
-                            'is_needed': row['is_needed'],
                             'needed': row['needed'],
                             'problem': row['problem'],
                             'listed_as': row['covered_by'] and row['covered_by']['line_id'],
@@ -1337,6 +1350,21 @@ def get_project_companions(form, _agent):
             for group in groups
         ]
     }
+
+
+@tool(
+    'Do without a companion part',
+    ['project_id', 'line_id', 'key', 'is_skipped'],
+    is_repeatable=True,
+    project_id=PROJECT,
+    line_id=number('The line_id of the part that needs it, from get_project_companions'),
+    key=text('The key of the companion, from get_project_companions'),
+    is_skipped={'type': 'boolean', 'description': 'false if the project needs it after all'},
+)
+def skip_project_companion(form, _agent):
+    """Say that a project does without a companion part, for example because its module has it already. Only do this
+    when the user asks for it or agrees."""
+    return skip(project_id(form), line_id(form), field(form, 'key'), field(form, 'is_skipped') == 'True')
 
 
 @tool(

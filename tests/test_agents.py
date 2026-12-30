@@ -612,8 +612,22 @@ class ProfileToolTests(AgentTestCase):
         project = self.use(
             'create_project', name='Lamp', parts=[{'part': 'USB', 'quantity': 1}, {'part': 'MCU', 'quantity': 1}]
         )['project_id']
-        groups = self.use('get_project_companions', project_id=project)['parts']
-        self.assertFalse(groups[-1]['companions'][0]['is_needed'])
+        [group] = self.use('get_project_companions', project_id=project)['parts']
+        [row] = group['companions']
+        self.assertEqual((row['is_needed'], row['state']), (False, 'not-needed'))
+        self.use('set_power_profile', part='MCU', profile={'inputs': [{'key': 'VDD', 'max_v': '5.5 V'}]})
+        connected = self.use('connect_power', project_id=project)['connected']
+        self.assertEqual([(one['part'], one['rail']) for one in connected], [('MCU', '5 V')])
+
+        def state():
+            return self.use('get_project_companions', project_id=project)['parts'][0]['companions'][0]['state']
+
+        self.assertEqual(state(), 'open')
+        skip = {'project_id': project, 'line_id': group['line_id'], 'key': row['key']}
+        self.use('skip_project_companion', **skip, is_skipped=True)
+        self.assertEqual(state(), 'skipped')
+        self.use('skip_project_companion', **skip, is_skipped=False)
+        self.assertEqual(state(), 'open')
 
     def test_a_project_that_others_use_gets_companions_and_keeps_the_users_profile(self):
         module = self.use('create_project', name='Buck module', parts=[{'part': 'MCU', 'quantity': 1}])['project_id']

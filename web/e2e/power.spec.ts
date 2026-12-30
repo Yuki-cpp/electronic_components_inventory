@@ -53,7 +53,7 @@ test('a power budget shows the load on each rail and the battery life', async ({
 
   await page.getByLabel('Current of RADIO', { exact: true }).fill('45 mA')
   await page.keyboard.press('Enter')
-  await expect(page.getByText('1 part on no rail, so not counted.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'What needs attention' })).toContainText('RADIO: It is on no rail yet, so what it draws does not count.')
   await page.getByLabel('Rail of RADIO').selectOption('3.3 V')
   const rail = page.getByRole('listitem', { name: '3.3 V' })
   await expect(rail).toContainText('Too much: 110%')

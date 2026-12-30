@@ -17,7 +17,7 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { Link, useParams } from 'react-router'
 import { toast } from 'sonner'
 
-import { ConfirmDialog, Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
+import { BusyButton, ConfirmDialog, Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
 import { AddParts } from '@/components/project-add'
 import { ProjectNav } from '@/components/project-nav'
 import { RailForm } from '@/components/rail-form'
@@ -40,6 +40,7 @@ import {
   showDuration,
   showPower,
   usePower,
+  type Check,
   type LineInput,
   type Load,
   type LoadInput,
@@ -74,7 +75,6 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
     setMaker(load)
     setEditing('new')
   }
-  const issues = loads.reduce((total, load) => total + load.warnings.length + load.problems.length, 0) + rails.reduce((total, rail) => total + rail.warnings.length, 0)
   return (
     <>
       <PageHeader title={`Power of ${data.name}`} text="What one unit draws from each supply, and how long a battery lasts. Parts with a power profile fill most of it in by themselves.">
@@ -84,8 +84,10 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
           </Button>
         )}
       </PageHeader>
-      <ProjectNav project={project} counts={{ Power: issues }} />
+      <ProjectNav project={project} counts={{ Power: data.checks.length }} />
       <Problem error={data.problems.length ? data.problems : null} />
+      {rails.length > 0 && <Connect project={project} loads={loads} />}
+      {rails.length > 0 && <Checks checks={data.checks} />}
       {rails.length ? (
         <>
           {sources.map((source) => (
@@ -119,6 +121,67 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
         />
       )}
     </>
+  )
+}
+
+/** Puts the inputs on the rails that suit them, where there is no choice to make. */
+function Connect({ project, loads }: { project: string; loads: Load[] }) {
+  const connect = useChange(() => request<{ message: string }>(`projects/${project}/power/connect`, { method: 'POST' }), {
+    onSuccess: ({ message }) => void toast.success(message),
+  })
+  const ready = loads.filter(({ inputs }) => inputs.some(({ rail_id, fitting }) => rail_id === null && fitting.length === 1))
+  if (!ready.length) return null
+  return (
+    <section aria-label="Connect the power" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 text-sm">
+      <p className="min-w-0 flex-1 basis-64 wrap-anywhere">
+        Only one rail suits the voltage of {joinNames(ready.map(({ part_number }) => part_number))}.
+        <span className="block text-muted-foreground">The app can choose it for you. Regulators then make their rails, which can suit more parts.</span>
+      </p>
+      <BusyButton className="pointer-coarse:h-11" busy={connect.isPending} onClick={() => connect.mutate(undefined)}>
+        <PlugZapIcon /> Connect what fits
+      </BusyButton>
+    </section>
+  )
+}
+
+const partId = (line: number) => `part-${line}`
+const railId = (rail: number) => `rail-${rail}`
+
+function show(id: string) {
+  const target = document.getElementById(id)
+  target?.scrollIntoView({ block: 'center' })
+  target?.focus({ preventScroll: true })
+}
+
+/** Everything that needs attention in one place. Each line leads to its part or rail. */
+function Checks({ checks }: { checks: Check[] }) {
+  if (!checks.length)
+    return (
+      <p className="flex items-center gap-1.5 text-sm text-success">
+        <CheckIcon className="size-4 shrink-0" aria-hidden /> No problems found with the rails and voltages.
+      </p>
+    )
+  return (
+    <section aria-label="What needs attention" className="rounded-xl border border-warning/40 bg-warning/8 p-4 text-sm">
+      <h2 className="flex items-center gap-2 font-semibold">
+        <TriangleAlertIcon className="size-4 shrink-0 text-warning" aria-hidden /> What needs attention
+      </h2>
+      <ul className="mt-2 space-y-1.5">
+        {checks.map(({ about, text, line_id, rail_id }) => (
+          <li key={`${line_id} ${rail_id} ${text}`} className="wrap-anywhere">
+            <button
+              type="button"
+              aria-label={`Show ${about}`}
+              className="font-medium underline-offset-4 hover:underline pointer-coarse:py-1.5"
+              onClick={() => show(line_id === null ? railId(rail_id!) : partId(line_id))}
+            >
+              {about}
+            </button>
+            : <span className="text-muted-foreground">{text}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -176,6 +239,8 @@ function Rails({ project, rails, loads, onEdit }: { project: string; rails: Rail
           return (
             <li
               key={rail.id}
+              id={railId(rail.id)}
+              tabIndex={-1}
               aria-label={rail.name}
               className="relative rounded-xl border bg-card p-3 pl-4 text-sm"
               style={{ marginLeft: `${Math.min(depth, 4) * 1.5}rem` }}
@@ -303,7 +368,6 @@ function Parts({ project, rails, loads, onMakeRail }: { project: string; rails: 
   const passive = loads.filter((load) => isPassive(load) && !load.profile.is_own)
   const others = loads.filter((load) => !passive.includes(load))
   const blank = others.filter((load) => !load.supply && load.inputs.every(({ effective }) => effective.current_a === null)).length
-  const lost = loads.filter((load) => load.inputs.some(({ effective, rail_id }) => effective.current_a !== null && rail_id === null)).length
   const [isOpen, setIsOpen] = useState(() => passive.some(({ inputs }) => inputs.some(({ effective }) => effective.current_a !== null)))
   const list = (items: Load[], label: string) => (
     <ul aria-label={label} className="space-y-3">
@@ -321,12 +385,10 @@ function Parts({ project, rails, loads, onMakeRail }: { project: string; rails: 
         </p>
       </div>
       <AddParts project={Number(project)} />
-      {rails.length > 0 && (blank > 0 || lost > 0) && (
+      {rails.length > 0 && blank > 0 && (
         <p className="flex items-start gap-1.5 text-sm text-warning">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {[blank > 0 && `${count(blank, 'part')} without a current.`, lost > 0 && `${count(lost, 'part')} on no rail, so not counted.`]
-            .filter(Boolean)
-            .join(' ')}
+          {count(blank, 'part')} without a current.
         </p>
       )}
       {!loads.length && (
@@ -357,7 +419,7 @@ function PartPower({ project, rails, load, onMakeRail }: { project: string; rail
       ? `/projects/${load.module_id}/profile?${new URLSearchParams({ back })}`
       : null
   return (
-    <li aria-label={part_number} className="space-y-3 rounded-xl border bg-card p-3 pl-4 text-sm">
+    <li id={partId(load.line_id)} tabIndex={-1} aria-label={part_number} className="space-y-3 rounded-xl border bg-card p-3 pl-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="wrap-anywhere">
@@ -420,7 +482,7 @@ function Params({ project, load }: { project: string; load: Load }) {
         <label key={param.key} className="grid min-w-36 flex-1 basis-36 gap-1 text-xs text-muted-foreground" title={param.hint || undefined}>
           {param.label || param.key}
           {param.kind === 'choice' ? (
-            <NativeSelect className="h-8 pointer-coarse:h-11" value={param.value || param.default || param.choices[0]} onChange={(event) => void save(param.key, event.target.value)}>
+            <NativeSelect className="h-8 py-1 pointer-coarse:h-11" value={param.value || param.default || param.choices[0]} onChange={(event) => void save(param.key, event.target.value)}>
               {param.choices.map((choice) => (
                 <NativeSelectOption key={choice} value={choice}>
                   {choice}
@@ -477,7 +539,7 @@ function InputRow({ project, rails, load, input, isMain }: { project: string; ra
           From the rail
           <NativeSelect
             aria-label={`Rail of ${name}`}
-            className="h-8 pointer-coarse:h-11"
+            className="h-8 py-1 pointer-coarse:h-11"
             disabled={!rails.length}
             aria-invalid={(input.effective.current_a !== null || made.length > 0) && input.rail_id === null}
             value={input.rail_id ?? ''}

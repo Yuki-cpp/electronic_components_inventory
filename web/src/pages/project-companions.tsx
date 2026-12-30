@@ -19,6 +19,12 @@ import { count, partUrl } from '@/lib/text'
 import type { Substitute } from '@/lib/types'
 
 interface NeededCompanion {
+  /** What tells it from the others of its part. */
+  key: string
+  /** Short: the project lists too few. Unknown: its value cannot be worked out yet. */
+  state: 'covered' | 'short' | 'open' | 'unknown' | 'skipped' | 'not-needed'
+  /** How many the project still has to list. */
+  short: number
   /** None for one that a script added. */
   id: number | null
   is_from_script: boolean
@@ -36,8 +42,8 @@ interface NeededCompanion {
   /** For all pieces of its part. */
   needed: number
   choices: Substitute[]
-  /** The line of the project that has one already. */
-  covered_by: { line_id: number; part_number: string } | null
+  /** The line of the project that has some already. The ID is empty for one that is still to be bought. */
+  covered_by: { line_id: number; part_number: string; component_id: string | null } | null
   search: Record<string, string> | null
 }
 
@@ -57,6 +63,17 @@ interface Added {
   note: string
 }
 
+const isMissing = ({ state }: NeededCompanion) => state === 'open' || state === 'short'
+
+/** A part of the inventory, or without one, a part to buy. */
+const toAdd = (group: CompanionGroup, companion: NeededCompanion, part?: string): Added => ({
+  ...(part
+    ? { component_id: part }
+    : { part_number: companion.text, description: `${companion.type.replace(/s$/, '').replace('Other', 'Part')} ${companion.text}` }),
+  quantity: companion.short,
+  note: noteFor(group, companion),
+})
+
 const noteFor = (group: CompanionGroup, companion: NeededCompanion) => `${companion.purpose} (${group.part_number})`.slice(0, 200)
 
 export function ProjectCompanionsPage() {
@@ -75,19 +92,13 @@ export function ProjectCompanionsPage() {
   const add = useChange((parts: Added[]) => request<{ message: string }>(`projects/${id}/parts`, { method: 'POST', body: { parts } }), {
     onSuccess: ({ message }) => void toast.success(message),
   })
-  const groups = data?.parts ?? []
-  const missing = groups.flatMap((group) =>
-    group.companions.filter((companion) => companion.is_needed && !companion.covered_by && companion.needed > 0).map((companion) => ({ group, companion })),
+  const skip = useChange((body: { line_id: number; key: string; is_skipped: boolean }) =>
+    request<{ message: string }>(`projects/${id}/companions/skipped`, { method: 'PUT', body }),
   )
-  const addAll = () =>
-    add.mutate(
-      missing.map(({ group, companion }) => {
-        const best = companion.choices[0]
-        return best
-          ? { component_id: best.id, quantity: companion.needed, note: noteFor(group, companion) }
-          : { part_number: companion.text, description: `${companion.type.replace(/s$/, '')} ${companion.text}`, quantity: companion.needed, note: noteFor(group, companion) }
-      }),
-    )
+  const groups = data?.parts ?? []
+  const missing = groups.flatMap((group) => group.companions.filter(isMissing).map((companion) => ({ group, companion })))
+  const unknown = groups.flatMap(({ companions }) => companions).filter(({ state }) => state === 'unknown').length
+  const addAll = () => add.mutate(missing.map(({ group, companion }) => toAdd(group, companion, companion.choices[0]?.id)))
   return (
     <Page>
       <Link to={`/projects/${id}`} className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -111,7 +122,12 @@ export function ProjectCompanionsPage() {
         </label>
         {groups.length > 0 && (
           <p className="text-muted-foreground">
-            {missing.length ? `${count(missing.length, 'companion')} not in the project yet.` : 'Every companion that is needed is in the project.'}
+            {missing.length
+              ? `${count(missing.length, 'companion')} not in the project yet.`
+              : unknown
+                ? 'Every companion that is known is in the project.'
+                : 'Every companion that is needed is in the project.'}
+            {unknown > 0 && ` ${count(unknown, 'companion')} cannot be worked out yet.`}
           </p>
         )}
       </div>
@@ -135,8 +151,9 @@ export function ProjectCompanionsPage() {
               <Row
                 key={`${companion.id ?? 'script'} ${index}`}
                 companion={companion}
-                busy={add.isPending}
-                onAdd={(part) => add.mutate([part ? { component_id: part, quantity: companion.needed, note: noteFor(group, companion) } : { part_number: companion.text, quantity: companion.needed, note: noteFor(group, companion) }])}
+                busy={add.isPending || skip.isPending}
+                onAdd={(part) => add.mutate([toAdd(group, companion, part)])}
+                onSkip={(is_skipped) => skip.mutate({ line_id: group.line_id, key: companion.key, is_skipped })}
               />
             ))}
           </ul>
@@ -146,14 +163,34 @@ export function ProjectCompanionsPage() {
   )
 }
 
-function Row({ companion, busy, onAdd }: { companion: NeededCompanion; busy: boolean; onAdd: (part?: string) => void }) {
+interface RowProps {
+  companion: NeededCompanion
+  busy: boolean
+  onAdd: (part?: string) => void
+  onSkip: (isSkipped: boolean) => void
+}
+
+function Row({ companion, busy, onAdd, onSkip }: RowProps) {
   const { ready, enabled } = useApp()
   const { pathname, search } = useLocation()
   const [picked, setPicked] = useState<string>()
   const supplier = (ready.length ? ready : enabled).find(({ is_shop }) => is_shop)
   const choice = companion.choices.find(({ id }) => id === picked) ?? companion.choices[0]
+  const { state, covered_by } = companion
+  const listed = covered_by && (
+    <>
+      In the project as{' '}
+      {covered_by.component_id ? (
+        <Link to={partUrl(covered_by.component_id)} className="font-medium underline-offset-4 hover:underline">
+          {covered_by.part_number}
+        </Link>
+      ) : (
+        'a part to buy'
+      )}
+    </>
+  )
   return (
-    <li className={cn('grid gap-2 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]', !companion.is_needed && 'opacity-70')}>
+    <li className={cn('grid gap-2 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]', (state === 'not-needed' || state === 'skipped') && 'opacity-70')}>
       <div className="min-w-0 space-y-0.5">
         <p className="wrap-anywhere">
           {companion.is_needed && <span className="text-muted-foreground">{companion.needed.toLocaleString('en-US')} × </span>}
@@ -171,20 +208,33 @@ function Row({ companion, busy, onAdd }: { companion: NeededCompanion; busy: boo
         )}
       </div>
       <div className="min-w-0 space-y-1.5">
-        {!companion.is_needed ? (
+        {state === 'not-needed' ? (
           <p className="flex items-start gap-1.5 text-muted-foreground">
             <CircleSlashIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
             Not needed here{companion.condition && <>, since this is not true: <code className="font-mono text-xs">{companion.condition}</code></>}
           </p>
-        ) : companion.covered_by ? (
+        ) : state === 'skipped' ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-start gap-1.5 text-muted-foreground">
+              <CircleSlashIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> This project does without it
+            </p>
+            <BusyButton variant="outline" size="sm" className="pointer-coarse:h-10" aria-label={`Use ${companion.text} after all`} busy={busy} onClick={() => onSkip(false)}>
+              Use it after all
+            </BusyButton>
+          </div>
+        ) : state === 'unknown' ? (
+          <p className="text-muted-foreground">It cannot be worked out yet. Connect its part on the power page, or check its parameters.</p>
+        ) : state === 'covered' ? (
           <p className="flex items-start gap-1.5 text-success">
-            <CheckIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> In the project as{' '}
-            <Link to={partUrl(companion.covered_by.part_number)} className="font-medium underline-offset-4 hover:underline">
-              {companion.covered_by.part_number}
-            </Link>
+            <CheckIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> <span>{listed}</span>
           </p>
         ) : (
           <>
+            {state === 'short' && (
+              <p className="text-warning">
+                {listed}, but {companion.short.toLocaleString('en-US')} more {companion.short === 1 ? 'is' : 'are'} needed
+              </p>
+            )}
             {choice ? (
               <div className="flex items-center gap-3">
                 <span className="min-w-0 flex-1">
@@ -224,11 +274,12 @@ function Row({ companion, busy, onAdd }: { companion: NeededCompanion; busy: boo
                   ))}
                 </NativeSelect>
               )}
-              {(choice || companion.text) && (
-                <BusyButton variant="outline" size="sm" className="pointer-coarse:h-10" busy={busy} onClick={() => onAdd(choice?.id)}>
-                  <PlusIcon /> {choice ? 'Add to the project' : 'Add it as a part to buy'}
-                </BusyButton>
-              )}
+              <BusyButton variant="outline" size="sm" className="pointer-coarse:h-10" busy={busy} onClick={() => onAdd(choice?.id)}>
+                <PlusIcon /> {choice ? 'Add to the project' : 'Add it as a part to buy'}
+              </BusyButton>
+              <BusyButton variant="ghost" size="sm" className="pointer-coarse:h-10" aria-label={`Do without ${companion.text}`} busy={busy} onClick={() => onSkip(true)}>
+                Do without
+              </BusyButton>
             </div>
           </>
         )}

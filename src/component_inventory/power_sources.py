@@ -230,8 +230,9 @@ def release_rail(db, rail):
     return not in_use
 
 
-def list_warnings(rails, power):
-    """Return what cannot work about each rail, by its ID."""
+def list_warnings(rails, power, of_its_part=True):
+    """Return what cannot work about each rail, by its ID. Without of_its_part, leave out what the warnings of the part
+    that makes it say too."""
     by_id = {rail['id']: rail for rail in rails}
     warnings = {}
     for rail in rails:
@@ -239,12 +240,17 @@ def list_warnings(rails, power):
         if rail['kind'] == 'source':
             continue
         feeder = by_id.get(rail['fed_by'])
+        is_told = rail['line_id'] is not None and not of_its_part
+        if feeder is None and is_told:
+            continue
         if feeder is None:
             found.append('Nothing feeds it. Choose the rail that its regulator is on.')
             continue
         volts = Decimal(feeder['voltage_v'])
         if rail['kind'] == 'linear' and Decimal(rail['voltage_v']) > volts:
             found.append(f'A linear regulator cannot make {rail["voltage_v"]} V from {feeder["voltage_v"]} V.')
+        if is_told:
+            continue
         lowest, highest = input_range(power, rail)
         if lowest and volts < Decimal(lowest):
             found.append(f'It needs at least {lowest} V, and {feeder["name"]} has {feeder["voltage_v"]} V.')
