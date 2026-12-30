@@ -5,6 +5,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-30
+
 ### Added
 
 - **Power profiles:** a part, or a project that you use in others, can say how it takes and gives power: several inputs such as
