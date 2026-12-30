@@ -257,7 +257,8 @@ const THEME_ICONS: Record<Theme, LucideIcon> = { system: MonitorIcon, light: Sun
 
 function ThemeMenu() {
   const { theme, setTheme } = useTheme()
-  const { look, setLook } = useLook()
+  const { look, setLook, colorOf, setColor } = useLook()
+  const colors = LOOKS.find(({ value }) => value === look)?.colors
   const Icon = THEME_ICONS[theme]
   return (
     <DropdownMenu>
@@ -289,6 +290,23 @@ function ThemeMenu() {
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        {colors && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Color</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={colorOf(look) || colors[0].value}
+              onValueChange={(value) => setColor(look, value === colors[0].value ? '' : value)}
+            >
+              {colors.map(({ value, label, swatch }) => (
+                <DropdownMenuRadioItem key={value} value={value}>
+                  <span aria-hidden className="size-3.5 rounded-full border" style={{ background: swatch }} />
+                  {label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

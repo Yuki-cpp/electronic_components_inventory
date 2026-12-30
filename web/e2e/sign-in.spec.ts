@@ -178,7 +178,7 @@ test('the password can be turned off in the settings', async ({ browser }) => {
 })
 
 test('a saved datasheet opens in the browser', async ({ page, open, app }) => {
-  await open('/parts/details?selected=STM32F103C8T6')
+  await open('/parts/details?selected=STM32F103C8T6&tab=files')
   const link = page.getByRole('link', { name: 'Open datasheet' })
   const reply = await page.request.get(new URL((await link.getAttribute('href'))!, app.url).href)
   expect(reply.headers()['content-type']).toBe('application/pdf')

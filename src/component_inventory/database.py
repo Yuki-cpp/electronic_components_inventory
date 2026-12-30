@@ -490,6 +490,7 @@ def init_db(db):
             db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
     db.commit()
     allow_other_rails(db)
+    drop_unchosen_rails(db)
     if 'source' not in {row['name'] for row in db.execute('PRAGMA table_info(component_cad)')}:
         add_cad_sources(db)
     db.execute("INSERT OR IGNORE INTO settings (name, value) VALUES ('instance_id', ?)", (secrets.token_hex(4),))
@@ -549,6 +550,22 @@ def allow_other_rails(db):
         raise
     finally:
         db.execute('PRAGMA foreign_keys = ON')
+
+
+def drop_unchosen_rails(db):
+    """Delete the rails that a part with several outputs made before the user had a choice, unless they are in use or
+    were changed. power_sources.py does the same whenever a project changes, so nothing else is lost here."""
+    db.execute(
+        """DELETE FROM project_rails WHERE line_id IS NOT NULL AND kind != 'source' AND typed = ''
+        AND (SELECT COUNT(*) FROM project_rails AS others
+            WHERE others.line_id = project_rails.line_id AND others.kind != 'source') > 1
+        AND NOT EXISTS (SELECT 1 FROM project_rails_on AS chosen
+            WHERE chosen.line_id = project_rails.line_id AND chosen.output_key = project_rails.output_key)
+        AND NOT EXISTS (SELECT 1 FROM project_rails AS fed WHERE fed.fed_by = project_rails.id)
+        AND NOT EXISTS (SELECT 1 FROM project_loads WHERE rail_id = project_rails.id)
+        AND NOT EXISTS (SELECT 1 FROM project_inputs WHERE rail_id = project_rails.id)"""
+    )
+    db.commit()
 
 
 def add_cad_sources(db):

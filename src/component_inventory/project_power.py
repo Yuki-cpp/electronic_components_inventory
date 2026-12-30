@@ -91,7 +91,13 @@ def opted_out(project_id):
 
 def unused_outputs(project_id, states):
     """Return the outputs that make no rail here, as (line ID, output key): those that the user turned off, and of a
-    part with several pins that pass its supply on, those that the user did not choose."""
+    part that makes several rails from its inputs, those that the user did not choose."""
+    return opted_out(project_id) | unchosen_outputs(project_id, states)
+
+
+def unchosen_outputs(project_id, states):
+    """Return the outputs that wait for the user to choose them. The only one of a part, such as that of a regulator,
+    needs no choice, nor does a source such as a battery."""
     chosen = {
         (row['line_id'], row['output_key'])
         for row in get_db().execute(
@@ -103,10 +109,10 @@ def unused_outputs(project_id, states):
     optional = set()
     for line_id, state in states.items():
         outputs = state['profile']['outputs']
-        pins = [stored_key(index, row['key']) for index, row in enumerate(outputs) if row['kind'] == PASSTHROUGH]
-        if len(pins) > 1:
-            optional |= {(line_id, key) for key in pins}
-    return (opted_out(project_id) | optional) - chosen
+        made = [stored_key(index, row['key']) for index, row in enumerate(outputs) if row['kind'] != 'source']
+        if len(made) > 1:
+            optional |= {(line_id, key) for key in made}
+    return optional - chosen
 
 
 def profile_of(line):

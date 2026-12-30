@@ -279,6 +279,10 @@ class OutputChangeTests(ProfileTestCase):
         self.set_profile('DUAL', DUAL)
         _usb, dual = self.add('USB', 'DUAL')
         self.call('PATCH', f'projects/{self.project}/power/loads/{dual}', data={'rail_id': self.rails()['5 V']['id']})
+        # It has two, so the project chooses.
+        self.assertEqual({'5 V'}, set(self.rails()))
+        path = f'projects/{self.project}/power/outputs/{dual}'
+        self.call('PUT', path, data={'outputs': [row['key'] for row in DUAL['outputs']]})
         self.assertEqual({'5 V', '3.3 V', '1.8 V'}, set(self.rails()))
         return dual
 
@@ -287,10 +291,8 @@ class OutputChangeTests(ProfileTestCase):
         old = self.rails()['1.8 V']
         self.set_profile('DUAL', {**DUAL, 'outputs': [DUAL['outputs'][0], {**DUAL['outputs'][1], 'key': 'AUX2'}]})
         rails = [rail for rail in self.power()['rails'] if rail['voltage_v'] == '1.8']
-        self.assertEqual(len(rails), 2)
-        kept = next(rail for rail in rails if rail['id'] == old['id'])
-        self.assertEqual((kept['line_id'], kept['output_key']), (None, ''))
-        self.assertEqual(next(rail for rail in rails if rail['id'] != old['id'])['line_id'], dual)
+        self.assertEqual([(rail['id'], rail['line_id'], rail['output_key']) for rail in rails], [(old['id'], None, '')])
+        self.assertEqual([row['is_used'] for row in self.line(dual)['outputs']], [True, False])
 
     def test_a_rail_moved_to_another_part_is_its_first_output(self):
         self.dual()
@@ -425,16 +427,42 @@ class PassthroughTests(ProfileTestCase):
         self.call('PATCH', f'projects/{self.project}/power/loads/{switch}', data={'rail_id': three})
         self.assertEqual(self.rails()['3.3 V SWITCH']['line_id'], switch)
 
-    def test_rails_that_were_there_stay_when_the_kind_changes(self):
+    def test_several_regulators_in_one_part_start_off_too(self):
         linear = [{**row, 'kind': 'linear', 'voltage': '=inputs.VDD.voltage'} for row in PINS['outputs']]
         self.set_profile('MCU', {**PINS, 'outputs': linear})
-        self.assertEqual(len(self.rails()), 5)
+        self.assertEqual(set(self.rails()), {'5 V', '3.3 V'})
+        self.choose('PIN4')
         self.assertIn('choose that as its kind', self.power()['checks'][0]['text'])
         self.set_profile('MCU', PINS)
-        self.assertEqual(len(self.rails()), 5)
-        self.assertEqual(self.power()['checks'], [])
-        self.choose('PIN5')
         self.assertEqual(len(self.rails()), 3)
+        self.assertEqual(self.power()['checks'], [])
+
+    def make_rails_without_a_choice(self):
+        """As the version before did: every pin has a rail. One is in use, and the user changed another."""
+        self.choose('PIN1', 'PIN4', 'PIN5')
+        self.add_part('SENSOR')
+        [sensor] = self.add('SENSOR')
+        rails = self.rails()
+        self.call('PATCH', f'projects/{self.project}/power/loads/{sensor}', data={'rail_id': rails['Pin 4']['id']})
+        with closing(sqlite3.connect(self.database)) as db:
+            db.execute('DELETE FROM project_rails_on')
+            db.execute("UPDATE project_rails SET typed = 'max_current_a' WHERE id = ?", (rails['Pin 5']['id'],))
+            db.commit()
+
+    def test_unused_rails_from_before_the_choice_go_when_the_project_changes(self):
+        self.make_rails_without_a_choice()
+        self.call('PATCH', f'projects/{self.project}/power/loads/{self.mcu}', data={'active_percent': '50'})
+        self.assertEqual(set(self.rails()), {'5 V', '3.3 V', 'Pin 4', 'Pin 5'})
+        self.assertEqual([row['is_used'] for row in self.line(self.mcu)['outputs']], [False, True, True])
+
+    def test_unused_rails_from_before_the_choice_go_when_the_app_starts(self):
+        self.make_rails_without_a_choice()
+        self.restart()
+        self.assertEqual(set(self.rails()), {'5 V', '3.3 V', 'Pin 4', 'Pin 5'})
+        # Nothing that was chosen goes.
+        self.choose('PIN1', 'PIN4', 'PIN5')
+        self.restart()
+        self.assertEqual(len(self.rails()), 5)
 
     def test_undo_brings_the_choice_back(self):
         self.choose('PIN4')

@@ -142,8 +142,8 @@ test('ticked parts go to a project, and a part shows its projects', async ({ pag
   await page.getByRole('button', { name: 'Apply' }).click()
   await page.getByRole('button', { name: 'Open project' }).click()
   await expect(page.getByLabel('Quantity of 1N4007 per unit')).toHaveValue('1')
-  await open('/parts/details?selected=1N4007')
-  await page.getByRole('region', { name: 'Projects' }).getByRole('link', { name: 'Desk lamp' }).click()
+  await open('/parts/details?selected=1N4007&tab=projects')
+  await page.getByRole('region', { name: 'Used in' }).getByRole('link', { name: 'Desk lamp' }).click()
   await expect(page.getByRole('heading', { name: 'Desk lamp' })).toBeVisible()
 })
 

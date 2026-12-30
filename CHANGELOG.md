@@ -28,10 +28,13 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   preview of each. Classic is the look the app always had. Graphite, Blueprint, Solder, Phosphor and High contrast change the
   colors. Sketch, drawn by hand with the lettering of Excalidraw, Circuit board, Datasheet, Retro desktop, Pop and Cloud also
   change the shape of buttons, fields and cards.
+- **Colors for the looks:** Phosphor, Sketch, Circuit board, Datasheet, Retro desktop, Pop and Cloud come in several colors, such as
+  Sketch in orange or a Circuit board in blue, red, purple or black. Choose one below the preview of the look, or under Appearance.
 - **Pins and load switches:** an output in a power profile can pass its input on, such as a pin of a microcontroller that feeds a
   sensor. It gives the voltage of its input, without the warnings of a regulator.
-- **Only the pins you use:** when a part has several outputs, tick the ones that this project uses on its power page. Pins that
-  pass their input on start unticked, and the others are left out of the budget.
+- **Only the outputs you use:** when a part has several outputs, such as the pins of a microcontroller, they start switched off in a
+  project. Tick the ones it uses on its power page, and only these make supply rails. A part with one output, such as a regulator,
+  still makes its rail by itself.
 - **Companions right when you add a part:** after you add parts to a project, the app offers what they need around them. Tick
   what you want, and choose which part of your stock to use where several suit.
 - **AI agents** can read, try and set power profiles, choose the parameters of a part in a project, connect its
@@ -116,11 +119,15 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The power page** shows the rails as a tree with what is on each one, and every input and output of a part.
 - **Undo after removing a part from a project** also brings back its other inputs, the rails of all its outputs and its parameters.
 - **A page for each part:** the panel beside the list now only has what you need most: the main values, the stock, the
-  symbol, and buttons to get the datasheet and the footprint. "Details" opens a page with everything about the part, where
-  you also edit, copy or delete it. The arrow keys go through the filtered list there too. The specifications are at the top, a
-  part without a power profile has one small card for it instead of empty ones, and you can add the part to a project there.
+  symbol, and buttons to get the datasheet and the footprint. "Details" opens a page with four tabs. Overview has the stock
+  and the symbol, footprint and 3D model. Specifications has all values, Projects has the power profile, the companion parts and
+  the projects that use the part, and Files and history has the datasheet, the KiCad files and the stock history.
 - **Adding parts to a project** has a window of its own: search or browse your inventory by type, choose several parts with their
   quantities, and add them together.
+
+### Removed
+
+- Folding the sections of a part's details. The page of a part has tabs instead.
 
 ### Fixed
 

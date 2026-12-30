@@ -207,8 +207,6 @@ export function KicadSection({ part, files }: { part: Part; files: Files }) {
       </label>
       <FetchFiles part={part} />
       {part.cad_sources.length > 0 && <Sources part={part} />}
-      {/* Starts over with another source, so that its first picture shows. */}
-      {used && file_kinds.some(({ key }) => part.cad[key]) && <PreviewsWhenSeen key={used.name} part={part} />}
       {used && <ul aria-label={`Files from ${used.name}`} className="divide-y rounded-lg border text-sm">
         {file_kinds.map(({ key, label }) => (
           <li key={key} className="flex min-h-10 items-center gap-3 px-3">
@@ -429,7 +427,7 @@ function Sources({ part }: { part: Part }) {
 }
 
 /** Loads the previews when the user gets to them, and keeps their place until then. */
-function PreviewsWhenSeen({ part }: { part: Part }) {
+export function PreviewsWhenSeen({ part }: { part: Part }) {
   const place = useRef<HTMLDivElement>(null)
   const [isSeen, setIsSeen] = useState(false)
   useEffect(() => {

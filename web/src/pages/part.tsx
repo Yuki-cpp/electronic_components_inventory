@@ -1,21 +1,22 @@
 /** Everything about one part. The panel beside the list only has what is needed most. */
 import { cn } from 'cn'
-import { ArrowLeftIcon, PencilIcon } from 'lucide-react'
+import { ArrowLeftIcon, BoxIcon, EyeIcon, FolderDownIcon, FolderKanbanIcon, ListIcon, PencilIcon } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import { AddToProject } from '@/components/add-to-project'
 import { LoadingRows, OutLink, Page, Problem } from '@/components/common'
-import { PartDataSections, PartDataStart, useIsBare } from '@/components/part-data'
-import { DatasheetButton, MoreActions, Section, StepButtons, Stock } from '@/components/part-details'
-import { DatasheetSection, KicadSection, useFiles } from '@/components/part-files'
+import { DatasheetValues, ProjectSections } from '@/components/part-data'
+import { DatasheetButton, GetFootprint, MainValues, MoreActions, Section, StepButtons, Stock } from '@/components/part-details'
+import { DatasheetSection, KicadSection, PreviewsWhenSeen, useFiles } from '@/components/part-files'
 import { StatusBadge } from '@/components/project-marks'
 import { StockHistory } from '@/components/stock-history'
 import { Substitutes } from '@/components/substitutes'
+import { TabNav } from '@/components/tab-nav'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTitle } from '@/lib/hooks'
 import { useListedParts, useStepKeys } from '@/lib/listed-parts'
-import { usePart } from '@/lib/queries'
+import { useApp, usePart } from '@/lib/queries'
 import { detailsUrl, safeUrl } from '@/lib/text'
 import type { Part, PartDetails, PartProject } from '@/lib/types'
 
@@ -27,6 +28,7 @@ export function PartPage() {
   useTitle(id || 'Part')
   const list = (isOpen: boolean) => {
     const filters = new URLSearchParams(parameters)
+    filters.delete('tab')
     if (!isOpen) filters.delete('selected')
     return `/parts?${filters}`
   }
@@ -34,7 +36,7 @@ export function PartPage() {
   const step = (to: string) => void navigate(detailsUrl(to, parameters.toString()), { replace: true })
   useStepKeys({ isOn: !!id, previous, next, onStep: step, onEscape: () => void navigate(list(true)) })
   return (
-    <Page wide className="max-w-[120rem] gap-4">
+    <Page wide className="max-w-6xl gap-4">
       <div className="flex items-center justify-between gap-2">
         <Button asChild variant="ghost" size="sm" className="-ml-2 pointer-coarse:h-10">
           <Link to={list(true)}>
@@ -56,18 +58,27 @@ export function PartPage() {
   )
 }
 
+const TABS = [
+  { key: '', label: 'Overview', icon: EyeIcon },
+  { key: 'specs', label: 'Specifications', icon: ListIcon },
+  { key: 'projects', label: 'Projects', icon: FolderKanbanIcon },
+  { key: 'files', label: 'Files and history', icon: FolderDownIcon },
+]
+
 function Everything({ part, changes, substitutes, projects, onDeleted }: PartDetails & { onDeleted: () => void }) {
   const { pathname, search } = useLocation()
+  // Here, so that a question about a file stays while another tab is open.
   const files = useFiles(part)
+  const asked = new URLSearchParams(search).get('tab') ?? ''
+  const tab = TABS.some(({ key }) => key === asked) ? asked : ''
+  const tabUrl = (key: string) => {
+    const parameters = new URLSearchParams(search)
+    if (key) parameters.set('tab', key)
+    else parameters.delete('tab')
+    return `${pathname}?${parameters}`
+  }
+  // Only these have datasheet values, and all but LEDs a power profile and companions.
   const hasData = part.component_type === 'LEDs' || part.component_type === 'Others'
-  const isBare = useIsBare(part, hasData)
-  // With little to say about its power, the middle has room for what is beside it otherwise.
-  const isShort = !hasData || isBare === true
-  const history = (
-    <Section title="Stock history" className="order-last">
-      <StockHistory id={part.id} changes={changes} />
-    </Section>
-  )
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
@@ -84,41 +95,100 @@ function Everything({ part, changes, substitutes, projects, onDeleted }: PartDet
               <PencilIcon /> Edit part
             </Link>
           </Button>
-          {(part.has_datasheet || part.datasheet_url) && <DatasheetButton part={part} />}
+          <DatasheetButton part={part} />
           <MoreActions part={part} onDeleted={onDeleted} />
         </div>
       </header>
-      {/* One column on a phone, where what the part is comes before its history, then two, and three on a large screen. */}
-      <div className="@container">
-        <div className="flex flex-col gap-4 @3xl:grid @3xl:grid-cols-[21rem_minmax(0,1fr)] @3xl:items-start">
-          <div className="contents @3xl:flex @3xl:flex-col @3xl:gap-4">
-            <Stock part={part} last={changes[0]} />
-            <Substitutes id={part.id} parts={substitutes} />
-            <Section title="Projects" className="order-last">
-              {projects.length > 0 ? <Projects projects={projects} /> : <p className="text-sm text-muted-foreground">No project uses it yet.</p>}
-              <AddToProject withOffer parts={[{ component_id: part.id, quantity: 1 }]} />
-            </Section>
-            {!isShort && history}
-          </div>
-          <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-4">
-            <Section title="Specifications">
-              <Specifications part={part} />
-            </Section>
-            <div className="contents @3xl:flex @3xl:flex-col @3xl:gap-4 @6xl:grid @6xl:grid-cols-2 @6xl:items-start">
-              <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-4">
-                {hasData && (isBare ? <PartDataStart part={part} /> : <PartDataSections part={part} />)}
-                {isShort && <DatasheetSection part={part} />}
-                {isShort && history}
-              </div>
-              <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-4">
-                {!isShort && <DatasheetSection part={part} />}
-                <KicadSection part={part} files={files} />
-              </div>
+      <TabNav
+        label="About this part"
+        replace
+        tabs={TABS.map(({ key, label, icon }) => ({
+          to: tabUrl(key),
+          label,
+          icon,
+          isActive: key === tab,
+          count: key === 'projects' ? projects.length : undefined,
+        }))}
+      />
+      {tab === '' && (
+        <div className="space-y-4">
+          {part.specs.length > 0 && (
+            <div className="rounded-xl border bg-card p-5">
+              <MainValues specs={part.specs} />
             </div>
+          )}
+          <div className="grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]">
+            <div className="min-w-0 space-y-4">
+              <Stock part={part} last={changes[0]} />
+              <Substitutes id={part.id} parts={substitutes} />
+            </div>
+            <Pictures part={part} filesUrl={tabUrl('files')} />
           </div>
         </div>
-      </div>
+      )}
+      {tab === 'specs' && (
+        <div className="space-y-4">
+          <Section title="Specifications">
+            <Specifications part={part} />
+          </Section>
+          {hasData && <DatasheetValues part={part} />}
+        </div>
+      )}
+      {tab === 'projects' && (
+        <div className={cn('grid items-start gap-4', hasData && 'lg:grid-cols-2')}>
+          <Section title="Used in">
+            {projects.length > 0 ? <Projects projects={projects} /> : <p className="text-sm text-muted-foreground">No project uses it yet.</p>}
+            <AddToProject withOffer parts={[{ component_id: part.id, quantity: 1 }]} />
+          </Section>
+          {hasData && <ProjectSections part={part} />}
+        </div>
+      )}
+      {tab === 'files' && (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <KicadSection part={part} files={files} />
+          <div className="min-w-0 space-y-4">
+            <DatasheetSection part={part} />
+            <Section title="Stock history">
+              <StockHistory id={part.id} changes={changes} />
+            </Section>
+          </div>
+        </div>
+      )}
     </>
+  )
+}
+
+/** The symbol, footprint and 3D model of the source in use, or how to get them. */
+function Pictures({ part, filesUrl }: { part: Part; filesUrl: string }) {
+  const { file_kinds } = useApp()
+  const used = part.cad_sources.find((source) => source.is_used)
+  if (used && file_kinds.some(({ key }) => part.cad[key])) {
+    return (
+      <section aria-label="Symbol, footprint and 3D model" data-slot="section" className="min-w-0 rounded-xl border bg-card p-4">
+        {/* Starts over with another source, so that its first picture shows. */}
+        <PreviewsWhenSeen key={used.name} part={part} />
+      </section>
+    )
+  }
+  return (
+    <section
+      aria-label="Symbol, footprint and 3D model"
+      className="flex min-w-0 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-8 text-center text-sm lg:min-h-80"
+    >
+      <BoxIcon className="size-8 text-muted-foreground/60" aria-hidden />
+      <div className="space-y-1">
+        <p className="font-medium">No symbol, footprint or 3D model yet</p>
+        <p className="text-muted-foreground">The app can look for them on PartReel and EasyEDA.</p>
+      </div>
+      <div className="flex flex-wrap justify-center gap-2">
+        <GetFootprint part={part} />
+        <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-10">
+          <Link to={filesUrl} replace>
+            Add your own files
+          </Link>
+        </Button>
+      </div>
+    </section>
   )
 }
 
@@ -132,7 +202,7 @@ function Specifications({ part }: { part: Part }) {
   return (
     <dl className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-6 gap-y-4">
       {rows.map(([label, value], index) => (
-        <div key={index} className={cn('min-w-0', value.length > 60 ? 'col-span-full' : value.length > 24 && 'col-span-full @sm:col-span-2')}>
+        <div key={index} className={cn('min-w-0', value.length > 60 ? 'col-span-full' : value.length > 24 && 'col-span-full sm:col-span-2')}>
           <dt className="text-xs text-muted-foreground wrap-anywhere">{label}</dt>
           <dd className={cn('wrap-anywhere', index < part.specs.length ? 'text-lg font-semibold' : 'text-sm font-medium')}>
             {safeUrl(value) ? <OutLink href={value}>{value}</OutLink> : value}

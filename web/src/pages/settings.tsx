@@ -169,7 +169,7 @@ function Setting({
 
 function Appearance() {
   const { theme, setTheme } = useTheme()
-  const { look, setLook } = useLook()
+  const { look, setLook, colorOf, setColor } = useLook()
   const isDark = useIsDark()
   return (
     <div className="space-y-6">
@@ -178,28 +178,50 @@ function Appearance() {
       </Setting>
       <Setting id="look" title="Look" text="The colors, shapes and font of the app. Each look has a light and a dark version.">
         <div role="radiogroup" aria-label="Look" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {LOOKS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={look === option.value}
-              onClick={() => setLook(option.value)}
-              className={cn(
-                'flex flex-col gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-                look === option.value && 'border-primary bg-primary/5 ring-1 ring-primary',
-              )}
-            >
-              <LookPreview look={option.value} isDark={isDark} />
-              <span className="min-w-0 space-y-0.5">
-                <span className="flex items-center gap-1.5 font-medium">
-                  {option.label}
-                  {look === option.value && <CheckIcon className="size-4 text-primary" aria-label="Chosen" />}
-                </span>
-                <span className="block text-xs text-muted-foreground">{option.text}</span>
-              </span>
-            </button>
-          ))}
+          {LOOKS.map((option) => {
+            const isChosen = look === option.value
+            const color = colorOf(option.value)
+            return (
+              <div
+                key={option.value}
+                className={cn('flex flex-col rounded-lg border transition-colors', isChosen && 'border-primary bg-primary/5 ring-1 ring-primary')}
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={isChosen}
+                  onClick={() => setLook(option.value)}
+                  className="flex flex-1 flex-col gap-3 rounded-lg p-3 text-left hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  <LookPreview look={option.value} color={color} isDark={isDark} />
+                  <span className="min-w-0 space-y-0.5">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      {option.label}
+                      {isChosen && <CheckIcon className="size-4 text-primary" aria-label="Chosen" />}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">{option.text}</span>
+                  </span>
+                </button>
+                {option.colors && (
+                  <div role="group" aria-label={`Colors of ${option.label}`} className="flex flex-wrap gap-1.5 px-3 pb-3">
+                    {option.colors.map(({ value, label, swatch }, index) => (
+                      <button
+                        key={value}
+                        type="button"
+                        title={label}
+                        aria-label={`${option.label} in ${label.toLowerCase()}`}
+                        aria-pressed={isChosen && (color || option.colors![0].value) === value}
+                        onClick={() => setColor(option.value, index ? value : '')}
+                        className="grid size-7 place-items-center rounded-full border-2 border-transparent outline-none hover:border-border focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-foreground pointer-coarse:size-10"
+                      >
+                        <span className="size-4.5 rounded-full border border-foreground/20 pointer-coarse:size-7" style={{ background: swatch }} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       </Setting>
     </div>
@@ -207,9 +229,9 @@ function Appearance() {
 }
 
 /** A small piece of a page in that look. looks.css also shapes it. */
-function LookPreview({ look, isDark }: { look: Look; isDark: boolean }) {
+function LookPreview({ look, color, isDark }: { look: Look; color: string; isDark: boolean }) {
   return (
-    <span aria-hidden data-look={look} className={cn('look-preview block w-full overflow-hidden rounded-md border bg-background p-3 font-sans text-foreground', isDark && 'dark')}>
+    <span aria-hidden data-look={look} data-color={color || undefined} className={cn('look-preview block w-full overflow-hidden rounded-md border bg-background p-3 font-sans text-foreground', isDark && 'dark')}>
       <span className="look-card flex items-center justify-between gap-3 rounded-lg border bg-card p-2.5">
         <span className="min-w-0">
           <span className="block text-sm font-semibold">10 kΩ</span>

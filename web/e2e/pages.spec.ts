@@ -247,7 +247,7 @@ test('another device sees no keys, password or reset', async ({ page, open }) =>
   for (const name of ['Password', 'Open on other devices', 'DigiKey', 'Mouser', 'Backup and restore', 'Your data', 'Reset the inventory']) {
     await expect(page.getByRole('region', { name, exact: true })).toHaveCount(0)
   }
-  await open('/parts/details?selected=STM32F103C8T6')
+  await open('/parts/details?selected=STM32F103C8T6&tab=files')
   await expect(page.getByRole('heading', { name: 'KiCad files' })).toBeVisible()
   expect(asked).not.toContain('/api/settings')
   expect(asked).not.toContain('/api/downloads')
@@ -307,7 +307,8 @@ test('a backup is saved and restored, and the inventory from before is kept', as
 })
 
 const PATHS = [
-  '/parts', '/parts?selected=STM32F103C8T6', '/parts/details?selected=STM32F103C8T6', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill', '/calculators',
+  '/parts', '/parts?selected=STM32F103C8T6', '/parts/details?selected=STM32F103C8T6', '/parts/details?selected=STM32F103C8T6&tab=specs',
+  '/parts/details?selected=STM32F103C8T6&tab=projects', '/parts/details?selected=STM32F103C8T6&tab=files', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill', '/calculators',
   '/library', '/import', '/settings', '/settings#suppliers', '/settings#inventory', '/settings#find', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
   '/', '/projects', '/projects/1', '/projects/1/power', '/projects/1/companions', '/projects/1/calculators', '/projects/1/profile',
   '/parts/profile?id=AMS1117-3.3',

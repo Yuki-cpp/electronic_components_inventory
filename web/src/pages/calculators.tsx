@@ -224,7 +224,7 @@ function PartNote({ own: { part, fill, values }, needs }: { own: UsablePart; nee
   const missing = Object.keys(needs).filter((name) => !fill[name])
   const agents = [...new Set(values.filter(({ is_checked }) => !is_checked).map(({ agent }) => agent))]
   const link = (text: string) => (
-    <Link to={detailsUrl(part.id)} className="font-medium text-foreground underline underline-offset-4">
+    <Link to={detailsUrl(part.id, 'tab=specs')} className="font-medium text-foreground underline underline-offset-4">
       {text}
     </Link>
   )

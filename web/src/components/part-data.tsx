@@ -1,6 +1,6 @@
 /** In a part's details: what its datasheet says, and the parts that it needs around it. */
 import { CalculatorIcon, CheckIcon, PencilIcon, PlugIcon, PlugZapIcon, PlusIcon, Trash2Icon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
@@ -26,83 +26,32 @@ const CALCULATORS: Record<string, { type: string; label: string }> = {
   crystal: { type: 'crystal', label: 'Calculate its capacitors' },
 }
 
-/** Tells whether nothing is known yet about the power and the surroundings of a part. Undefined while that loads. */
-export function useIsBare(part: Part, enabled: boolean) {
-  const { data } = usePartData(enabled ? part.id : '')
-  const { data: power } = useProfile({ kind: 'part', id: part.id, name: part.id }, enabled)
-  if (!data || !power) return undefined
-  const { inputs, outputs, params, script } = power.profile
-  return !data.values.length && !data.companions.length && !power.is_own && !inputs.length && !outputs.length && !params.length && !script.trim()
+export function DatasheetValues({ part }: { part: Part }) {
+  const { data, error } = usePartData(part.id)
+  return <Section title="Datasheet values">{data ? <Values part={part} data={data} /> : <Waiting error={error} />}</Section>
 }
 
-/** One card instead of three empty ones, with a button for each thing that can be filled in. */
-export function PartDataStart({ part }: { part: Part }) {
-  const { data } = usePartData(part.id)
-  const [open, setOpen] = useState<'values' | 'companion' | null>(null)
-  const isLed = part.component_type === 'LEDs'
-  const row = (title: string, text: string, action: ReactNode) => (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
-      <div className="min-w-0 flex-1 basis-48 text-sm">
-        <p className="font-medium">{title}</p>
-        <p className="text-xs text-muted-foreground">{text}</p>
-      </div>
-      {action}
-    </li>
-  )
-  return (
-    <Section title="For projects and calculators">
-      <ul className="divide-y">
-        {row(
-          'Datasheet values',
-          'What the calculators and power budgets use.',
-          <Button variant="outline" size="sm" className="pointer-coarse:h-10" disabled={!data} onClick={() => setOpen('values')}>
-            <PencilIcon /> Fill in values
-          </Button>,
-        )}
-        {!isLed &&
-          row(
-            'Power profile',
-            'What it draws, and the rails it makes.',
-            <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
-              <Link to={`/parts/profile?${new URLSearchParams({ id: part.id })}`}>
-                <PlugIcon /> Make a profile
-              </Link>
-            </Button>,
-          )}
-        {!isLed &&
-          row(
-            'Companion parts',
-            'What it needs around it. Projects then offer that too.',
-            <Button variant="outline" size="sm" className="pointer-coarse:h-10" onClick={() => setOpen('companion')}>
-              <PlusIcon /> Add a companion
-            </Button>,
-          )}
-      </ul>
-      <p className="text-xs text-muted-foreground">All of this is optional. An AI agent can also fill it in from the datasheet.</p>
-      {open === 'values' && data && <PartValuesForm part={part} data={data} onClose={() => setOpen(null)} />}
-      {open === 'companion' && <CompanionForm path="part/companions" query={{ id: part.id }} owner={part.id} onClose={() => setOpen(null)} />}
-    </Section>
-  )
-}
-
-export function PartDataSections({ part }: { part: Part }) {
+/** What projects take from a part: its power, and what it needs around it. */
+export function ProjectSections({ part }: { part: Part }) {
   const { data, error } = usePartData(part.id)
   const isLed = part.component_type === 'LEDs'
-  const waiting = error ? <Problem error={error} /> : <LoadingRows rows={2} />
   return (
     <>
-      <Section title="Datasheet values">{data ? <Values part={part} data={data} /> : waiting}</Section>
       {(!isLed || !!data?.values.length) && (
         <Section title="Power in projects">
           <PowerProfile part={part} />
         </Section>
       )}
       {(!isLed || !!data?.companions.length) && (
-        <Section title="Companion parts">{data ? <Companions part={part} companions={data.companions} /> : waiting}</Section>
+        <Section title="Companion parts" className="lg:col-span-2">
+          {data ? <Companions part={part} companions={data.companions} /> : <Waiting error={error} />}
+        </Section>
       )}
     </>
   )
 }
+
+const Waiting = ({ error }: { error: unknown }) => (error ? <Problem error={error} /> : <LoadingRows rows={2} />)
 
 function Values({ part, data: { kind, kinds, values, suggested } }: { part: Part; data: PartData }) {
   const [isEditing, setIsEditing] = useState(false)
@@ -113,7 +62,7 @@ function Values({ part, data: { kind, kinds, values, suggested } }: { part: Part
     <>
       <Unchecked part={part} what="values" entries={values} />
       {values.length ? (
-        <dl className="grid gap-y-2 text-sm">
+        <dl className="grid gap-x-10 gap-y-2 text-sm lg:grid-cols-2">
           {values.map((value) => (
             <div key={value.name} className="grid grid-cols-[minmax(7rem,2fr)_3fr] gap-3">
               <dt className="text-muted-foreground">{value.label}</dt>

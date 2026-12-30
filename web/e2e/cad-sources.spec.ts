@@ -7,7 +7,7 @@ const details = (page: Page) => page.getByRole('main')
 const kicad = (page: Page) => details(page).getByRole('region', { name: 'KiCad files' })
 
 test('files are fetched from several sources, and one is chosen as a whole', async ({ page, open, app }) => {
-  await open(`/parts/details?selected=${PART}`)
+  await open(`/parts/details?selected=${PART}&tab=files`)
   await kicad(page).scrollIntoViewIfNeeded()
   await kicad(page).getByRole('button', { name: 'Fetch from PartReel and EasyEDA' }).click()
   await expect(kicad(page).getByText('PartReel: added PartReel: CERN, PartReel: Antmicro.')).toBeVisible({ timeout: 20_000 })
@@ -15,23 +15,30 @@ test('files are fetched from several sources, and one is chosen as a whole', asy
   const sources = kicad(page).getByRole('combobox', { name: 'Use the files from' })
   await expect(sources).toHaveValue('PartReel: CERN')
   const symbol = page.getByRole('img', { name: `Symbol of ${PART}` })
+  const tab = (name: string) => details(page).getByRole('link', { name }).click()
+  await tab('Overview')
   await expect(symbol).toContainText('IO48')
+  await tab('Files and history')
 
   // The other source has a smaller chip, so the picture shows that it changed.
   await sources.selectOption('EasyEDA')
   await expect(kicad(page).getByText('LCSC C1234')).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`selected=${PART}&tab=files`))
+  await expect(kicad(page).getByRole('list', { name: 'Files from EasyEDA' })).toContainText(`${PART}.step`)
+  await tab('Overview')
   await expect(symbol).toContainText('IO32')
   await expect(symbol).not.toContainText('IO48')
-  await expect(page).toHaveURL(new RegExp(`selected=${PART}`))
-  await expect(kicad(page).getByRole('list', { name: 'Files from EasyEDA' })).toContainText(`${PART}.step`)
-  await kicad(page).getByRole('button', { name: '3D model', exact: true }).click()
+  await details(page).getByRole('button', { name: '3D model', exact: true }).click()
   await expect(page.getByRole('img', { name: `3D model of ${PART}` })).toBeVisible({ timeout: 20_000 })
+  await tab('Files and history')
 
   // The user's own files stand beside them.
   await kicad(page).getByRole('combobox', { name: 'Where your files are from' }).fill('A friend')
   await details(page).locator('input[type=file]').first().setInputFiles(`${app.folder}/samples/demo.kicad_sym`)
   await expect(sources).toHaveValue('A friend')
+  await tab('Overview')
   await expect(symbol).toContainText('Demo')
+  await tab('Files and history')
   await expect(sources.getByRole('option')).toHaveCount(4)
 
   await kicad(page).getByRole('button', { name: 'Remove the files from A friend' }).click()
@@ -41,7 +48,7 @@ test('files are fetched from several sources, and one is chosen as a whole', asy
 })
 
 test('choosing a source with the arrow keys does not leave the part', async ({ page, open }) => {
-  await open('/parts/details?selected=STM32F103C8T6')
+  await open('/parts/details?selected=STM32F103C8T6&tab=files')
   await kicad(page).scrollIntoViewIfNeeded()
   await kicad(page).getByRole('combobox', { name: 'Use the files from' }).focus()
   await page.keyboard.press('ArrowRight')

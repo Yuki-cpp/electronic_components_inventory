@@ -143,6 +143,9 @@ of each look. Each one has a light and a dark mode, and the choice is kept on th
 - **Sketch**, drawn by hand like in Excalidraw, **Circuit board**, **Datasheet**, **Retro desktop**, **Pop** and **Cloud** also
   change the shape of buttons, fields and cards.
 
+Phosphor and all looks in the second group come in several colors, such as Sketch in orange or a Circuit board in blue, red,
+purple or black. Click a color under the preview of the look. Each look remembers its own.
+
 ### Your data
 
 Everything is in one folder, also shown under **Settings**.
@@ -287,12 +290,17 @@ This panel opens beside the list, or on top of it on a small screen. The left an
 next part, and Escape closes it. Beside the list, drag its left edge to change the width, or double-click it for the
 usual width.
 
-Choose **Details** in the panel for a page with everything about the part: its specifications, datasheet values, companion
-parts, files, projects and stock history. This is also where you edit, copy or delete it, or add it to a project. The arrow keys work there too, with
-the same filters, and Escape goes back to the list. Click the title of a section to fold it away. It stays folded for every
-part until you open it again.
+Choose **Details** in the panel for a page with everything about the part, in four tabs:
 
-![The page of a part, with its stock, companion parts and KiCad files](docs/screenshots/part-details.png)
+- **Overview:** the main values, the stock, and its symbol, footprint and 3D model.
+- **Specifications:** all of them, with your custom fields and the datasheet values.
+- **Projects:** the projects that use it, its power profile and its companion parts.
+- **Files and history:** its datasheet and KiCad files, to fetch, add or remove, and the stock history.
+
+This is also where you edit, copy or delete it. The arrow keys go to the next part on the same tab, with the same filters, and
+Escape goes back to the list.
+
+![The overview of a part, with its stock and its symbol](docs/screenshots/part-details.png)
 
 **Stock history** in the details lists the last 50 changes, with your notes. **Undo** takes a change back by the same number
 of pieces, so later changes stay. Changes from before the app had this list are not in it.
@@ -377,8 +385,8 @@ adjustable regulator, a microcontroller, a battery or a USB-C socket, and change
   what fits** on its power page chooses it wherever only one rail suits the voltage range.
 - **Outputs:** the rails that it makes, each from one of its inputs, with its voltage, its highest current and, for a switching
   one, its efficiency. A part with an output makes that rail in every project you add it to. For a pin of a microcontroller or
-  a load switch, choose **Passes its input on**: it gives the voltage of its input. With several outputs, tick the ones that a
-  project uses on its power page. Such pins start unticked.
+  a load switch, choose **Passes its input on**: it gives the voltage of its input. With several outputs, all of them start
+  off in a project. Tick the ones it uses on its power page.
 - **Parameters:** what each project chooses for it, such as the output voltage of an adjustable regulator or the clock of a
   microcontroller. They show on the power page, under the part.
 - **Companion parts:** what it needs around it, as on any part. A companion can have a fixed value or a **formula**, and a
@@ -532,7 +540,7 @@ locations, it has only the `location`. The address can be a device on your netwo
 
 ### KiCad
 
-Open the details of a part and choose **Fetch from PartReel and EasyEDA** to look for its symbol, footprint and 3D model. Only files for
+Open the details of a part, and choose **Fetch from PartReel and EasyEDA** under **Files and history** to look for its symbol, footprint and 3D model. Only files for
 exactly its part number are added: the custom field `Manufacturer Part Number` if it has one, or else its ID. With a custom
 field `LCSC Part Number`, such as `C8734`, EasyEDA is asked for that part. To fetch files for many parts, tick them in the
 list and choose **Fetch KiCad files**. **Settings > Data > Fetch missing KiCad files** looks for every part that has no
@@ -554,7 +562,7 @@ A part can have files from several sources, whose style and quality differ. Choo
 part uses. The symbol, footprint and 3D model always come from the same source. Your own files are sorted by the website of
 their zip if the app recognizes it. Otherwise they are under **My files**, or the name you enter.
 
-![Fetched KiCad files in a part's details, with the list of sources and the 3D model](docs/screenshots/kicad-files.png)
+![Fetched KiCad files in a part's details, with the list of sources](docs/screenshots/kicad-files.png)
 
 The details then show the symbol, footprint and 3D model. Enlarge a preview to zoom in or to move it; drag a 3D model to
 turn it. This needs neither KiCad nor internet access. Previews are simplified and files can be wrong, so check them in

@@ -28,6 +28,7 @@ from .project_power import (
     load_connections,
     output_columns,
     stored_key,
+    unchosen_outputs,
     unused_outputs,
 )
 from .units import decimal_text
@@ -129,6 +130,7 @@ def sync_rails(db, project_id):
     effective = {rail['id']: rail for rail in power['rails']}
     names = [rail['name'] for rail in everything]
     off = unused_outputs(project_id, power['lines'])
+    unchosen = unchosen_outputs(project_id, power['lines'])
     connections = load_connections(project_id)
     for line_id, state in power['lines'].items():
         outputs = state['profile']['outputs']
@@ -147,6 +149,12 @@ def sync_rails(db, project_id):
         for index, row in enumerate(outputs):
             key = stored_key(index, row['key'])
             rail = made.get((line_id, key))
+            if rail and (line_id, key) in unchosen:
+                # Made before there was a choice. One that is in use, or that the user changed, counts as chosen.
+                if not rail['typed'] and release_rail(db, rail):
+                    names.remove(rail['name'])
+                    continue
+                set_opted_out(db, line_id, False, key)
             columns, missing = output_columns(state, index)
             is_source = (columns['kind'] or (rail and rail['kind'])) == 'source'
             fed_by = None if is_source else feeding_rail(state, row, connections)

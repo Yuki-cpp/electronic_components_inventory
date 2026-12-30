@@ -1139,7 +1139,7 @@ PROFILE_SCHEMA = (
     'sleep_current, active_percent}]. outputs: [{key, label, kind: source, linear, switching or passthrough, from: '
     'the key of the input it is made from, voltage, max_current, efficiency, own_current, battery_mah}]. passthrough '
     'is for what only passes its input on, such as a pin of a microcontroller or a load switch: leave out its '
-    'voltage, and it has that of its input. A part with several of them makes rails only for those that a project '
+    'voltage, and it has that of its input. A part with several outputs makes rails only for those that a project '
     'chooses with set_part_outputs. Keys are names such as VIN. Each field is a value with its unit, such as 3.3 V or'
     ' 20 mA, or a formula that starts with =, in volts, amperes and percent, such as =params.vout or =0.002 + 0.0003 '
     '* params.clock_mhz. Formulas and the script read params.<key>, inputs.<key>.voltage (None when the input is on '
@@ -1317,8 +1317,8 @@ def try_power_profile(form, _agent):
 )
 def set_part_outputs(form, _agent):
     """Choose which outputs of a part a project uses, such as the one pin of a microcontroller that supplies a sensor.
-    Only these make a rail. get_power_budget shows the outputs of each part, with is_used. An output that still
-    supplies something cannot be left out."""
+    Only these make a rail, and at first none of them do. get_power_budget shows the outputs of each part, with
+    is_used. An output that still supplies something cannot be left out."""
     return choose_outputs(project_id(form), line_id(form), {'outputs': form.get('outputs')})
 
 
