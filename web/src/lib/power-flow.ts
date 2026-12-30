@@ -62,6 +62,8 @@ export interface PlacedLink extends FlowLink {
   y1: number
   x0: number
   x1: number
+  /** Where it passes the columns between its two ends, at the top of the band, so that it goes around their nodes. */
+  through: { x: number; y: number }[]
   colorIndex: number | null
 }
 
@@ -113,6 +115,12 @@ export function layoutFlow(flow: Pick<PowerFlow, 'nodes' | 'links'>, width: numb
   const scale = most > 0 ? usable / most : 0
   const step = last > 0 ? Math.max(width - NODE_WIDTH - LABEL_ROOM, 120) / last : 0
   const placed = new Map<string, PlacedNode>()
+  // A band that skips a column gets a place of its own there, above the nodes, or below them when it goes to the heat.
+  const bandOf = (row: FlowLink) => Math.max(row.power_w * scale, MIN_BAND)
+  const key = ({ source, target }: FlowLink) => `${source}>${target}`
+  const through = new Map(links.map((row) => [key(row), [] as { x: number; y: number }[]]))
+  const passing = (column: number) =>
+    links.filter((row) => columnOf(byId.get(row.source)!) < column && column < columnOf(byId.get(row.target)!))
   let height = 0
   columns.forEach((nodes, column) => {
     // Parts sit next to the rail that feeds them, so that few bands cross. The heat comes last.
@@ -124,6 +132,13 @@ export function layoutFlow(flow: Pick<PowerFlow, 'nodes' | 'links'>, width: numb
     }
     const sorted = column === 0 ? nodes : [...nodes].sort((a, b) => order(a) - order(b) || value(b) - value(a))
     let y = 0
+    const from = (row: FlowLink) => through.get(key(row))!.at(-1)?.y ?? placed.get(row.source)!.y
+    const skipping = passing(column).sort((a, b) => from(a) - from(b))
+    const pass = (row: FlowLink) => {
+      through.get(key(row))!.push({ x: column * step, y })
+      y += bandOf(row) + GAP
+    }
+    skipping.filter(({ target }) => target !== 'heat').forEach(pass)
     for (const node of sorted) {
       const size = Math.max(value(node) * scale, 3)
       // In the last column the label is beside the node. Elsewhere it is above it, out of the way of the bands.
@@ -142,16 +157,20 @@ export function layoutFlow(flow: Pick<PowerFlow, 'nodes' | 'links'>, width: numb
       })
       y += slot + GAP
     }
+    skipping.filter(({ target }) => target === 'heat').forEach(pass)
     height = Math.max(height, y - GAP)
   })
   // The bands leave and reach each node in the order of what is at their other end, so that they do not cross there.
   const placedLinks: PlacedLink[] = []
   const outOffset = new Map<string, number>()
   const inOffset = new Map<string, number>()
-  const sorted = [...links].sort((a, b) => placed.get(a.target)!.y - placed.get(b.target)!.y)
+  // What a band heads for first after its source, and where it comes from last before its target.
+  const next = (row: FlowLink) => through.get(key(row))![0]?.y ?? placed.get(row.target)!.y
+  const previous = (row: FlowLink) => through.get(key(row))!.at(-1)?.y ?? placed.get(row.source)!.y
+  const sorted = [...links].sort((a, b) => next(a) - next(b))
   for (const row of sorted) {
     const source = placed.get(row.source)!
-    const band = Math.max(row.power_w * scale, MIN_BAND)
+    const band = bandOf(row)
     const out = outOffset.get(row.source) ?? 0
     outOffset.set(row.source, out + band)
     placedLinks.push({
@@ -161,10 +180,11 @@ export function layoutFlow(flow: Pick<PowerFlow, 'nodes' | 'links'>, width: numb
       y1: 0,
       x0: source.x + NODE_WIDTH,
       x1: placed.get(row.target)!.x,
+      through: through.get(key(row))!,
       colorIndex: row.target === 'heat' ? null : source.colorIndex,
     })
   }
-  for (const row of [...placedLinks].sort((a, b) => placed.get(a.source)!.y - placed.get(b.source)!.y || a.y0 - b.y0)) {
+  for (const row of [...placedLinks].sort((a, b) => previous(a) - previous(b) || a.y0 - b.y0)) {
     const target = placed.get(row.target)!
     const into = inOffset.get(row.target) ?? 0
     inOffset.set(row.target, into + row.width)
@@ -173,14 +193,25 @@ export function layoutFlow(flow: Pick<PowerFlow, 'nodes' | 'links'>, width: numb
   return { width: last * step + NODE_WIDTH + LABEL_ROOM, height: Math.max(height, LABEL_HEIGHT), nodes: [...placed.values()], links: placedLinks }
 }
 
-/** The outline of a band, from the right edge of its source to the left edge of its target. */
-export function bandPath({ x0, x1, y0, y1, width }: Pick<PlacedLink, 'x0' | 'x1' | 'y0' | 'y1' | 'width'>) {
-  const middle = (x0 + x1) / 2
-  return [
-    `M${x0},${y0}`,
-    `C${middle},${y0} ${middle},${y1} ${x1},${y1}`,
-    `L${x1},${y1 + width}`,
-    `C${middle},${y1 + width} ${middle},${y0 + width} ${x0},${y0 + width}`,
-    'Z',
-  ].join(' ')
+/** The outline of a band, from the right edge of its source to the left edge of its target, around the nodes between. */
+export function bandPath({ x0, x1, y0, y1, width, through = [] }: Pick<PlacedLink, 'x0' | 'x1' | 'y0' | 'y1' | 'width'> & { through?: PlacedLink['through'] }) {
+  // The top edge, as pairs of where a curve starts and where it ends, with a straight piece across each column it passes.
+  const points: [number, number][] = [[x0, y0]]
+  for (const { x, y } of through) points.push([x, y], [x + NODE_WIDTH, y])
+  points.push([x1, y1])
+  const edge = (from: [number, number][], shift: number) => {
+    const parts: string[] = []
+    for (let index = 1; index < from.length; index++) {
+      const [ax, ay] = from[index - 1]
+      const [bx, by] = from[index]
+      if (ay === by && Math.abs(bx - ax) <= NODE_WIDTH) parts.push(`L${bx},${by + shift}`)
+      else {
+        const middle = (ax + bx) / 2
+        parts.push(`C${middle},${ay + shift} ${middle},${by + shift} ${bx},${by + shift}`)
+      }
+    }
+    return parts
+  }
+  const back = [...points].reverse()
+  return [`M${x0},${y0}`, ...edge(points, 0), `L${x1},${y1 + width}`, ...edge(back, width), 'Z'].join(' ')
 }

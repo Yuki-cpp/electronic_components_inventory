@@ -36,6 +36,23 @@ describe('the layout of a power flow', () => {
     for (let index = 1; index < last.length; index++) expect(last[index].y).toBeGreaterThanOrEqual(last[index - 1].y + 34)
   })
 
+  it('takes a band that skips a column above the nodes there, and one to the heat below them', () => {
+    const chain = [node('bat', 'source', 1), node('buck', 'rail', 0.8), node('ldo', 'rail', 0.4), node('can', 'part', 0.3), node('mcu', 'part', 0.3), node('heat', 'heat', 0.3)]
+    const flows = [link('bat', 'buck', 1), link('buck', 'can', 0.3), link('buck', 'ldo', 0.5), link('buck', 'heat', 0.2), link('ldo', 'mcu', 0.3), link('ldo', 'heat', 0.1)]
+    const layout = layoutFlow({ nodes: chain, links: flows }, 900)
+    const ldo = layout.nodes.find(({ id }) => id === 'ldo')!
+    expect(ldo.column).toBe(2)
+    const can = layout.links.find(({ target }) => target === 'can')!
+    expect(can.through).toHaveLength(1)
+    expect(can.through[0].x).toBe(ldo.x)
+    // The band and the label above the rail fit before the rail starts.
+    expect(can.through[0].y + can.width).toBeLessThanOrEqual(ldo.y - 18)
+    const heat = layout.links.find(({ source, target }) => source === 'buck' && target === 'heat')!
+    expect(heat.through[0].y).toBeGreaterThanOrEqual(ldo.y + ldo.height)
+    expect(layout.links.find(({ target }) => target === 'mcu')!.through).toEqual([])
+    expect(bandPath(can)).toContain(`L${ldo.x + 14},${can.through[0].y}`)
+  })
+
   it('ignores links to nodes that are not there, and draws a closed band', () => {
     const layout = layoutFlow({ nodes: [node('bat', 'source', 0)], links: [link('bat', 'nothing', 1)] }, 640)
     expect(layout.links).toEqual([])
