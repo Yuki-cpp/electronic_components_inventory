@@ -254,9 +254,9 @@ def is_usable(value):
 def as_number(value):
     try:
         number = Decimal(str(value))
-    except InvalidOperation:
+        return number if number.is_finite() and abs(number) < LARGEST else None
+    except ArithmeticError:
         return None
-    return number if number.is_finite() and abs(number) < LARGEST else None
 
 
 def is_value(row):
@@ -487,6 +487,8 @@ def add_all(db, planned, has_files, note, keep):
     # A companion can name a part that comes later in the file. Those that never come are let go at the end.
     db.execute('PRAGMA defer_foreign_keys = ON')
     try:
+        # What was wrong already is not the file's fault.
+        known = set() if keep else broken_links(db)
         for part, own, action, stock in planned:
             component = part['component']
             if action == 'skip':
@@ -509,9 +511,8 @@ def add_all(db, planned, has_files, note, keep):
         )
         if not keep:
             # Checked at the end of a change that is kept, but this one is undone.
-            for table in (*DETAIL_TABLES, *FILE_TABLES, *HISTORY_TABLES):
-                if db.execute(f'PRAGMA foreign_key_check({table})').fetchone() is not None:
-                    raise sqlite3.IntegrityError('foreign key')
+            if broken_links(db) - known:
+                raise sqlite3.IntegrityError('foreign key')
             db.rollback()
             return result
         db.commit()
@@ -524,6 +525,15 @@ def add_all(db, planned, has_files, note, keep):
         db.rollback()
         raise
     return result
+
+
+def broken_links(db):
+    """The rows of the tables of a part that point to something that is not there."""
+    return {
+        (table, *row)
+        for table in (*DETAIL_TABLES, *FILE_TABLES, *HISTORY_TABLES)
+        for row in db.execute(f'PRAGMA foreign_key_check({table})').fetchall()
+    }
 
 
 def insert_rows(db, table, component_id, rows):
@@ -553,7 +563,8 @@ def insert_part(db, part, component_id, note):
 
 
 # What tells where a companion came from, not what it is.
-COMPANION_ORIGIN = ('id', 'component_id', 'agent', 'source', 'page', 'is_checked')
+# The part it names is left out too: a part that is not in the inventory is let go only at the end of an import.
+COMPANION_ORIGIN = ('id', 'component_id', 'agent', 'source', 'page', 'is_checked', 'part_id')
 
 
 def companion_ids(db, component_id):

@@ -266,3 +266,41 @@ class ExchangeTests(AppTestCase):
         self.send('import', self.changed(edit, ['U1']), choices={'U1': {'action': 'replace', 'stock': 'keep'}})
         two = self.rows('SELECT id FROM part_companions WHERE quantity = 2')[0]['id']
         self.assertEqual(self.rows('SELECT companion_key FROM skipped_companions'), [{'companion_key': str(two)}])
+
+    def test_an_old_broken_row_does_not_stop_an_import(self):
+        content = self.export(ids=['R1'])
+        with self.app.app_context():
+            from component_inventory.database import get_db
+
+            db = get_db()
+            db.execute('PRAGMA foreign_keys = OFF')
+            db.execute("INSERT INTO part_tags (component_id, tag) VALUES ('GHOST', 'x')")
+            db.commit()
+            db.execute('PRAGMA foreign_keys = ON')
+        self.send('import', content, choices={'R1': {'action': 'keep', 'stock': 'keep'}})
+
+    def test_a_companion_whose_part_is_missing_keeps_its_decision(self):
+        content = self.export(ids=['U1'])
+        self.fresh()
+        self.send('import', content, choices={})
+        project = self.post('projects', {'name': 'Board'})['id']
+        self.post(f'projects/{project}/parts', {'parts': [{'component_id': 'U1', 'quantity': 1}]})
+        line = self.get(f'projects/{project}')['lines'][0]['id']
+        old = str(self.rows('SELECT id FROM part_companions')[0]['id'])
+        self.call(
+            'PUT', f'projects/{project}/companions/skipped', data={'line_id': line, 'key': old, 'is_skipped': True}
+        )
+        changed = json.loads(content)
+        changed['parts'][0]['components'][0]['description'] = 'New'
+        self.send('import', json.dumps(changed).encode(), choices={'U1': {'action': 'replace', 'stock': 'keep'}})
+        new = str(self.rows('SELECT id FROM part_companions')[0]['id'])
+        self.assertEqual(self.rows('SELECT companion_key FROM skipped_companions'), [{'companion_key': new}])
+
+    def test_a_number_too_large_to_work_with_is_left_out(self):
+        def edit(data):
+            data['parts'][0]['part_companions'][0]['value'] = '9e1000000'
+
+        content = self.changed(edit, ['U1'])
+        self.fresh()
+        self.send('import', content, choices={})
+        self.assertEqual(self.rows('SELECT * FROM part_companions'), [])

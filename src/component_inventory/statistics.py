@@ -71,7 +71,9 @@ def inventory_statistics():
         'pieces': count('SELECT SUM(quantity) FROM components'),
         'by_type': [{'type': kind, **by_type.get(kind, {'parts': 0, 'pieces': 0})} for kind in COMPONENT_TYPES],
         'categories': count("SELECT COUNT(DISTINCT category) FROM components WHERE COALESCE(category, '') != ''"),
-        'locations': count("SELECT COUNT(DISTINCT location) FROM components WHERE TRIM(COALESCE(location, '')) != ''"),
+        'locations': count(
+            "SELECT COUNT(DISTINCT lower(TRIM(location))) FROM components WHERE TRIM(COALESCE(location, '')) != ''"
+        ),
         'tags': count('SELECT COUNT(DISTINCT tag) FROM part_tags'),
         'out_of_stock': count('SELECT COUNT(*) FROM components WHERE quantity = 0'),
         'running_low': count(f'SELECT COUNT(*) FROM components WHERE {IS_LOW}'),
