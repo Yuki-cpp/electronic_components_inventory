@@ -53,6 +53,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Unused rails that parts made before you could choose their outputs are cleaned up only once, after a backup, and no longer
   at every start.
 - An upgraded inventory keeps the index that makes the power pages of large projects fast, right from the first start.
+- A value of a part far beyond any real one, such as `1e999999999`, is refused, because it could break the parts list.
 
 ## [2.0.0] - 2026-12-30
 
