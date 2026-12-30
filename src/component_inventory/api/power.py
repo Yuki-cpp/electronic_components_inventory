@@ -14,10 +14,13 @@ from ..power_sources import (
     find_made_rail,
     list_warnings,
     module_currents,
+    release_rail,
     set_opted_out,
     sync_rails,
 )
+from ..profiles import OUTPUT_KINDS, PASSTHROUGH
 from ..project_power import (
+    MAX_RAIL_NAME,
     connection_key,
     describe_line,
     describe_supplies,
@@ -31,6 +34,7 @@ from ..project_power import (
     outputs_from,
     profile_of,
     stored_key,
+    unused_outputs,
 )
 from ..projects import touch
 from ..units import decimal_text
@@ -39,8 +43,6 @@ from .projects import require_line, require_project
 
 bp = Blueprint('power', __name__, url_prefix='/api/projects/<int:project_id>/power')
 
-KINDS = ('source', 'linear', 'switching')
-MAX_NAME = 40
 MAX_VOLTAGE = 1000
 MAX_CURRENT = 1000
 MAX_BATTERY = 10_000_000
@@ -61,7 +63,8 @@ def show_power(project_id):
     made = {rail['line_id']: rail['id'] for rail in rails if rail['line_id'] and not rail['output_key']}
     warnings = list_warnings(rails, power)
     names = {load['line_id']: load['part_number'] for load in loads}
-    lines = {line_id: describe_line(state, power, connections) for line_id, state in power['lines'].items()}
+    unused = unused_outputs(project_id, power['lines'])
+    lines = {line_id: describe_line(state, power, connections, unused) for line_id, state in power['lines'].items()}
     problems = []
     if power['circle']:
         problems.append('Some rails feed each other in a circle, so nothing can be added up.')
@@ -124,6 +127,7 @@ EMPTY_FIGURES = {
     'limited_by': None,
     'percent': None,
     'heat_w': None,
+    'taken_a': None,
     'state': 'no-limit',
     'battery_hours': None,
 }
@@ -183,12 +187,16 @@ def read_rail(form, rails):
     """Return the columns of a rail. What does not apply to its kind is left out."""
     errors = []
     name, kind = text_field(form, 'name'), text_field(form, 'kind')
-    if kind not in KINDS:
+    if kind not in OUTPUT_KINDS:
         raise ApiError('Choose what kind of rail it is.')
     if not name:
         errors.append('Enter a name for the rail.')
-    elif len(name) > MAX_NAME:
-        errors.append(f'The name has more than {MAX_NAME} characters.')
+    elif len(name) > MAX_RAIL_NAME:
+        errors.append(f'The name has more than {MAX_RAIL_NAME} characters.')
+    if kind == PASSTHROUGH and not text_field(form, 'voltage_v'):
+        # Without a voltage of its own, it has that of the rail before it.
+        feeder = next((rail for rail in rails if str(rail['id']) == text_field(form, 'fed_by')), None)
+        form = {**form, 'voltage_v': feeder['voltage_v'] if feeder else ''}
     values = {
         'name': name,
         'kind': kind,
@@ -236,6 +244,11 @@ def check_rails(rails, changed):
             raise ApiError(
                 f'{rail["name"]} has a linear regulator, which cannot make {rail["voltage_v"]} V '
                 f'from the {feeder["voltage_v"]} V of {feeder["name"]}. Use a switching one.'
+            )
+        if rail['kind'] == PASSTHROUGH and Decimal(rail['voltage_v']) > Decimal(feeder['voltage_v']):
+            raise ApiError(
+                f'{rail["name"]} only passes on the {feeder["voltage_v"]} V of {feeder["name"]}, so it cannot have '
+                f'{rail["voltage_v"]} V.'
             )
 
 
@@ -419,6 +432,50 @@ def set_load(project_id, line_id, form, input_key=None):
     touch(db, project_id)
     db.commit()
     return {'message': 'The power budget was changed.'}
+
+
+@bp.put('/outputs/<int:line_id>')
+def change_outputs(project_id, line_id):
+    return choose_outputs(project_id, line_id, body())
+
+
+def choose_outputs(project_id, line_id, form):
+    """Choose which outputs of a part this project uses, as a list of their keys. Only these make a rail."""
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    require_project(project_id)
+    require_line(project_id, line_id)
+    line = next(line for line in list_lines(project_id) if line['id'] == line_id)
+    outputs = profile_of(line)['profile']['outputs']
+    wanted, known = form.get('outputs'), [row['key'] for row in outputs]
+    if not isinstance(wanted, list) or not all(isinstance(key, str) for key in wanted):
+        raise ApiError('outputs must be a list of the keys of its outputs.')
+    if unknown := [key for key in wanted if key not in known]:
+        raise ApiError(
+            f'{line["component_id"] or line["part_number"]} has no output {", ".join(unknown)}. '
+            f'It has {", ".join(known) or "none"}.'
+        )
+    for index, row in enumerate(outputs):
+        key = stored_key(index, row['key'])
+        rail = find_made_rail(line_id, key)
+        if row['key'] not in wanted and rail and not release_rail(db, rail):
+            raise ApiError(
+                f'{rail["name"]} still supplies {", ".join(users_of(project_id, rail["id"]))}. '
+                'Choose another rail there first.'
+            )
+        set_opted_out(db, line_id, row['key'] not in wanted, key)
+    sync_rails(db, project_id)
+    touch(db, project_id)
+    db.commit()
+    return {'message': 'The outputs were changed.'}
+
+
+def users_of(project_id, rail_id):
+    """Return the names of the parts and rails that are on a rail."""
+    names = {line['id']: line['component_id'] or line['part_number'] for line in list_lines(project_id)}
+    on_it = [line for (line, _key), row in load_connections(project_id).items() if row['rail_id'] == rail_id]
+    rails = [rail['name'] for rail in list_rails(project_id) if rail['fed_by'] == rail_id]
+    return list(dict.fromkeys([names[line] for line in on_it] or rails))
 
 
 def save_input(db, line_id, key, load):

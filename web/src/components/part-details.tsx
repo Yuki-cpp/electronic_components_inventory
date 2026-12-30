@@ -22,7 +22,7 @@ import { lazy, Suspense, useId, useState, type FormEvent, type ReactNode } from 
 import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
 
-import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Problem } from '@/components/common'
+import { BusyButton, ConfirmDialog, LoadingRows, Problem } from '@/components/common'
 import { FindButton } from '@/components/find-button'
 import { useDatasheetFetch, useFetchFiles } from '@/components/part-files'
 import { ListTick } from '@/components/part-marks'
@@ -155,7 +155,7 @@ export function Section({ title, className, children }: { title: string; classNa
   const [isOpen, setIsOpen] = useStored(`page-section-open-${title}`, true)
   return (
     <Collapsible asChild open={isOpen} onOpenChange={setIsOpen}>
-      <section aria-label={title} className={cn('rounded-xl border bg-card px-5 py-2', className)}>
+      <section aria-label={title} data-slot="section" className={cn('rounded-xl border bg-card px-5 py-2', className)}>
         <h3 className="text-sm font-semibold">
           <CollapsibleTrigger className="group flex min-h-11 w-full items-center justify-between gap-2 rounded text-left outline-none hover:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
             {title}
@@ -168,21 +168,6 @@ export function Section({ title, className, children }: { title: string; classNa
         <CollapsibleContent className="space-y-3 pt-2 pb-3">{children}</CollapsibleContent>
       </section>
     </Collapsible>
-  )
-}
-
-export function Definitions({ rows }: { rows: [string, ReactNode][] }) {
-  return (
-    <dl className="grid gap-y-2 text-sm">
-      {rows.map(([label, value], index) => (
-        <div key={index} className="grid grid-cols-[minmax(7rem,2fr)_3fr] gap-3">
-          <dt className="text-muted-foreground wrap-anywhere">{label}</dt>
-          <dd className="wrap-anywhere">
-            {typeof value === 'string' && safeUrl(value) ? <OutLink href={value}>{value}</OutLink> : value}
-          </dd>
-        </div>
-      ))}
-    </dl>
   )
 }
 

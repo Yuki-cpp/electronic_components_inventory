@@ -1,8 +1,20 @@
 import { useSyncExternalStore } from 'react'
 
 export type Theme = 'system' | 'light' | 'dark'
-/** The look of the app: its colors, corners and font. Each has a light and a dark version. */
-export type Look = 'classic' | 'graphite' | 'blueprint' | 'solder' | 'phosphor' | 'contrast'
+/** The look of the app: its colors, corners and font, and of some, the shape of everything. Each is light and dark. */
+export type Look =
+  | 'classic'
+  | 'graphite'
+  | 'blueprint'
+  | 'solder'
+  | 'phosphor'
+  | 'contrast'
+  | 'sketch'
+  | 'board'
+  | 'datasheet'
+  | 'retro'
+  | 'pop'
+  | 'cloud'
 
 export const THEMES: { value: Theme; label: string }[] = [
   { value: 'system', label: 'Like this device' },
@@ -17,6 +29,12 @@ export const LOOKS: { value: Look; label: string; text: string; swatches: string
   { value: 'solder', label: 'Solder', text: 'Warm copper and cream, with round corners.', swatches: ['oklch(0.56 0.15 45)', 'oklch(0.78 0.14 68)', 'oklch(0.985 0.007 80)'] },
   { value: 'phosphor', label: 'Phosphor', text: 'A green terminal with a typewriter font. Best in the dark.', swatches: ['oklch(0.85 0.2 145)', 'oklch(0.48 0.14 150)', 'oklch(0.15 0.02 155)'] },
   { value: 'contrast', label: 'High contrast', text: 'The strongest contrast and clear borders, for small screens and bright light.', swatches: ['oklch(0.42 0.2 265)', 'oklch(0.85 0.15 90)', 'oklch(0 0 0)'] },
+  { value: 'sketch', label: 'Sketch', text: 'Drawn by hand on a whiteboard, with the lettering of Excalidraw.', swatches: ['#6965db', '#ffec99', '#1e1e1e'] },
+  { value: 'board', label: 'Circuit board', text: 'Green solder mask, gold pads and white print.', swatches: ['#c9a227', '#0f5132', '#0a2e1f'] },
+  { value: 'datasheet', label: 'Datasheet', text: 'Printed on paper: serif letters and thin rules instead of boxes.', swatches: ['#a11d21', '#fffefa', '#1a1a1a'] },
+  { value: 'retro', label: 'Retro desktop', text: 'Gray windows with raised buttons and blue title bars, like in the nineties.', swatches: ['#000080', '#c0c0c0', '#008080'] },
+  { value: 'pop', label: 'Pop', text: 'Thick outlines, hard shadows and loud colors.', swatches: ['#ffd23f', '#ff6b9d', '#111111'] },
+  { value: 'cloud', label: 'Cloud', text: 'No lines at all: round, floating cards on a soft sky.', swatches: ['#5b6cf0', '#dfe7ff', '#f8dcef'] },
 ]
 
 const listeners = new Set<() => void>()
@@ -77,6 +95,9 @@ export function useTheme() {
   const theme = useSyncExternalStore(subscribe, readTheme)
   return { theme, setTheme: (next: Theme) => save('theme', next) }
 }
+
+/** Whether the dark version of the look shows now. */
+export const useIsDark = () => useSyncExternalStore(subscribe, () => document.documentElement.classList.contains('dark'))
 
 export function useLook() {
   const look = useSyncExternalStore(subscribe, readLook)

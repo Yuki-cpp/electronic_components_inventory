@@ -1,0 +1,534 @@
+/*
+ * The looks that change the shape of things too, not only their colors. Each has its colors first, like the ones in
+ * index.css, and then its shapes. The classes that start with "look-" are the small previews in Settings.
+ */
+
+/* Sketch: drawn by hand, in the colors of Excalidraw. */
+[data-look='sketch'] {
+  --app-font: 'Virgil', 'Segoe Print', 'Bradley Hand', cursive;
+  --radius: 0.75rem;
+  --frame: url('./assets/sketch-light.svg');
+  --dots: oklch(0.88 0.01 280);
+}
+[data-look='sketch']:not(.dark) {
+  --foreground: #1e1e1e;
+  --card-foreground: #1e1e1e;
+  --popover-foreground: #1e1e1e;
+  --primary: #5f5bd0;
+  --primary-foreground: #ffffff;
+  --muted: #f1f0ff;
+  --muted-foreground: #55565c;
+  --secondary: #fff3bf;
+  --secondary-foreground: #1e1e1e;
+  --accent: #e9e7ff;
+  --accent-foreground: #1e1e1e;
+  --destructive: #c92a2a;
+  --success: #237a35;
+  --warning: #a84b00;
+  --border: #8b8f98;
+  --input: #6b7078;
+  --ring: #a5a2f0;
+  --sidebar: #fbfaff;
+  --sidebar-primary: #5f5bd0;
+  --sidebar-accent: #e0dfff;
+  --sidebar-accent-foreground: #343090;
+  --sidebar-border: #8b8f98;
+  --sidebar-ring: #a5a2f0;
+}
+[data-look='sketch'].dark {
+  --frame: url('./assets/sketch-dark.svg');
+  --dots: oklch(0.32 0.01 280);
+  --background: #121212;
+  --foreground: #e9e9ee;
+  --card: #1b1b20;
+  --card-foreground: #e9e9ee;
+  --popover: #232329;
+  --popover-foreground: #e9e9ee;
+  --primary: #a8a5ff;
+  --primary-foreground: #17162e;
+  --muted: #2a2a35;
+  --muted-foreground: #b4b5bf;
+  --secondary: #4a4220;
+  --secondary-foreground: #ffec99;
+  --accent: #31303b;
+  --border: #6c707a;
+  --input: #858a94;
+  --ring: #a8a5ff;
+  --sidebar: #17171b;
+  --sidebar-primary: #a8a5ff;
+  --sidebar-primary-foreground: #17162e;
+  --sidebar-accent: #35335c;
+  --sidebar-accent-foreground: #d9d8ff;
+  --sidebar-border: #6c707a;
+}
+:root[data-look='sketch'] [data-slot='sidebar-inset'] {
+  background-image: radial-gradient(var(--dots) 1px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+:root[data-look='sketch'] :is(section, li, dl > div, ul, table, form, fieldset, div):is(.rounded-xl, .rounded-lg).border,
+:root[data-look='sketch'] [data-slot='card'],
+:root[data-look='sketch'] :is([data-slot='dialog-content'], [data-slot='popover-content'], [data-slot='dropdown-menu-content']),
+.look-preview[data-look='sketch'] .look-card {
+  border: 8px solid transparent;
+  border-image: var(--frame) 24 / 11px / 1px stretch;
+  border-radius: 14px;
+  box-shadow: none;
+  background-clip: padding-box;
+}
+:root[data-look='sketch'] :is([data-slot='button'][data-variant='default'], [data-slot='button'][data-variant='outline'], [data-slot='button'][data-variant='secondary'], [data-slot='input'], [data-slot='textarea'], [data-slot='native-select'], [data-slot='badge']),
+.look-preview[data-look='sketch'] .look-button {
+  border-width: 1.5px;
+  border-radius: 14px 6px 15px 7px / 7px 14px 6px 13px;
+  box-shadow: none;
+}
+:root[data-look='sketch'] [data-slot='button'][data-variant='default'],
+.look-preview[data-look='sketch'] .look-button {
+  border-style: solid;
+  border-color: var(--foreground);
+}
+:root[data-look='sketch'] :is(h1, h2) {
+  letter-spacing: 0;
+}
+
+/* Circuit board: solder mask, gold pads and white print. */
+[data-look='board'] {
+  --app-font: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --radius: 0.375rem;
+  --pad: #c9a227;
+  --trace: oklch(0.45 0.09 155 / 9%);
+}
+[data-look='board']:not(.dark) {
+  --background: #eef5ef;
+  --foreground: #0b2e1e;
+  --card: #fbfdfb;
+  --card-foreground: #0b2e1e;
+  --popover: #fbfdfb;
+  --popover-foreground: #0b2e1e;
+  --primary: #0f6b3f;
+  --primary-foreground: #fffbe9;
+  --muted: #e0ece3;
+  --muted-foreground: #476355;
+  --secondary: #f3e7bd;
+  --secondary-foreground: #4b3a05;
+  --accent: #dcebe0;
+  --accent-foreground: #0b2e1e;
+  --border: #b4cdbd;
+  --input: #94b5a1;
+  --ring: #c9a227;
+  --sidebar: #0f4d31;
+  --sidebar-foreground: #eef7f0;
+  --sidebar-primary: #e7c44d;
+  --sidebar-primary-foreground: #0b2e1e;
+  --sidebar-accent: #1b6a46;
+  --sidebar-accent-foreground: #ffe89a;
+  --sidebar-border: #2d7a56;
+  --sidebar-ring: #e7c44d;
+}
+[data-look='board'].dark {
+  --trace: oklch(0.8 0.12 155 / 8%);
+  --background: #06251a;
+  --foreground: #eaf6ee;
+  --card: #0a3324;
+  --card-foreground: #eaf6ee;
+  --popover: #0d3c2a;
+  --popover-foreground: #eaf6ee;
+  --primary: #e7c44d;
+  --primary-foreground: #132a1c;
+  --muted: #114632;
+  --muted-foreground: #a9cdb8;
+  --secondary: #4a4015;
+  --secondary-foreground: #ffe89a;
+  --accent: #145039;
+  --accent-foreground: #eaf6ee;
+  --border: #2a6b4d;
+  --input: #3c8261;
+  --ring: #e7c44d;
+  --success: #7fe0a0;
+  --warning: #ffc861;
+  --destructive: #ff8f85;
+  --sidebar: #041c13;
+  --sidebar-foreground: #eaf6ee;
+  --sidebar-primary: #e7c44d;
+  --sidebar-primary-foreground: #132a1c;
+  --sidebar-accent: #124734;
+  --sidebar-accent-foreground: #ffe89a;
+  --sidebar-border: #1d5a3f;
+}
+:root[data-look='board'] [data-slot='sidebar-inset'],
+.look-preview[data-look='board'] {
+  background-image:
+    linear-gradient(var(--trace) 2px, transparent 2px), linear-gradient(90deg, var(--trace) 2px, transparent 2px);
+  background-size: 28px 28px;
+}
+:root[data-look='board']:not(.dark) [data-slot='sidebar'] .text-muted-foreground {
+  color: #b9d8c5;
+}
+/* The traces do not run behind lists. */
+:root[data-look='board'] :is(ul, table, div, li, form):is(.rounded-xl, .rounded-lg).border:not([class*='bg-'], .border-dashed) {
+  background-color: var(--card);
+}
+/* A gold pad in each corner. */
+:root[data-look='board'] :is(section, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border,
+.look-preview[data-look='board'] .look-card {
+  background-image:
+    radial-gradient(circle at 7px 7px, var(--card) 1.4px, var(--pad) 1.9px 3.6px, transparent 4.1px),
+    radial-gradient(circle at calc(100% - 7px) 7px, var(--card) 1.4px, var(--pad) 1.9px 3.6px, transparent 4.1px),
+    radial-gradient(circle at 7px calc(100% - 7px), var(--card) 1.4px, var(--pad) 1.9px 3.6px, transparent 4.1px),
+    radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), var(--card) 1.4px, var(--pad) 1.9px 3.6px, transparent 4.1px);
+}
+:root[data-look='board'] :is(h1, h2) {
+  letter-spacing: 0;
+}
+:root[data-look='board'] [data-slot='button'][data-variant='default'],
+.look-preview[data-look='board'] .look-button {
+  box-shadow: inset 0 0 0 1.5px var(--pad);
+}
+
+/* Datasheet: ink on paper, with rules instead of boxes. */
+[data-look='datasheet'] {
+  --app-font: Charter, 'Bitstream Charter', 'Iowan Old Style', Cambria, Georgia, 'Noto Serif', 'Liberation Serif', serif;
+  --radius: 0rem;
+}
+[data-look='datasheet']:not(.dark) {
+  --background: #fffefa;
+  --foreground: #1a1a1a;
+  --card: #fffefa;
+  --card-foreground: #1a1a1a;
+  --popover: #ffffff;
+  --popover-foreground: #1a1a1a;
+  --primary: #a11d21;
+  --primary-foreground: #ffffff;
+  --muted: #f3f1ea;
+  --muted-foreground: #5c5953;
+  --secondary: #f3f1ea;
+  --secondary-foreground: #1a1a1a;
+  --accent: #f3e9e6;
+  --accent-foreground: #1a1a1a;
+  --border: #c9c5b9;
+  --input: #a09c90;
+  --ring: #c9676a;
+  --sidebar: #f8f6ef;
+  --sidebar-primary: #a11d21;
+  --sidebar-accent: #f0dfdc;
+  --sidebar-accent-foreground: #7d1518;
+  --sidebar-border: #c9c5b9;
+  --sidebar-ring: #c9676a;
+}
+[data-look='datasheet'].dark {
+  --background: #1b1a18;
+  --foreground: #efece3;
+  --card: #1b1a18;
+  --card-foreground: #efece3;
+  --popover: #262421;
+  --popover-foreground: #efece3;
+  --primary: #f0908c;
+  --primary-foreground: #2b0d0d;
+  --muted: #2b2926;
+  --muted-foreground: #b9b4a7;
+  --secondary: #2f2d29;
+  --accent: #38302c;
+  --border: #55514a;
+  --input: #736e64;
+  --ring: #f0908c;
+  --sidebar: #161513;
+  --sidebar-primary: #f0908c;
+  --sidebar-primary-foreground: #2b0d0d;
+  --sidebar-accent: #3b2927;
+  --sidebar-accent-foreground: #ffc3c0;
+  --sidebar-border: #55514a;
+}
+:root[data-look='datasheet'] :is(section, dl > div, li, [data-slot='card']):is(.rounded-xl, .rounded-lg).border,
+.look-preview[data-look='datasheet'] .look-card {
+  border-width: 2px 0 1px;
+  border-top-color: var(--foreground);
+  box-shadow: none;
+}
+:root[data-look='datasheet'] h1 {
+  border-bottom: 3px solid var(--primary);
+  padding-bottom: 0.2rem;
+}
+:root[data-look='datasheet'] [data-slot='section'] > h3 {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+:root[data-look='datasheet'] [data-slot='button'] {
+  box-shadow: none;
+}
+
+/* Retro desktop: raised and sunken edges, and title bars. */
+[data-look='retro'] {
+  --app-font: Tahoma, 'MS Sans Serif', Geneva, Verdana, 'DejaVu Sans', sans-serif;
+  --radius: 0rem;
+  --light-edge: #ffffff;
+  --dark-edge: #6f6f6f;
+  --title: linear-gradient(90deg, #000080, #1a6fc4);
+}
+[data-look='retro']:not(.dark) {
+  --background: #d4d0c8;
+  --foreground: #000000;
+  --card: #d4d0c8;
+  --card-foreground: #000000;
+  --popover: #d4d0c8;
+  --popover-foreground: #000000;
+  --primary: #000080;
+  --primary-foreground: #ffffff;
+  --muted: #c6c2b9;
+  --muted-foreground: #3f3d38;
+  --secondary: #ece9e1;
+  --secondary-foreground: #000000;
+  --accent: #000080;
+  --accent-foreground: #ffffff;
+  --destructive: #a00000;
+  --success: #005c1a;
+  --warning: #6e4100;
+  --border: #96928a;
+  --input: #7d7a73;
+  --ring: #000080;
+  --sidebar: #c8c4bb;
+  --sidebar-foreground: #000000;
+  --sidebar-primary: #000080;
+  --sidebar-accent: #000080;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #96928a;
+  --sidebar-ring: #000080;
+}
+[data-look='retro'].dark {
+  --light-edge: #6a6d78;
+  --dark-edge: #0c0d10;
+  --title: linear-gradient(90deg, #1f3f8f, #2f7f8f);
+  --background: #2b2d34;
+  --foreground: #eceef2;
+  --card: #33353d;
+  --card-foreground: #eceef2;
+  --popover: #33353d;
+  --popover-foreground: #eceef2;
+  --primary: #9cc2ff;
+  --primary-foreground: #0b1a35;
+  --muted: #3d4049;
+  --muted-foreground: #bec2cd;
+  --secondary: #41444e;
+  --accent: #2c4d92;
+  --accent-foreground: #ffffff;
+  --border: #575a65;
+  --input: #6b6f7b;
+  --ring: #9cc2ff;
+  --sidebar: #25272d;
+  --sidebar-primary: #9cc2ff;
+  --sidebar-primary-foreground: #0b1a35;
+  --sidebar-accent: #2c4d92;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #575a65;
+}
+:root[data-look='retro'] :is(section, li, [data-slot='card'], [data-slot='dialog-content'], [data-slot='popover-content'], [data-slot='dropdown-menu-content']):is(.rounded-xl, .rounded-lg, .rounded-md).border,
+:root[data-look='retro'] [data-slot='button'][data-variant='outline'],
+:root[data-look='retro'] [data-slot='button'][data-variant='default'],
+:root[data-look='retro'] [data-slot='button'][data-variant='secondary'],
+.look-preview[data-look='retro'] :is(.look-card, .look-button) {
+  border: 2px solid;
+  border-color: var(--light-edge) var(--dark-edge) var(--dark-edge) var(--light-edge);
+  box-shadow: none;
+}
+:root[data-look='retro'] [data-slot='button']:active {
+  border-color: var(--dark-edge) var(--light-edge) var(--light-edge) var(--dark-edge);
+}
+:root[data-look='retro'] :is([data-slot='input']:not(.border-transparent), [data-slot='textarea'], [data-slot='native-select']) {
+  border: 2px solid;
+  border-color: var(--dark-edge) var(--light-edge) var(--light-edge) var(--dark-edge);
+  box-shadow: none;
+  background-color: #ffffff;
+}
+:root[data-look='retro'].dark :is([data-slot='input']:not(.border-transparent), [data-slot='textarea'], [data-slot='native-select']) {
+  background-color: #1d1f24;
+}
+:root[data-look='retro'] [data-slot='section'] {
+  padding: 3px;
+}
+:root[data-look='retro'] [data-slot='section'] > h3 {
+  background: var(--title);
+  color: #ffffff;
+}
+:root[data-look='retro'] [data-slot='section'] > h3 > button {
+  min-height: 2rem;
+  padding: 0 0.5rem;
+}
+:root[data-look='retro'] [data-slot='section'] > h3 > button,
+:root[data-look='retro'] [data-slot='section'] > h3 svg {
+  color: #ffffff;
+}
+:root[data-look='retro'] [data-slot='section'] > [data-slot='collapsible-content'] {
+  padding: 0.75rem;
+}
+
+/* Pop: thick outlines and hard shadows. */
+[data-look='pop'] {
+  --radius: 0.625rem;
+  --ink: #111111;
+  --drop: #111111;
+}
+[data-look='pop']:not(.dark) {
+  --background: #fff6e0;
+  --foreground: #111111;
+  --card: #ffffff;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+  --primary: #ffd23f;
+  --primary-foreground: #111111;
+  --muted: #ffeab8;
+  --muted-foreground: #54492f;
+  --secondary: #a8e6ff;
+  --secondary-foreground: #111111;
+  --accent: #ffc2d8;
+  --accent-foreground: #111111;
+  --destructive: #c4123a;
+  --success: #0b6b3a;
+  --warning: #8f4400;
+  --border: #111111;
+  --input: #111111;
+  --ring: #ff6b9d;
+  --sidebar: #ff9fc0;
+  --sidebar-foreground: #111111;
+  --sidebar-primary: #111111;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ffd23f;
+  --sidebar-accent-foreground: #111111;
+  --sidebar-border: #111111;
+  --sidebar-ring: #111111;
+}
+[data-look='pop'].dark {
+  --ink: #f4f0ff;
+  --drop: #ff6b9d;
+  --background: #1a1730;
+  --foreground: #f8f6ff;
+  --card: #26223f;
+  --card-foreground: #f8f6ff;
+  --popover: #2d284b;
+  --popover-foreground: #f8f6ff;
+  --primary: #ffd23f;
+  --primary-foreground: #111111;
+  --muted: #37315a;
+  --muted-foreground: #c9c2e6;
+  --secondary: #155a75;
+  --secondary-foreground: #ffffff;
+  --accent: #6b2b52;
+  --accent-foreground: #ffffff;
+  --border: #f4f0ff;
+  --input: #f4f0ff;
+  --ring: #ff6b9d;
+  --sidebar: #120f24;
+  --sidebar-primary: #ffd23f;
+  --sidebar-primary-foreground: #111111;
+  --sidebar-accent: #ffd23f;
+  --sidebar-accent-foreground: #111111;
+  --sidebar-border: #f4f0ff;
+}
+:root[data-look='pop'] :is(section, li, dl > div, form, [data-slot='card'], [data-slot='dialog-content'], [data-slot='popover-content'], [data-slot='dropdown-menu-content']):is(.rounded-xl, .rounded-lg, .rounded-md).border,
+.look-preview[data-look='pop'] .look-card {
+  border: 2px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--drop);
+}
+:root[data-look='pop'] :is([data-slot='button'][data-variant='default'], [data-slot='button'][data-variant='outline'], [data-slot='button'][data-variant='secondary']),
+.look-preview[data-look='pop'] .look-button {
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--drop);
+  font-weight: 700;
+}
+:root[data-look='pop'] [data-slot='button']:active:not([data-variant='ghost'], [data-variant='link']) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+:root[data-look='pop'] :is([data-slot='input'], [data-slot='textarea'], [data-slot='native-select']) {
+  border-width: 2px;
+}
+/* The thicker edges leave less room for the text. */
+:root:is([data-look='pop'], [data-look='retro']) [data-slot='native-select'] {
+  padding-block: 0;
+}
+/* Yellow letters on white cannot be read. */
+:root[data-look='pop']:not(.dark) .text-primary {
+  color: #b0205c;
+}
+:root[data-look='pop'] :is(h1, h2) {
+  font-weight: 800;
+}
+
+/* Cloud: no lines, only light and shade. */
+[data-look='cloud'] {
+  --radius: 1.125rem;
+  --shade: 0 1px 2px oklch(0.4 0.08 275 / 8%), 0 10px 28px -10px oklch(0.4 0.12 275 / 24%);
+  --sky: linear-gradient(160deg, #e4ecff 0%, #f4effd 45%, #fdeaf4 100%);
+}
+[data-look='cloud']:not(.dark) {
+  --background: #f3f3fd;
+  --foreground: #23264a;
+  --card: #ffffff;
+  --card-foreground: #23264a;
+  --popover: #ffffff;
+  --popover-foreground: #23264a;
+  --primary: #4f5ee0;
+  --primary-foreground: #ffffff;
+  --muted: #eceefb;
+  --muted-foreground: #5a5f85;
+  --secondary: #e7eaff;
+  --secondary-foreground: #2c3170;
+  --accent: #eceefb;
+  --accent-foreground: #23264a;
+  --border: #dfe2f5;
+  --input: #c8cdec;
+  --ring: #97a1f5;
+  --sidebar: #f8f8ff;
+  --sidebar-primary: #4f5ee0;
+  --sidebar-accent: #e3e7ff;
+  --sidebar-accent-foreground: #343fae;
+  --sidebar-border: #e6e8f7;
+  --sidebar-ring: #97a1f5;
+}
+[data-look='cloud'].dark {
+  --shade: 0 1px 2px oklch(0 0 0 / 30%), 0 14px 32px -12px oklch(0 0 0 / 60%);
+  --sky: linear-gradient(160deg, #141831 0%, #1c1735 50%, #2a1733 100%);
+  --background: #171832;
+  --foreground: #eef0ff;
+  --card: #25274a;
+  --card-foreground: #eef0ff;
+  --popover: #2b2d55;
+  --popover-foreground: #eef0ff;
+  --primary: #a9b3ff;
+  --primary-foreground: #171a3f;
+  --muted: #31345f;
+  --muted-foreground: #b7bbe0;
+  --secondary: #363a6b;
+  --accent: #363a6b;
+  --border: #3b3f6e;
+  --input: #50558c;
+  --ring: #a9b3ff;
+  --sidebar: #131429;
+  --sidebar-primary: #a9b3ff;
+  --sidebar-primary-foreground: #171a3f;
+  --sidebar-accent: #2f3366;
+  --sidebar-accent-foreground: #d5daff;
+  --sidebar-border: #25284c;
+}
+:root[data-look='cloud'] [data-slot='sidebar-inset'],
+.look-preview[data-look='cloud'] {
+  background-image: var(--sky);
+}
+:root[data-look='cloud'] [data-slot='sidebar-inset'] {
+  background-attachment: fixed;
+}
+:root[data-look='cloud'] :is(section, li, dl > div, ul, form, table, div, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:not(.border-dashed),
+.look-preview[data-look='cloud'] .look-card {
+  border-color: transparent;
+  box-shadow: var(--shade);
+}
+:root[data-look='cloud'] :is(section, li, dl > div, ul, form, div):is(.rounded-xl, .rounded-lg).border:is(.bg-muted\/30, .bg-muted\/40, :not([class*='bg-'])):not(.border-dashed) {
+  background-color: var(--card);
+}
+/* A card in a card lies flat. */
+:root[data-look='cloud'] :is(section, li, [data-slot='dialog-content']).border :is(li, ul, fieldset, dl, div):is(.rounded-xl, .rounded-lg).border:not(.border-dashed) {
+  border-color: var(--border);
+  box-shadow: none;
+}
+:root[data-look='cloud'] [data-slot='button']:is([data-variant='default'], [data-variant='outline'], [data-variant='secondary']),
+.look-preview[data-look='cloud'] .look-button {
+  border-radius: 999px;
+}

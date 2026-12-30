@@ -13,74 +13,17 @@ import { ProjectNav } from '@/components/project-nav'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
+import { isMissing, toAdd, type CompanionGroup, type NeededCompanion, type NewLine } from '@/lib/companions'
 import { useDebounced } from '@/lib/hooks'
 import { useApp, useChange } from '@/lib/queries'
 import { count, partUrl } from '@/lib/text'
 import type { Substitute } from '@/lib/types'
-
-interface NeededCompanion {
-  /** What tells it from the others of its part. */
-  key: string
-  /** Short: the project lists too few. Unknown: its value cannot be worked out yet. */
-  state: 'covered' | 'short' | 'open' | 'unknown' | 'skipped' | 'not-needed'
-  /** How many the project still has to list. */
-  short: number
-  /** None for one that a script added. */
-  id: number | null
-  is_from_script: boolean
-  type: string
-  text: string
-  /** The value that its formula gave, before the tolerance. */
-  ideal: string | null
-  purpose: string
-  condition: string
-  formula: string
-  /** Its condition is true here. */
-  is_needed: boolean
-  problem: string | null
-  quantity: number
-  /** For all pieces of its part. */
-  needed: number
-  choices: Substitute[]
-  /** The line of the project that has some already. The ID is empty for one that is still to be bought. */
-  covered_by: { line_id: number; part_number: string; component_id: string | null; is_chosen: boolean } | null
-  search: Record<string, string> | null
-}
 
 interface ProjectLine {
   id: number
   part_number: string
   module: object | null
 }
-
-interface CompanionGroup {
-  line_id: number
-  part_number: string
-  description: string
-  pieces: number
-  companions: NeededCompanion[]
-}
-
-interface Added {
-  component_id?: string
-  part_number?: string
-  description?: string
-  quantity: number
-  note: string
-}
-
-const isMissing = ({ state }: NeededCompanion) => state === 'open' || state === 'short'
-
-/** A part of the inventory, or without one, a part to buy. */
-const toAdd = (group: CompanionGroup, companion: NeededCompanion, part?: string): Added => ({
-  ...(part
-    ? { component_id: part }
-    : { part_number: companion.text, description: `${companion.type.replace(/s$/, '').replace('Other', 'Part')} ${companion.text}` }),
-  quantity: companion.short,
-  note: noteFor(group, companion),
-})
-
-const noteFor = (group: CompanionGroup, companion: NeededCompanion) => `${companion.purpose} (${group.part_number})`.slice(0, 200)
 
 export function ProjectCompanionsPage() {
   const { id = '' } = useParams()
@@ -95,7 +38,7 @@ export function ProjectCompanionsPage() {
     queryKey: ['project', id, 'name'],
     queryFn: () => request<{ project: { name: string }; lines: ProjectLine[] }>(`projects/${encodeURIComponent(id)}`),
   })
-  const add = useChange((parts: Added[]) => request<{ message: string }>(`projects/${id}/parts`, { method: 'POST', body: { parts } }), {
+  const add = useChange((parts: NewLine[]) => request<{ message: string }>(`projects/${id}/parts`, { method: 'POST', body: { parts } }), {
     onSuccess: ({ message }) => void toast.success(message),
   })
   const skip = useChange((body: { line_id: number; key: string; is_skipped: boolean }) =>

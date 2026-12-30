@@ -24,8 +24,16 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Projects get tabs:** Parts, Power, Companions and Calculators. The calculators of a project list its parts that need one and
   open with what the project knows.
 - **Home page:** your projects in work, what runs low and shortcuts, on the first page you see.
-- **Looks:** choose Classic, the look the app always had, Graphite, Blueprint, Solder, Phosphor or High contrast, each in light
-  and dark, under Appearance in the menu or in Settings.
+- **Looks:** choose one of twelve, each in light and dark, under Appearance in the menu or in Settings, which shows a small
+  preview of each. Classic is the look the app always had. Graphite, Blueprint, Solder, Phosphor and High contrast change the
+  colors. Sketch, drawn by hand with the lettering of Excalidraw, Circuit board, Datasheet, Retro desktop, Pop and Cloud also
+  change the shape of buttons, fields and cards.
+- **Pins and load switches:** an output in a power profile can pass its input on, such as a pin of a microcontroller that feeds a
+  sensor. It gives the voltage of its input, without the warnings of a regulator.
+- **Only the pins you use:** when a part has several outputs, tick the ones that this project uses on its power page. Pins that
+  pass their input on start unticked, and the others are left out of the budget.
+- **Companions right when you add a part:** after you add parts to a project, the app offers what they need around them. Tick
+  what you want, and choose which part of your stock to use where several suit.
 - **AI agents** can read, try and set power profiles, choose the parameters of a part in a project, connect its
   power, see a project's companions, and add companions to a project that others use. As with datasheet values, they never change a profile that you made or checked.
 - **AI agents:** an agent such as Claude Code can use your inventory, for example to answer "what can I build with what I
@@ -109,11 +117,15 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Undo after removing a part from a project** also brings back its other inputs, the rails of all its outputs and its parameters.
 - **A page for each part:** the panel beside the list now only has what you need most: the main values, the stock, the
   symbol, and buttons to get the datasheet and the footprint. "Details" opens a page with everything about the part, where
-  you also edit, copy or delete it. The arrow keys go through the filtered list there too.
+  you also edit, copy or delete it. The arrow keys go through the filtered list there too. The specifications are at the top, a
+  part without a power profile has one small card for it instead of empty ones, and you can add the part to a project there.
+- **Adding parts to a project** has a window of its own: search or browse your inventory by type, choose several parts with their
+  quantities, and add them together.
 
 ### Fixed
 
 - Tantalum capacitors from a supplier could be filled in as aluminum electrolytic ones.
+- AI agents could miss or misread special characters, such as Ω and µ, in some datasheets.
 
 ## [1.1.0] - 2026-12-28
 

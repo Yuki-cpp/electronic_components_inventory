@@ -410,7 +410,7 @@ function Outputs({ outputs, inputs, kinds, onChange }: { outputs: ProfileOutput[
     <Block
       icon={PlugZapIcon}
       title="Outputs"
-      text="Each makes a rail in the projects it is in: a battery or a socket as a source, a regulator from one of its inputs. Formulas read outputs.VOUT.current, what is drawn."
+      text="Each makes a rail in the projects it is in: a battery or a socket as a source, a regulator from one of its inputs. A pin or a load switch passes its input on, and with several, each project chooses the ones it uses. Formulas read outputs.VOUT.current, what is drawn."
       action={
         <Button variant="outline" size="sm" className="pointer-coarse:h-10" onClick={add}>
           <PlusIcon /> Add an output
@@ -448,7 +448,7 @@ function Outputs({ outputs, inputs, kinds, onChange }: { outputs: ProfileOutput[
                     </NativeSelect>
                   </label>
                 )}
-                <FieldInput label="Voltage" placeholder="e.g. 3.3 V" value={output.voltage} onChange={(voltage) => onChange(replaceAt(outputs, index, { voltage }))} />
+                <FieldInput label="Voltage" placeholder={output.kind === 'passthrough' ? 'That of its input' : 'e.g. 3.3 V'} value={output.voltage} onChange={(voltage) => onChange(replaceAt(outputs, index, { voltage }))} />
                 <FieldInput label="Most current" placeholder="e.g. 1 A" value={output.max_current} onChange={(max_current) => onChange(replaceAt(outputs, index, { max_current }))} />
                 {output.kind === 'switching' && (
                   <FieldInput label="Efficiency (%)" placeholder="e.g. 85" value={output.efficiency} onChange={(efficiency) => onChange(replaceAt(outputs, index, { efficiency }))} />

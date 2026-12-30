@@ -1,10 +1,13 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import '@fontsource-variable/geist/index.css';
+@import '@fontsource/virgil/index.css';
 
 @custom-variant dark (&:is(.dark *));
 
-:root {
+/* Settings shows a small preview of each look, so they also count for a part of the page. */
+:root,
+[data-look] {
   color-scheme: light;
   --app-font: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --radius: 0.625rem;
@@ -74,10 +77,10 @@
  * The looks that can be chosen in Settings > Appearance. Each changes the colors, the corners and sometimes the font,
  * in its light and its dark version. Classic is the one above.
  */
-:root[data-look='graphite'] {
+[data-look='graphite'] {
   --radius: 0.375rem;
 }
-:root[data-look='graphite']:not(.dark) {
+[data-look='graphite']:not(.dark) {
   --primary: oklch(0.24 0 0);
   --primary-foreground: oklch(0.985 0 0);
   --ring: oklch(0.55 0 0);
@@ -88,7 +91,7 @@
   --sidebar-accent-foreground: oklch(0.2 0 0);
   --sidebar-ring: oklch(0.55 0 0);
 }
-:root[data-look='graphite'].dark {
+[data-look='graphite'].dark {
   --background: oklch(0.13 0 0);
   --card: oklch(0.17 0 0);
   --popover: oklch(0.19 0 0);
@@ -102,10 +105,10 @@
   --sidebar-accent-foreground: oklch(0.96 0 0);
 }
 
-:root[data-look='blueprint'] {
+[data-look='blueprint'] {
   --radius: 0.25rem;
 }
-:root[data-look='blueprint']:not(.dark) {
+[data-look='blueprint']:not(.dark) {
   --background: oklch(0.985 0.006 250);
   --card: oklch(1 0 0);
   --foreground: oklch(0.22 0.04 260);
@@ -127,7 +130,7 @@
   --sidebar-border: oklch(0.9 0.02 250);
   --sidebar-ring: oklch(0.6 0.14 255);
 }
-:root[data-look='blueprint'].dark {
+[data-look='blueprint'].dark {
   --background: oklch(0.21 0.045 258);
   --foreground: oklch(0.96 0.01 240);
   --card: oklch(0.25 0.05 258);
@@ -151,10 +154,10 @@
   --sidebar-border: oklch(0.8 0.08 230 / 20%);
 }
 
-:root[data-look='solder'] {
+[data-look='solder'] {
   --radius: 0.875rem;
 }
-:root[data-look='solder']:not(.dark) {
+[data-look='solder']:not(.dark) {
   --background: oklch(0.985 0.007 80);
   --card: oklch(0.995 0.004 80);
   --foreground: oklch(0.22 0.02 50);
@@ -177,7 +180,7 @@
   --sidebar-border: oklch(0.9 0.02 75);
   --sidebar-ring: oklch(0.65 0.14 50);
 }
-:root[data-look='solder'].dark {
+[data-look='solder'].dark {
   --background: oklch(0.17 0.012 55);
   --foreground: oklch(0.95 0.015 80);
   --card: oklch(0.21 0.015 55);
@@ -201,11 +204,11 @@
   --sidebar-border: oklch(0.9 0.05 70 / 14%);
 }
 
-:root[data-look='phosphor'] {
+[data-look='phosphor'] {
   --app-font: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --radius: 0.125rem;
 }
-:root[data-look='phosphor']:not(.dark) {
+[data-look='phosphor']:not(.dark) {
   --background: oklch(0.975 0.015 145);
   --foreground: oklch(0.28 0.07 150);
   --card: oklch(0.99 0.01 145);
@@ -228,7 +231,7 @@
   --sidebar-border: oklch(0.85 0.05 145);
   --sidebar-ring: oklch(0.6 0.15 150);
 }
-:root[data-look='phosphor'].dark {
+[data-look='phosphor'].dark {
   --background: oklch(0.15 0.02 155);
   --foreground: oklch(0.9 0.14 145);
   --card: oklch(0.18 0.025 155);
@@ -255,10 +258,10 @@
   --sidebar-border: oklch(0.85 0.2 145 / 20%);
 }
 
-:root[data-look='contrast'] {
+[data-look='contrast'] {
   --radius: 0.5rem;
 }
-:root[data-look='contrast']:not(.dark) {
+[data-look='contrast']:not(.dark) {
   --foreground: oklch(0 0 0);
   --card-foreground: oklch(0 0 0);
   --popover-foreground: oklch(0 0 0);
@@ -279,7 +282,7 @@
   --sidebar-border: oklch(0.45 0 0);
   --sidebar-ring: oklch(0.42 0.2 265);
 }
-:root[data-look='contrast'].dark {
+[data-look='contrast'].dark {
   --background: oklch(0 0 0);
   --foreground: oklch(1 0 0);
   --card: oklch(0.1 0 0);

@@ -1,17 +1,16 @@
-/** Adds a part and what goes with it to a project, from a calculator. */
+/** Adds a part and what goes with it to a project, from a calculator or the page of a part. */
 import { FolderPlusIcon } from 'lucide-react'
 import { useId, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { toast } from 'sonner'
+import { Link } from 'react-router'
 
 import { BusyButton, Problem, Spinner } from '@/components/common'
+import { CompanionOffer, useAddParts, type Offer } from '@/components/companion-offer'
 import { LabeledField } from '@/components/part-fields'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { request } from '@/lib/api'
-import { useChange, useProjects } from '@/lib/queries'
+import { useProjects } from '@/lib/queries'
 
 export interface ProjectPart {
   component_id?: string
@@ -21,42 +20,41 @@ export interface ProjectPart {
   quantity: number
 }
 
-export function AddToProject({ main, parts }: { main?: ProjectPart; parts: ProjectPart[] }) {
+/** withOffer: also offer what the parts need around them. A calculator adds exactly that already. */
+export function AddToProject({ main, parts, withOffer }: { main?: ProjectPart; parts: ProjectPart[]; withOffer?: boolean }) {
   const [isOpen, setIsOpen] = useState(false)
+  const [offer, setOffer] = useState<Offer | null>(null)
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="pointer-coarse:h-10" disabled={!parts.length}>
-          <FolderPlusIcon /> Add to a project
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-72">
-        <Choice main={main} parts={parts} onDone={() => setIsOpen(false)} />
-      </PopoverContent>
-    </Popover>
+    <>
+      <Popover open={isOpen} onOpenChange={setIsOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="outline" size="sm" className="pointer-coarse:h-10" disabled={!parts.length}>
+            <FolderPlusIcon /> Add to a project
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-72">
+          <Choice
+            main={main}
+            parts={parts}
+            onDone={(found) => {
+              setIsOpen(false)
+              if (withOffer) setOffer(found)
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      {offer && <CompanionOffer offer={offer} onClose={() => setOffer(null)} />}
+    </>
   )
 }
 
-function Choice({ main, parts, onDone }: { main?: ProjectPart; parts: ProjectPart[]; onDone: () => void }) {
-  const navigate = useNavigate()
+function Choice({ main, parts, onDone }: { main?: ProjectPart; parts: ProjectPart[]; onDone: (offer: Offer | null) => void }) {
   const mainId = useId()
   const { data, error } = useProjects()
   const [chosen, setChosen] = useState('')
   const [withMain, setWithMain] = useState(true)
   const project = chosen || String(data?.projects[0]?.id ?? '')
-  const add = useChange(
-    () =>
-      request<{ message: string }>(`projects/${project}/parts`, {
-        method: 'POST',
-        body: { parts: main && withMain ? [main, ...parts] : parts },
-      }),
-    {
-      onSuccess: ({ message }) => {
-        toast.success(message, { action: { label: 'Open project', onClick: () => void navigate(`/projects/${project}`) } })
-        onDone()
-      },
-    },
-  )
+  const add = useAddParts({ canOpen: true, onDone })
   if (error) return <Problem error={error} />
   if (!data) return <Spinner />
   if (!data.projects.length) {
@@ -74,7 +72,7 @@ function Choice({ main, parts, onDone }: { main?: ProjectPart; parts: ProjectPar
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        add.mutate()
+        add.mutate({ project, parts: main && withMain ? [main, ...parts] : parts })
       }}
     >
       <LabeledField label="Project">

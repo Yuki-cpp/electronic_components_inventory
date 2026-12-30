@@ -13,10 +13,11 @@ from .database import get_db
 from .part_data import guess_kind, guess_regulator, load_values
 from .part_profiles import line_params, part_profile, project_profile
 from .power import LOAD_COLUMNS, list_rails, power_budget
-from .profiles import evaluate, number_text
+from .profiles import PASSTHROUGH, evaluate, number_text
 from .units import decimal_text
 
 PASSES = 12
+MAX_RAIL_NAME = 40
 # How far the input of a linear regulator must be above its output, unless its lowest voltage is known.
 USUAL_DROPOUT = 0.3
 # The columns of a rail that follow the output of a part, unless the user typed them.
@@ -86,6 +87,26 @@ def opted_out(project_id):
         )
     }
     return found
+
+
+def unused_outputs(project_id, states):
+    """Return the outputs that make no rail here, as (line ID, output key): those that the user turned off, and of a
+    part with several pins that pass its supply on, those that the user did not choose."""
+    chosen = {
+        (row['line_id'], row['output_key'])
+        for row in get_db().execute(
+            """SELECT project_rails_on.* FROM project_rails_on JOIN project_parts ON project_parts.id = line_id
+            WHERE project_id = ?""",
+            (project_id,),
+        )
+    }
+    optional = set()
+    for line_id, state in states.items():
+        outputs = state['profile']['outputs']
+        pins = [stored_key(index, row['key']) for index, row in enumerate(outputs) if row['kind'] == PASSTHROUGH]
+        if len(pins) > 1:
+            optional |= {(line_id, key) for key in pins}
+    return (opted_out(project_id) | optional) - chosen
 
 
 def profile_of(line):
@@ -232,6 +253,9 @@ def output_columns(state, index):
     if columns['battery_mah']:
         columns['battery_mah'] = decimal_text(Decimal(columns['battery_mah']).quantize(Decimal('1e-3')))
     columns['name'] = f'{columns["voltage_v"]} V' if columns['voltage_v'] else None
+    if columns['name'] and kind == PASSTHROUGH and len(state['profile']['outputs']) > 1:
+        # All of them have the same voltage, so that would not tell them apart.
+        columns['name'] = row['label'][:MAX_RAIL_NAME].strip()
     derived = not state['is_own']
     missing = []
     if not kind:
@@ -428,7 +452,7 @@ def describe_supplies(power):
     return supplies
 
 
-def describe_line(state, power, connections):
+def describe_line(state, power, connections, unused=()):
     """Return the power of one part of a project as the API shows it: its parameters, inputs and outputs, with what
     cannot work."""
     profile, line = state['profile'], state['line']
@@ -482,6 +506,8 @@ def describe_line(state, power, connections):
                 'rail': columns,
                 'missing': missing,
                 'rail_id': made['id'] if made else None,
+                # Whether this project wants its rail.
+                'is_used': made is not None or (line['id'], key) not in unused,
             }
         )
     return {

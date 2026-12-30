@@ -2,6 +2,7 @@ import { cn } from 'cn'
 import {
   ArrowDownRightIcon,
   ArrowLeftIcon,
+  ArrowRightIcon,
   BatteryIcon,
   CheckIcon,
   PencilIcon,
@@ -206,7 +207,7 @@ function Figures({ source, isOnly }: { source: Rail; isOnly: boolean }) {
   )
 }
 
-const KINDS = { source: 'Power source', linear: 'Linear regulator', switching: 'Switching regulator' }
+const KINDS = { source: 'Power source', linear: 'Linear regulator', switching: 'Switching regulator', passthrough: 'Passed on by' }
 const STATES = {
   ok: { text: 'text-success', bar: 'bg-success' },
   'nearly-full': { text: 'text-warning', bar: 'bg-warning' },
@@ -215,11 +216,16 @@ const STATES = {
 }
 
 /** What is on a rail: the inputs of the parts, with what they draw. */
-function onRail(rail: Rail, loads: Load[]) {
+function onRail(rail: Rail, rails: Rail[], loads: Load[]) {
   return loads.flatMap((load) =>
     load.inputs
       .filter(({ rail_id }) => rail_id === rail.id)
-      .map((input) => ({ load, input, current: Number(input.effective.current_a ?? 0) * load.pieces })),
+      .map((input) => {
+        // What a regulator or a pin gives to others, it takes from here too.
+        const made = load.outputs.filter(({ from }) => from === input.key || (!from && input === load.inputs[0]))
+        const passed = made.reduce((sum, { rail_id }) => sum + (rails.find(({ id }) => id === rail_id)?.taken_a ?? 0), 0)
+        return { load, input, current: Number(input.effective.current_a ?? 0) * load.pieces + passed }
+      }),
   )
 }
 
@@ -235,7 +241,7 @@ function Rails({ project, rails, loads, onEdit }: { project: string; rails: Rail
       <h2 className="font-semibold">Supply rails</h2>
       <ul className="space-y-2">
         {railTree(rails).map(({ rail, depth }) => {
-          const users = onRail(rail, loads)
+          const users = onRail(rail, rails, loads)
           return (
             <li
               key={rail.id}
@@ -253,7 +259,7 @@ function Rails({ project, rails, loads, onEdit }: { project: string; rails: Rail
                     {rail.name} {rail.name.replace(/\s/g, '') !== `${rail.voltage_v}V` && <span className="font-normal text-muted-foreground">{rail.voltage_v} V</span>}
                   </p>
                   <p className="text-xs text-muted-foreground wrap-anywhere">
-                    {KINDS[rail.kind]}
+                    {rail.kind === 'passthrough' && !rail.made_by ? 'Passed on' : KINDS[rail.kind]}
                     {rail.made_by && ` ${rail.made_by}`}
                     {rail.fed_by !== null && ` from ${rails.find(({ id }) => id === rail.fed_by)?.name}`}
                     {rail.efficiency_percent && `, ${rail.efficiency_percent}% efficient`}
@@ -316,7 +322,7 @@ function Rails({ project, rails, loads, onEdit }: { project: string; rails: Rail
 }
 
 function RailIcon({ kind }: { kind: RailKind }) {
-  const Icon = kind === 'source' ? BatteryIcon : kind === 'switching' ? WavesIcon : ArrowDownRightIcon
+  const Icon = kind === 'source' ? BatteryIcon : kind === 'switching' ? WavesIcon : kind === 'passthrough' ? ArrowRightIcon : ArrowDownRightIcon
   return <Icon className="size-4 shrink-0 text-primary" aria-hidden />
 }
 
@@ -353,12 +359,12 @@ function Meter({ rail, feeder }: { rail: Rail; feeder?: string }) {
       {feeder && rail.limited_by && (
         <p className="text-xs text-muted-foreground">
           {rail.limited_by === 'rating'
-            ? 'Limited by the regulator'
-            : `Limited by what is left on ${feeder}${rail.max_current_a ? `. The regulator itself can give ${currentInput(rail.max_current_a)}` : ''}`}
+            ? `Limited by ${rail.kind === 'passthrough' ? 'what makes it' : 'the regulator'}`
+            : `Limited by what is left on ${feeder}${rail.max_current_a ? `. ${rail.kind === 'passthrough' ? 'What makes it' : 'The regulator itself'} can give ${currentInput(rail.max_current_a)}` : ''}`}
         </p>
       )}
       {(rail.heat_w ?? 0) > 0 && rail.current_a > 0 && (
-        <p className="text-xs text-muted-foreground">The regulator turns {showPower(rail.heat_w!)} into heat</p>
+        <p className="text-xs text-muted-foreground">{rail.kind === 'passthrough' ? 'It' : 'The regulator'} turns {showPower(rail.heat_w!)} into heat</p>
       )}
     </div>
   )
@@ -378,13 +384,15 @@ function Parts({ project, rails, loads, onMakeRail }: { project: string; rails: 
   )
   return (
     <section aria-label="What the parts draw" className="space-y-3">
-      <div className="space-y-1">
-        <h2 className="font-semibold">The parts</h2>
-        <p className="text-sm text-muted-foreground">
-          Choose the rail of each input. What a part draws comes from its power profile, or from what you type, per piece. A number without a unit is in mA.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-80 space-y-1">
+          <h2 className="font-semibold">The parts</h2>
+          <p className="text-sm text-muted-foreground">
+            Choose the rail of each input. What a part draws comes from its power profile, or from what you type, per piece. A number without a unit is in mA.
+          </p>
+        </div>
+        <AddParts project={Number(project)} />
       </div>
-      <AddParts project={Number(project)} />
       {rails.length > 0 && blank > 0 && (
         <p className="flex items-start gap-1.5 text-sm text-warning">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -631,6 +639,8 @@ function Outputs({ project, rails, load, onMakeRail }: { project: string; rails:
     </Button>
   )
   const rows = outputs.map((output, index) => {
+    // Of several, only those that this project uses.
+    if (outputs.length > 1 && !output.is_used) return null
     const made = rails.find(({ id }) => id === output.rail_id)
     const fromInput = load.inputs.find(({ key }) => key === output.from) ?? load.inputs[0]
     let content
@@ -661,7 +671,7 @@ function Outputs({ project, rails, load, onMakeRail }: { project: string; rails:
     }
     return (
       <li key={output.key} className="flex flex-wrap items-center gap-2">
-        {outputs.length > 1 && <span className="text-xs font-medium text-muted-foreground">{output.label}:</span>}
+        {outputs.length > 1 && output.label !== made?.name && <span className="text-xs font-medium text-muted-foreground">{output.label}:</span>}
         {content}
       </li>
     )
@@ -674,7 +684,57 @@ function Outputs({ project, rails, load, onMakeRail }: { project: string; rails:
       </div>
     )
   }
-  return rows.length ? <ul aria-label={`Outputs of ${part_number}`} className="space-y-1.5">{rows}</ul> : null
+  if (!rows.length) return null
+  return (
+    <div className="space-y-2.5">
+      {outputs.length > 1 && <UsedOutputs project={project} load={load} />}
+      {rows.some(Boolean) && (
+        <ul aria-label={`Outputs of ${part_number}`} className="space-y-1.5">
+          {rows}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** Which of its outputs this project uses. The others make no rail, and are left out of the page. */
+function UsedOutputs({ project, load }: { project: string; load: Load }) {
+  const change = useChange(
+    (keys: string[]) => request(`projects/${project}/power/outputs/${load.line_id}`, { method: 'PUT', body: { outputs: keys } }),
+    { queue: `load ${load.line_id}` },
+  )
+  const saved = load.outputs.filter(({ is_used }) => is_used).map(({ key }) => key)
+  // Shown at once, so that several can be ticked in a row.
+  const [ticked, setTicked] = useState<string[] | null>(null)
+  const used = ticked ?? saved
+  const choose = (keys: string[]) => {
+    setTicked(keys)
+    change.mutate(keys, { onSettled: () => setTicked(null) })
+  }
+  return (
+    <fieldset className="rounded-lg border p-2.5">
+      <legend className="px-1 text-xs text-muted-foreground">
+        Outputs that this project uses, {used.length} of {load.outputs.length}
+      </legend>
+      <div className="flex flex-wrap gap-1.5">
+        {load.outputs.map(({ key, label }) => (
+          <label
+            key={key}
+            className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1 text-xs has-checked:border-primary has-checked:bg-primary/8 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+          >
+            <input
+              type="checkbox"
+              className="size-3.5 accent-primary"
+              aria-label={`Use ${label} of ${load.part_number}`}
+              checked={used.includes(key)}
+              onChange={(event) => choose(event.target.checked ? [...used, key] : used.filter((one) => one !== key))}
+            />
+            <span className="wrap-anywhere">{label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
 }
 
 function FillIn({ id, onClose }: { id: string; onClose: () => void }) {

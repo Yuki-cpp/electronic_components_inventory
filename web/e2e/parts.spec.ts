@@ -71,7 +71,7 @@ test('stock changes in the details', async ({ page, open }) => {
 test('sections of the details fold to their title, and stay folded for other parts', async ({ page, open }) => {
   const main = page.getByRole('main')
   await open('/parts/details?selected=SS14')
-  for (const title of ['Specifications', 'Datasheet', 'KiCad files', 'Custom fields', 'Stock history']) {
+  for (const title of ['Specifications', 'Datasheet', 'KiCad files', 'Projects', 'Stock history']) {
     const section = main.getByRole('region', { name: title, exact: true })
     const heading = section.getByRole('button', { name: title, exact: true })
     await expect(heading).toHaveAttribute('aria-expanded', 'true')
@@ -455,7 +455,7 @@ test('the panel keeps to what is needed most, and the page has the rest', async 
   await expect(panel.getByRole('region')).toHaveCount(2)
   await openPage(page, 'STM32F103C8T6')
   await expect(page).toHaveTitle(/^STM32F103C8T6/)
-  for (const title of ['Specifications', 'Datasheet values', 'Companion parts', 'Datasheet', 'KiCad files', 'Custom fields', 'Stock history']) {
+  for (const title of ['Specifications', 'Datasheet values', 'Companion parts', 'Datasheet', 'KiCad files', 'Projects', 'Stock history']) {
     await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible()
   }
   await page.goBack()
@@ -496,4 +496,32 @@ test('a part without files gets its footprint and datasheet from the panel', asy
   await expect(panel.getByRole('link', { name: 'Datasheet' })).toBeVisible({ timeout: 20_000 })
   await page.close()
   await stop()
+})
+
+test('a part without a power profile has one card for it, and can go into a project', async ({ page, open }) => {
+  await open('/parts/details?selected=MCP2551-I/SN')
+  const start = page.getByRole('region', { name: 'For projects and calculators' })
+  await expect(start.getByRole('link', { name: 'Make a profile' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Companion parts' })).toHaveCount(0)
+  await start.getByRole('button', { name: 'Add a companion' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await open('/parts/details?selected=RC0603FR-0710KL')
+  await expect(page.getByRole('region', { name: 'Specifications' })).toContainText('10 kΩ')
+  await expect(start).toHaveCount(0)
+  await page.getByRole('region', { name: 'Projects' }).getByRole('button', { name: 'Add to a project' }).click()
+  await expect(page.getByLabel('Project', { exact: true })).toBeVisible()
+})
+
+test('every look can be chosen, stays after a reload, and has a preview', async ({ page, open }) => {
+  await open('/settings#appearance')
+  const looks = page.getByRole('radiogroup', { name: 'Look' }).getByRole('radio')
+  await expect(looks).toHaveCount(12)
+  for (const [label, name] of [['Sketch', 'sketch'], ['Retro desktop', 'retro']]) {
+    await looks.filter({ hasText: label }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-look', name)
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-look', name)
+  }
+  expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('Tahoma')
 })

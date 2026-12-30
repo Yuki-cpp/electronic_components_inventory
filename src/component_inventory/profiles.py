@@ -38,7 +38,14 @@ MAX_TEXT = 200
 MAX_CHOICES = 20
 MAX_WARNINGS = 20
 MAX_SCRIPT_COMPANIONS = 50
-OUTPUT_KINDS = {'source': 'Power source', 'linear': 'Linear regulator', 'switching': 'Switching regulator'}
+# An output that gives the voltage of its input, such as a pin of a microcontroller or a load switch.
+PASSTHROUGH = 'passthrough'
+OUTPUT_KINDS = {
+    'source': 'Power source',
+    'linear': 'Linear regulator',
+    'switching': 'Switching regulator',
+    PASSTHROUGH: 'Passes its input on (pin, load switch)',
+}
 PARAM_KINDS = ('number', 'choice', 'flag')
 UNITS = ('', 'V', 'A', 'Ω', 'F', 'H', 'Hz', 'W', '%', 's')
 UNIT_WORDS = {'Ω': r'(?:ohms?|Ω|r)', 'Hz': 'hz', 'V': 'v', 'A': 'a', 'F': 'f', 'H': 'h', 'W': 'w', '%': '%', 's': 's'}
@@ -331,7 +338,7 @@ def read_output(row, label, inputs):
     found = {'key': key, 'label': text_of(row, 'label', MAX_LABEL) or key}
     found['kind'] = text_of(row, 'kind')
     if found['kind'] not in (*OUTPUT_KINDS, ''):
-        errors.append(f'{found["label"]}: its kind is source, linear or switching.')
+        errors.append(f'{found["label"]}: its kind is source, linear, switching or passthrough.')
     found['from'] = text_of(row, 'from')
     if found['kind'] == 'source':
         found['from'] = ''
@@ -645,6 +652,9 @@ def evaluate(profile, place):
     for row in profile['outputs']:
         found = {name: field(row, name, row['label']) for name in OUTPUT_FIELDS}
         found.update(effects.provides.get(row['key'], {}))
+        if row['kind'] == PASSTHROUGH and found['voltage'] is None and profile['inputs']:
+            source = row['from'] or profile['inputs'][0]['key']
+            found['voltage'] = place.get('inputs', {}).get(source, {}).get('voltage')
         found |= {'kind': row['kind'], 'from': row['from'], 'label': row['label']}
         outputs[row['key']] = found
     return {

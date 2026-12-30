@@ -16,7 +16,7 @@ from pypdf.errors import PyPdfError
 
 from .api.common import ApiError, read_form
 from .api.parts import adjust
-from .api.power import connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
+from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
 from .api.profiles import cover, read_place, skip
 from .api.projects import (
     add_lines,
@@ -64,7 +64,7 @@ from .part_profiles import part_profile, project_profile, save_line_params, save
 from .parts import add_related_data, find_by_part_number, find_components, get_component, suggest_search
 from .power_sources import SUPPLY_FIELDS, change_project_values, load_project_values, sync_projects_with, sync_rails
 from .profile_templates import TEMPLATES, find_template
-from .profiles import ProfileError, derive_profile, describe_profile, evaluate, read_profile
+from .profiles import OUTPUT_KINDS, ProfileError, derive_profile, describe_profile, evaluate, read_profile
 from .project_companions import add_project_companion, load_project_companions, needed_companions
 from .project_power import list_lines as project_lines
 from .project_power import profile_of
@@ -97,6 +97,8 @@ MAX_RESULTS = 200
 MAX_PAGES = 10
 MAX_TEXT = 40_000
 SHOWN_BUILDS = 10
+# How many parts in stock are named for each companion.
+SHOWN_COMPANIONS = 3
 
 
 class ToolError(Exception):
@@ -930,10 +932,30 @@ def update_project(form, _agent):
 
 @tool('Add parts to a project', ['project_id', 'parts'], project_id=PROJECT, parts=PROJECT_PARTS)
 def add_project_parts(form, _agent):
-    """Add parts to the parts list of a project. If a part is on it already, its quantity goes up by this number."""
+    """Add parts to the parts list of a project. If a part is on it already, its quantity goes up by this number.
+    companions_to_add has what the new parts need around them and the project does not list yet: propose those to the
+    user, with a choice where several parts in stock suit."""
     found = project_id(form)
     added = add_lines(found, {'parts': read_project_parts(form)})
-    return {'message': added['message'], **report_missing(found)}
+    proposed = [
+        {
+            'for_line_id': group['line_id'],
+            'for_part': group['part_number'],
+            'what': row['text'],
+            'purpose': row['purpose'],
+            'quantity': row['short'],
+            'use_one_of': [describe(choice) for choice in row['choices'][:SHOWN_COMPANIONS]],
+        }
+        for group in needed_companions(found)
+        if group['line_id'] in added['ids']
+        for row in group['companions']
+        if row['short']
+    ]
+    return {
+        'message': added['message'],
+        **report_missing(found),
+        **without_empty({'companions_to_add': proposed}),
+    }
 
 
 LINE = number('The line_id of the part, from get_project')
@@ -1018,7 +1040,8 @@ def get_power_budget(form, _agent):
     feeds it, it makes its own rail, with made_by. missing says which values it still needs for that.
     limit_a is the most a rail can give here: max_current_a is its own rating, and with limited_by feed, what is left of
     the rail that feeds it is less than that. Each part also has its power profile here: inputs, each with its rail,
-    what its profile says it draws and what was typed, outputs with the rails they make, params that the project sets
+    what its profile says it draws and what was typed, outputs with the rails they make and is_used, which
+    set_part_outputs changes, params that the project sets
     with set_part_parameters, and warnings and problems of its formulas. checks lists everything that needs attention.
     fitting has the rails whose voltage suits an input. connect_power uses them."""
     shown = show_power(project_id(form))
@@ -1045,8 +1068,9 @@ CURRENT = 'with its unit, such as 20 mA'
     rail_id=number('The rail to replace, from get_power_budget. Leave it out to add one'),
     name=text('Such as Battery or 3V3'),
     kind=text(
-        'source for a battery or supply. linear or switching for a regulator',
-        enum=['source', 'linear', 'switching'],
+        'source for a battery or supply. linear or switching for a regulator. passthrough for what only passes its '
+        'input on, such as a load switch or a pin of a microcontroller',
+        enum=list(OUTPUT_KINDS),
     ),
     voltage_v=text('Its voltage in volts, such as 3.3'),
     max_current_a=text(f'The most it can give, {CURRENT}'),
@@ -1110,19 +1134,20 @@ def set_part_power(form, _agent):
 
 
 PROFILE_SCHEMA = (
-    'An object with params, inputs, outputs and script. params: [{key, label, kind: number, choice or flag, '
-    'unit: V, A, Ω, F, H, Hz, W, % or none, default, choices, hint}]. inputs: [{key, label, min_v, max_v, current, '
-    'sleep_current, '
-    'active_percent}]. outputs: [{key, label, kind: source, linear or switching, from: the key of the input it is made '
-    'from, voltage, max_current, efficiency, own_current, battery_mah}]. Keys are names such as VIN. Each field is a '
-    'value with its unit, such as 3.3 V or 20 mA, or a formula that starts with =, in volts, amperes and percent, such '
-    'as =params.vout or =0.002 + 0.0003 * params.clock_mhz. Formulas and the script read params.<key>, '
-    'inputs.<key>.voltage (None when the input is on no rail), outputs.<key>.current (what is drawn from it), '
-    'values.<name> (the datasheet values of the part), pieces and part. The script is Python without imports, '
-    'functions or classes, and can use min, max, round, sqrt, log, log10, exp, ceil, floor, clamp, '
-    "nearest(value, 'E24', 'up'), parallel, parse('4k7', 'Ω'), fmt(value, 'V'), draw(input, current, sleep, "
-    'active), provide(output, voltage, max_current, efficiency), companion(type, value, purpose, quantity, highest, '
-    'rating, name) and warn(text). Names the script assigns can be used in the fields.'
+    'An object with params, inputs, outputs and script. params: [{key, label, kind: number, choice or flag, unit: V, '
+    'A, Ω, F, H, Hz, W, % or none, default, choices, hint}]. inputs: [{key, label, min_v, max_v, current, '
+    'sleep_current, active_percent}]. outputs: [{key, label, kind: source, linear, switching or passthrough, from: '
+    'the key of the input it is made from, voltage, max_current, efficiency, own_current, battery_mah}]. passthrough '
+    'is for what only passes its input on, such as a pin of a microcontroller or a load switch: leave out its '
+    'voltage, and it has that of its input. A part with several of them makes rails only for those that a project '
+    'chooses with set_part_outputs. Keys are names such as VIN. Each field is a value with its unit, such as 3.3 V or'
+    ' 20 mA, or a formula that starts with =, in volts, amperes and percent, such as =params.vout or =0.002 + 0.0003 '
+    '* params.clock_mhz. Formulas and the script read params.<key>, inputs.<key>.voltage (None when the input is on '
+    'no rail), outputs.<key>.current (what is drawn from it), values.<name> (the datasheet values of the part), '
+    'pieces and part. The script is Python without imports, functions or classes, and can use min, max, round, sqrt, '
+    "log, log10, exp, ceil, floor, clamp, nearest(value, 'E24', 'up'), parallel, parse('4k7', 'Ω'), fmt(value, 'V'), "
+    'draw(input, current, sleep, active), provide(output, voltage, max_current, efficiency), companion(type, value, '
+    'purpose, quantity, highest, rating, name) and warn(text). Names the script assigns can be used in the fields.'
 )
 
 
@@ -1279,6 +1304,25 @@ def try_power_profile(form, _agent):
 
 
 @tool(
+    'Choose the outputs of a part in a project',
+    ['project_id', 'line_id', 'outputs'],
+    is_repeatable=True,
+    project_id=PROJECT,
+    line_id=number('The line_id of the part, from get_power_budget'),
+    outputs={
+        'type': 'array',
+        'items': {'type': 'string'},
+        'description': 'The keys of all outputs that the project uses, such as ["PIN4"]. The others make no rail',
+    },
+)
+def set_part_outputs(form, _agent):
+    """Choose which outputs of a part a project uses, such as the one pin of a microcontroller that supplies a sensor.
+    Only these make a rail. get_power_budget shows the outputs of each part, with is_used. An output that still
+    supplies something cannot be left out."""
+    return choose_outputs(project_id(form), line_id(form), {'outputs': form.get('outputs')})
+
+
+@tool(
     'Set the parameters of a part in a project',
     ['project_id', 'line_id', 'params'],
     is_repeatable=True,
@@ -1340,7 +1384,7 @@ def get_project_companions(form, _agent):
                             'needed': row['needed'],
                             'problem': row['problem'],
                             'listed_as': row['covered_by'] and row['covered_by']['line_id'],
-                            'use_one_of': [describe(choice) for choice in row['choices']],
+                            'use_one_of': [describe(choice) for choice in row['choices'][:SHOWN_COMPANIONS]],
                         }
                     )
                     | {'is_needed': row['is_needed']}

@@ -1,10 +1,11 @@
 import { ColumnsIcon } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { Combobox } from '@/components/combobox'
 import { BusyButton, ConfirmDialog } from '@/components/common'
+import { CompanionOffer, useAddParts, type Offer } from '@/components/companion-offer'
 import { CategoryInput } from '@/components/part-fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,7 +29,6 @@ const ACTIONS = {
 /** What can be done with all the ticked parts at once. */
 export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) {
   const { suggestions } = useApp()
-  const navigate = useNavigate()
   const [action, setAction] = useState<keyof typeof ACTIONS>('location')
   const [value, setValue] = useState('')
   const [isAsking, setIsAsking] = useState(false)
@@ -42,19 +42,8 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
   })
   const projects = useProjects(action === 'project')
   // Which quantity each part needs is set on the project's page.
-  const addToProject = useChange(
-    () =>
-      request<{ message: string }>(`projects/${value}/parts`, {
-        method: 'POST',
-        body: { parts: ids.map((id) => ({ component_id: id, quantity: 1 })) },
-      }),
-    {
-      onSuccess: ({ message }) => {
-        toast.success(message, { action: { label: 'Open project', onClick: () => void navigate(`/projects/${value}`) } })
-        onDone()
-      },
-    },
-  )
+  const [offer, setOffer] = useState<Offer | null>(null)
+  const addToProject = useAddParts({ canOpen: true, onDone: (found) => (found ? setOffer(found) : onDone()) })
   const apply = useChange(
     () =>
       request<{ message: string; deleted?: number[] }>('parts/change', { method: 'POST', body: { ids, action, value } }),
@@ -69,6 +58,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
       },
     },
   )
+  if (offer) return <CompanionOffer offer={offer} onClose={onDone} />
   return (
     <form
       aria-label="Change the selected parts"
@@ -76,7 +66,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
         event.preventDefault()
         if (action === 'delete') setIsAsking(true)
         else if (action === 'fetch') fetchFiles.mutate()
-        else if (action === 'project') addToProject.mutate()
+        else if (action === 'project') addToProject.mutate({ project: value, parts: ids.map((id) => ({ component_id: id, quantity: 1 })) })
         else apply.mutate()
       }}
       className="sticky bottom-3 z-10 mx-auto flex w-full max-w-4xl flex-wrap items-center gap-2 rounded-xl border bg-popover p-3 shadow-lg"

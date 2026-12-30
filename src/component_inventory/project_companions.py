@@ -11,7 +11,6 @@ from decimal import Decimal
 from .database import get_db
 from .part_data import (
     RATINGS,
-    SHOWN_CHOICES,
     USUAL_TOLERANCE,
     VALUE_COLUMNS,
     companion_text,
@@ -24,7 +23,7 @@ from .project_power import evaluate_project
 
 # How many of the column's units one of the formula's units is: ohms, farads and henries.
 FACTORS = {'Resistors': Decimal(1), 'Capacitors': Decimal('1e12'), 'Inductors': Decimal('1e9')}
-MAX_CHOICES = 3
+MAX_CHOICES = 8
 
 
 def load_project_companions(project_id):
@@ -320,4 +319,4 @@ def rank_choices(companion, everything, left, needed, size):
             -left[part['id']],
         )
     )
-    return found[: min(SHOWN_CHOICES, MAX_CHOICES)]
+    return found[:MAX_CHOICES]

@@ -257,7 +257,8 @@ def init_db(db):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
             name TEXT NOT NULL,
-            kind TEXT NOT NULL CHECK (kind IN ('source', 'linear', 'switching')),
+            -- source, linear, switching or passthrough
+            kind TEXT NOT NULL,
             fed_by INTEGER REFERENCES project_rails(id) ON DELETE CASCADE,
             voltage_v TEXT NOT NULL,
             max_current_a TEXT,
@@ -269,6 +270,12 @@ def init_db(db):
             typed TEXT NOT NULL DEFAULT '',
             -- Which output of the part makes it. The first one has none.
             output_key TEXT NOT NULL DEFAULT ''
+        );
+        -- The outputs that the user chose, of parts whose outputs only make a rail when they are chosen.
+        CREATE TABLE IF NOT EXISTS project_rails_on (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            output_key TEXT NOT NULL,
+            PRIMARY KEY (line_id, output_key)
         );
         -- What one piece of a part draws, and from which rail.
         CREATE TABLE IF NOT EXISTS project_loads (
@@ -481,6 +488,8 @@ def init_db(db):
     ):
         if column not in {row['name'] for row in db.execute(f'PRAGMA table_info({table})')}:
             db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
+    db.commit()
+    allow_other_rails(db)
     if 'source' not in {row['name'] for row in db.execute('PRAGMA table_info(component_cad)')}:
         add_cad_sources(db)
     db.execute("INSERT OR IGNORE INTO settings (name, value) VALUES ('instance_id', ?)", (secrets.token_hex(4),))
@@ -507,6 +516,31 @@ def add_type_columns(db):
         db.execute('CREATE INDEX idx_components_type ON components(component_type)')
         for column in ('inductance_nh', 'current_a', 'led_color', 'diode_type'):
             db.execute(f'ALTER TABLE components ADD COLUMN {column} TEXT')
+        if db.execute('PRAGMA foreign_key_check').fetchone():
+            raise sqlite3.IntegrityError('The inventory could not be upgraded.')
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        db.execute('PRAGMA foreign_keys = ON')
+
+
+def allow_other_rails(db):
+    """Drop the rule of v1.1.0 that only allowed three kinds of rails. As for the parts, that takes a copy."""
+    schema = db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'project_rails'").fetchone()[0]
+    without = re.sub(r'\s*CHECK \(kind IN \([^)]*\)\)', '', schema)
+    if without == schema:
+        return
+    db.execute('PRAGMA foreign_keys = OFF')
+    try:
+        db.execute('BEGIN IMMEDIATE')
+        # Other tables name this one, and a rail names the one that feeds it. Both stay right, because the copy gets
+        # the old name back.
+        db.execute(re.sub(r'^CREATE TABLE "?project_rails"?', 'CREATE TABLE project_rails_new', without))
+        db.execute('INSERT INTO project_rails_new SELECT * FROM project_rails')
+        db.execute('DROP TABLE project_rails')
+        db.execute('ALTER TABLE project_rails_new RENAME TO project_rails')
         if db.execute('PRAGMA foreign_key_check').fetchone():
             raise sqlite3.IntegrityError('The inventory could not be upgraded.')
         db.commit()

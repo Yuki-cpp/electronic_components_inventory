@@ -1,10 +1,12 @@
 /** Everything about one part. The panel beside the list only has what is needed most. */
+import { cn } from 'cn'
 import { ArrowLeftIcon, PencilIcon } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 
-import { LoadingRows, Page, Problem } from '@/components/common'
-import { PartDataSections } from '@/components/part-data'
-import { DatasheetButton, Definitions, MoreActions, Section, StepButtons, Stock } from '@/components/part-details'
+import { AddToProject } from '@/components/add-to-project'
+import { LoadingRows, OutLink, Page, Problem } from '@/components/common'
+import { PartDataSections, PartDataStart, useIsBare } from '@/components/part-data'
+import { DatasheetButton, MoreActions, Section, StepButtons, Stock } from '@/components/part-details'
 import { DatasheetSection, KicadSection, useFiles } from '@/components/part-files'
 import { StatusBadge } from '@/components/project-marks'
 import { StockHistory } from '@/components/stock-history'
@@ -14,8 +16,8 @@ import { Button } from '@/components/ui/button'
 import { useTitle } from '@/lib/hooks'
 import { useListedParts, useStepKeys } from '@/lib/listed-parts'
 import { usePart } from '@/lib/queries'
-import { detailsUrl } from '@/lib/text'
-import type { PartDetails, PartProject } from '@/lib/types'
+import { detailsUrl, safeUrl } from '@/lib/text'
+import type { Part, PartDetails, PartProject } from '@/lib/types'
 
 export function PartPage() {
   const navigate = useNavigate()
@@ -57,6 +59,15 @@ export function PartPage() {
 function Everything({ part, changes, substitutes, projects, onDeleted }: PartDetails & { onDeleted: () => void }) {
   const { pathname, search } = useLocation()
   const files = useFiles(part)
+  const hasData = part.component_type === 'LEDs' || part.component_type === 'Others'
+  const isBare = useIsBare(part, hasData)
+  // With little to say about its power, the middle has room for what is beside it otherwise.
+  const isShort = !hasData || isBare === true
+  const history = (
+    <Section title="Stock history" className="order-last">
+      <StockHistory id={part.id} changes={changes} />
+    </Section>
+  )
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
@@ -79,41 +90,56 @@ function Everything({ part, changes, substitutes, projects, onDeleted }: PartDet
       </header>
       {/* One column on a phone, where what the part is comes before its history, then two, and three on a large screen. */}
       <div className="@container">
-        <div className="flex flex-col gap-4 @3xl:grid @3xl:grid-cols-[22rem_minmax(0,1fr)] @3xl:items-start">
+        <div className="flex flex-col gap-4 @3xl:grid @3xl:grid-cols-[21rem_minmax(0,1fr)] @3xl:items-start">
           <div className="contents @3xl:flex @3xl:flex-col @3xl:gap-4">
             <Stock part={part} last={changes[0]} />
             <Substitutes id={part.id} parts={substitutes} />
-            <Section title="Custom fields" className="order-last">
-              {part.custom_fields.length ? (
-                <Definitions rows={part.custom_fields.map((field) => [field.name, field.value])} />
-              ) : (
-                <p className="text-sm text-muted-foreground">None.</p>
-              )}
+            <Section title="Projects" className="order-last">
+              {projects.length > 0 ? <Projects projects={projects} /> : <p className="text-sm text-muted-foreground">No project uses it yet.</p>}
+              <AddToProject withOffer parts={[{ component_id: part.id, quantity: 1 }]} />
             </Section>
-            {projects.length > 0 && (
-              <Section title="Projects" className="order-last">
-                <Projects projects={projects} />
-              </Section>
-            )}
-            <Section title="Stock history" className="order-last">
-              <StockHistory id={part.id} changes={changes} />
-            </Section>
+            {!isShort && history}
           </div>
-          <div className="contents @3xl:flex @3xl:flex-col @3xl:gap-4 @7xl:grid @7xl:grid-cols-2 @7xl:items-start">
-            <div className="flex min-w-0 flex-col gap-4">
-              <Section title="Specifications">
-                <Definitions rows={[['Category', part.category_text || '—'], ...part.specs]} />
-              </Section>
-              {(part.component_type === 'LEDs' || part.component_type === 'Others') && <PartDataSections part={part} />}
-            </div>
-            <div className="flex min-w-0 flex-col gap-4">
-              <DatasheetSection part={part} />
-              <KicadSection part={part} files={files} />
+          <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-4">
+            <Section title="Specifications">
+              <Specifications part={part} />
+            </Section>
+            <div className="contents @3xl:flex @3xl:flex-col @3xl:gap-4 @6xl:grid @6xl:grid-cols-2 @6xl:items-start">
+              <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-4">
+                {hasData && (isBare ? <PartDataStart part={part} /> : <PartDataSections part={part} />)}
+                {isShort && <DatasheetSection part={part} />}
+                {isShort && history}
+              </div>
+              <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-4">
+                {!isShort && <DatasheetSection part={part} />}
+                <KicadSection part={part} files={files} />
+              </div>
             </div>
           </div>
         </div>
       </div>
     </>
+  )
+}
+
+/** Its specifications and custom fields, each with its name above it, so that they can be read at a glance. */
+function Specifications({ part }: { part: Part }) {
+  const rows: [string, string][] = [
+    ...part.specs,
+    ['Category', part.category_text || '—'],
+    ...part.custom_fields.map(({ name, value }): [string, string] => [name, value]),
+  ]
+  return (
+    <dl className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-6 gap-y-4">
+      {rows.map(([label, value], index) => (
+        <div key={index} className={cn('min-w-0', value.length > 60 ? 'col-span-full' : value.length > 24 && 'col-span-full @sm:col-span-2')}>
+          <dt className="text-xs text-muted-foreground wrap-anywhere">{label}</dt>
+          <dd className={cn('wrap-anywhere', index < part.specs.length ? 'text-lg font-semibold' : 'text-sm font-medium')}>
+            {safeUrl(value) ? <OutLink href={value}>{value}</OutLink> : value}
+          </dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 

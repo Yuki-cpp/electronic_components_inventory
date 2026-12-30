@@ -57,6 +57,20 @@ TEMPLATES = (
         ],
     },
     {
+        'key': 'load-switch',
+        'label': 'Load switch',
+        'text': 'Passes its input on to the parts behind it, with the same voltage, and can turn them off.',
+        'profile': {
+            'params': [],
+            'inputs': [{'key': 'VIN', 'label': 'Input', 'min_v': '1.1 V', 'max_v': '5.5 V', 'current': '1 uA'}],
+            'outputs': [{'key': 'VOUT', 'label': 'Output', 'kind': 'passthrough', 'from': 'VIN', 'max_current': '2 A'}],
+            'script': '',
+        },
+        'companions': [
+            {'type': 'Capacitors', 'value': '1uF', 'rating': '10V', 'purpose': 'At the input', 'quantity': '1'},
+        ],
+    },
+    {
         'key': 'adjustable-buck',
         'label': 'Adjustable buck converter',
         'text': 'Each project sets its output voltage. The feedback resistors and the efficiency follow from it.',
@@ -114,7 +128,8 @@ TEMPLATES = (
         'key': 'microcontroller',
         'label': 'Microcontroller with two supplies',
         'text': (
-            'Its current grows with its clock. It needs a capacitor at each supply pin, and a crystal if it uses one.'
+            'Its current grows with its clock. It needs a capacitor at each supply pin, and a crystal if it uses one. '
+            'Its pins can supply small parts.'
         ),
         'profile': {
             'params': [
@@ -129,7 +144,11 @@ TEMPLATES = (
                 | {'active_percent': '=params.awake'},
                 {'key': 'VDDA', 'label': 'Analog supply', 'min_v': '1.8 V', 'max_v': '3.6 V', 'current': '1 mA'},
             ],
-            'outputs': [],
+            # Pins that supply something small, such as a sensor. Each project chooses the ones it uses.
+            'outputs': [
+                {'key': pin, 'label': f'Pin {pin}', 'kind': 'passthrough', 'from': 'VDD', 'max_current': '20 mA'}
+                for pin in ('PA0', 'PA1')
+            ],
             'script': (
                 'for pin in range(int(params.vdd_pins)):\n'
                 "    companion('Capacitors', 100e-9, f'Decoupling at VDD pin {pin + 1}')\n"

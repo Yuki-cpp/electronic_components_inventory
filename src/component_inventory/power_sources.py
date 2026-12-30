@@ -11,22 +11,24 @@ from .part_data import (
     FIELDS,
     KIND_OF,
     KINDS,
+    REGULATOR_TYPES,
     check_order,
     read_field,
     read_values,
 )
 from .power import list_rails
-from .profiles import number_text
+from .profiles import PASSTHROUGH, number_text
 from .project_power import (
     FOLLOWING,
+    MAX_RAIL_NAME,
     describe_supplies,
     evaluate_project,
     feeding_rail,
     find_output,
     load_connections,
-    opted_out,
     output_columns,
     stored_key,
+    unused_outputs,
 )
 from .units import decimal_text
 
@@ -126,7 +128,7 @@ def sync_rails(db, project_id):
     made = {(rail['line_id'], rail['output_key']): rail for rail in everything if rail['line_id']}
     effective = {rail['id']: rail for rail in power['rails']}
     names = [rail['name'] for rail in everything]
-    off = opted_out(project_id)
+    off = unused_outputs(project_id, power['lines'])
     connections = load_connections(project_id)
     for line_id, state in power['lines'].items():
         outputs = state['profile']['outputs']
@@ -170,9 +172,10 @@ def sync_rails(db, project_id):
                 continue
             name = columns['name']
             if name in names:
-                name = f'{name} {state["line"]["component_id"] or state["line"]["part_number"]}'[:40]
+                part = state['line']['component_id'] or state['line']['part_number']
+                name = f'{name[: max(10, MAX_RAIL_NAME - 1 - len(part))]} {part}'[:MAX_RAIL_NAME]
             if name in names and key:
-                name = f'{columns["name"]} {row["label"]}'[:40]
+                name = f'{columns["voltage_v"]} V {row["label"]}'[:MAX_RAIL_NAME]
             names.append(name)
             db.execute(
                 f"""INSERT INTO project_rails (project_id, line_id, output_key, fed_by, {', '.join(FOLLOWING)})
@@ -183,6 +186,10 @@ def sync_rails(db, project_id):
 
 def set_opted_out(db, line_id, is_out, output_key=''):
     """Remember whether the user wants the rail that an output of a part makes."""
+    if is_out:
+        db.execute('DELETE FROM project_rails_on WHERE line_id = ? AND output_key = ?', (line_id, output_key))
+    else:
+        db.execute('INSERT OR IGNORE INTO project_rails_on (line_id, output_key) VALUES (?, ?)', (line_id, output_key))
     if output_key:
         if is_out:
             db.execute(
@@ -248,7 +255,17 @@ def list_warnings(rails, power, of_its_part=True):
             continue
         volts = Decimal(feeder['voltage_v'])
         if rail['kind'] == 'linear' and Decimal(rail['voltage_v']) >= volts:
-            found.append(f'A linear regulator cannot make {rail["voltage_v"]} V from {feeder["voltage_v"]} V.')
+            hint = (
+                ' If it only passes its input on, like a pin or a load switch, choose that as its kind.'
+                if Decimal(rail['voltage_v']) == volts
+                else ''
+            )
+            found.append(f'A linear regulator cannot make {rail["voltage_v"]} V from {feeder["voltage_v"]} V.{hint}')
+        if rail['kind'] == PASSTHROUGH and Decimal(rail['voltage_v']) > volts:
+            found.append(
+                f'It passes on the {feeder["voltage_v"]} V of {feeder["name"]}, so it cannot give '
+                f'{rail["voltage_v"]} V.'
+            )
         if is_told:
             continue
         lowest, highest = input_range(power, rail)
@@ -277,14 +294,25 @@ def suggest_project_values(project_id):
     That is the rail behind all others, if there is only one such rail.
     """
     rails = list_rails(project_id)
-    feeding = {rail['fed_by'] for rail in rails}
-    last = [rail for rail in rails if rail['id'] not in feeding]
+    by_id = {rail['id']: rail for rail in rails}
+
+    def behind(rail_id):
+        # A pin or a load switch only passes on what the rail before it gives.
+        for _step in rails:
+            if rail_id is None or by_id[rail_id]['kind'] != PASSTHROUGH:
+                break
+            rail_id = by_id[rail_id]['fed_by']
+        return rail_id
+
+    others = [rail for rail in rails if rail['kind'] != PASSTHROUGH]
+    feeding = {behind(rail['fed_by']) for rail in others}
+    last = [rail for rail in others if rail['id'] not in feeding]
     if len(last) != 1:
         return {}
     [rail] = last
     root, steps = rail, 0
-    while root['fed_by'] is not None:
-        root = next(other for other in rails if other['id'] == root['fed_by'])
+    while behind(root['fed_by']) is not None:
+        root = by_id[behind(root['fed_by'])]
         steps += 1
     if root['battery_mah'] or root is rail:
         # With its battery inside, it needs nothing from the outside.
@@ -293,7 +321,7 @@ def suggest_project_values(project_id):
             found['battery_ah'] = decimal_text(Decimal(rail['battery_mah']) / 1000)
     else:
         found = {'output_v': rail['voltage_v'], 'output_max_a': rail['max_current_a']}
-        if steps == 1:
+        if steps == 1 and rail['kind'] in REGULATOR_TYPES:
             names = ('own_current_a', 'efficiency_percent')
             found |= {'regulator_type': rail['kind'], **{name: rail[name] for name in names}}
     return {name: value for name, value in found.items() if value}

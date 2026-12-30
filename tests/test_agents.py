@@ -1,16 +1,22 @@
 """AI agents: their keys, the protocol they speak, and what they may do."""
 
+import io
 import json
 import logging
 import unittest
 from unittest.mock import patch
 
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.t2CharStringPen import T2CharStringPen
 from helpers import CAPACITOR, RESISTOR, AppTestCase
+from pypdf import PdfWriter
+from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 from test_digikey_import import make_pdf
 
 from component_inventory import agent_tools, agents
 from component_inventory.app import HEADER
-from component_inventory.database import save_settings
+from component_inventory.database import get_db, save_settings
+from component_inventory.datasheets import save_datasheet
 
 VERSION = '2026-07-28'
 META = 'io.modelcontextprotocol/'
@@ -225,12 +231,55 @@ class ReadingTests(AgentTestCase):
         self.assertEqual(part['stock_history'][0]['note'], 'Lamp')
         self.assertIn('no datasheet', self.use_wrongly('read_datasheet', part='R1'))
         with self.app.app_context():
-            from component_inventory.datasheets import get_db, save_datasheet
-
             save_datasheet(get_db(), 'R1', make_pdf(['Rated power 0.1 W']))
         self.assertIn('Rated power', self.use('read_datasheet', part='R1')['pages']['1'])
         self.assertIn('1 to 1', self.use_wrongly('read_datasheet', part='R1', first_page=9))
         self.assertIn('search_parts', self.use_wrongly('get_part', part='Missing'))
+
+    def test_a_datasheet_whose_font_explains_its_own_characters(self):
+        font = FontBuilder(1000, isTTF=False)
+        font.setupGlyphOrder(['.notdef', 'Omega'])
+        glyph = T2CharStringPen(600, None).getCharString()
+        font.setupCFF('Signs', {}, {'.notdef': glyph, 'Omega': glyph}, {})
+        signs = font.font['CFF '].cff
+        signs.topDictIndex[0].Encoding = ['.notdef', 'Omega', *['.notdef'] * 254]
+        data = io.BytesIO()
+        signs.compile(data, font.font)
+        writer = PdfWriter()
+        page = writer.add_blank_page(200, 200)
+        program, content = DecodedStreamObject(), DecodedStreamObject()
+        program.set_data(data.getvalue())
+        program[NameObject('/Subtype')] = NameObject('/Type1C')
+        content.set_data(b'BT /F1 12 Tf 20 100 Td (\x01) Tj ET')
+        descriptor = DictionaryObject(
+            {
+                NameObject('/Type'): NameObject('/FontDescriptor'),
+                NameObject('/FontName'): NameObject('/Signs'),
+                NameObject('/Flags'): NumberObject(4),
+                NameObject('/FontFile3'): writer._add_object(program),
+            }
+        )
+        described = DictionaryObject(
+            {
+                NameObject('/Type'): NameObject('/Font'),
+                NameObject('/Subtype'): NameObject('/Type1'),
+                NameObject('/BaseFont'): NameObject('/Signs'),
+                NameObject('/FirstChar'): NumberObject(1),
+                NameObject('/LastChar'): NumberObject(1),
+                NameObject('/Widths'): ArrayObject([NumberObject(600)]),
+                NameObject('/FontDescriptor'): writer._add_object(descriptor),
+            }
+        )
+        fonts = DictionaryObject({NameObject('/F1'): writer._add_object(described)})
+        page[NameObject('/Resources')] = DictionaryObject({NameObject('/Font'): fonts})
+        page[NameObject('/Contents')] = writer._add_object(content)
+        pdf = io.BytesIO()
+        writer.write(pdf)
+        with self.app.app_context():
+            save_datasheet(get_db(), 'R1', pdf.getvalue())
+        with self.assertNoLogs('pypdf'):
+            pages = self.use('read_datasheet', part='R1')['pages']
+        self.assertIn(pages['1'], ('Ω', '\u2126'))
 
     def test_a_parts_list_is_matched(self):
         rows = self.use('match_parts_list', list='4x R1\n2x 100nF 0402')['parts']
@@ -594,6 +643,21 @@ class ProfileToolTests(AgentTestCase):
             group for group in self.use('get_project_companions', project_id=project)['parts'] if group['part'] == 'MCU'
         ]
         self.assertEqual((group['companions'][0]['purpose'], group['companions'][0]['needed']), ('Decoupling', 1))
+
+    def test_an_agent_chooses_pins_and_hears_about_companions(self):
+        pins = [{'key': key, 'label': key, 'kind': 'passthrough', 'from': 'VDD'} for key in ('PA0', 'PA1')]
+        self.use('set_power_profile', part='MCU', profile={'inputs': [{'key': 'VDD'}], 'outputs': pins})
+        self.call('POST', 'part/companions', data={'type': 'Others', 'name': 'Crystal', 'purpose': 'Clock'}, id='MCU')
+        project = self.use('create_project', name='Board', parts=[{'part': 'USB', 'quantity': 1}])['project_id']
+        added = self.use('add_project_parts', project_id=project, parts=[{'part': 'MCU', 'quantity': 2}])
+        [companion] = added['companions_to_add']
+        self.assertEqual((companion['for_part'], companion['what'], companion['quantity']), ('MCU', 'Crystal', 2))
+        budget = self.use('get_power_budget', project_id=project)
+        line = next(load['line_id'] for load in budget['loads'] if load['part_number'] == 'MCU')
+        self.use('set_part_power', project_id=project, line_id=line, rail_id=budget['rails'][0]['id'])
+        self.use('set_part_outputs', project_id=project, line_id=line, outputs=['PA1'])
+        rails = self.use('get_power_budget', project_id=project)['rails']
+        self.assertEqual([rail['name'] for rail in rails], ['5 V', 'PA1'])
 
     def test_companions_can_have_conditions_and_formulas(self):
         companions = [

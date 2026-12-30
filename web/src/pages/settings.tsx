@@ -27,7 +27,7 @@ import { Switch } from '@/components/ui/switch'
 import { downloadFile, errorMessages, request } from '@/lib/api'
 import { useApp, useChange, useRestore, useSession } from '@/lib/queries'
 import { count, fileSize, joinNames, openTo } from '@/lib/text'
-import { LOOKS, THEMES, useLook, useTheme } from '@/lib/theme'
+import { LOOKS, THEMES, useIsDark, useLook, useTheme, type Look } from '@/lib/theme'
 import type { Agent, Backup, DeletedPart, Session, Settings } from '@/lib/types'
 
 interface Reply {
@@ -170,31 +170,27 @@ function Setting({
 function Appearance() {
   const { theme, setTheme } = useTheme()
   const { look, setLook } = useLook()
+  const isDark = useIsDark()
   return (
     <div className="space-y-6">
       <Setting id="theme" title="Light or dark" text="This is only for the browser you use now.">
         <Segmented label="Light or dark" value={theme} options={THEMES} onChange={setTheme} />
       </Setting>
-      <Setting id="look" title="Look" text="The colors, corners and font of the app. Each look has a light and a dark version.">
-        <div role="radiogroup" aria-label="Look" className="grid gap-3 sm:grid-cols-2">
+      <Setting id="look" title="Look" text="The colors, shapes and font of the app. Each look has a light and a dark version.">
+        <div role="radiogroup" aria-label="Look" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {LOOKS.map((option) => (
             <button
               key={option.value}
               type="button"
               role="radio"
               aria-checked={look === option.value}
-              data-look-preview={option.value}
               onClick={() => setLook(option.value)}
               className={cn(
-                'flex items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+                'flex flex-col gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
                 look === option.value && 'border-primary bg-primary/5 ring-1 ring-primary',
               )}
             >
-              <span aria-hidden className="mt-0.5 flex shrink-0 overflow-hidden rounded-md border">
-                {option.swatches.map((color) => (
-                  <span key={color} className="block h-9 w-4" style={{ background: color }} />
-                ))}
-              </span>
+              <LookPreview look={option.value} isDark={isDark} />
               <span className="min-w-0 space-y-0.5">
                 <span className="flex items-center gap-1.5 font-medium">
                   {option.label}
@@ -207,6 +203,21 @@ function Appearance() {
         </div>
       </Setting>
     </div>
+  )
+}
+
+/** A small piece of a page in that look. looks.css also shapes it. */
+function LookPreview({ look, isDark }: { look: Look; isDark: boolean }) {
+  return (
+    <span aria-hidden data-look={look} className={cn('look-preview block w-full overflow-hidden rounded-md border bg-background p-3 font-sans text-foreground', isDark && 'dark')}>
+      <span className="look-card flex items-center justify-between gap-3 rounded-lg border bg-card p-2.5">
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold">10 kΩ</span>
+          <span className="block text-xs text-muted-foreground">480 in stock</span>
+        </span>
+        <span className="look-button rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground">Add</span>
+      </span>
+    </span>
   )
 }
 

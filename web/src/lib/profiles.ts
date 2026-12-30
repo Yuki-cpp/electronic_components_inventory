@@ -88,8 +88,9 @@ export const profilePath = (owner: ProfileOwner) =>
 
 export const profileQuery = (owner: ProfileOwner) => (owner.kind === 'part' ? { id: owner.id } : undefined)
 
-export const useProfile = (owner: ProfileOwner) =>
+export const useProfile = (owner: ProfileOwner, enabled = true) =>
   useQuery({
+    enabled,
     queryKey: owner.kind === 'part' ? ['part', owner.id, 'profile'] : ['project', String(owner.id), 'profile'],
     queryFn: () => request<ProfileReply>(profilePath(owner), { query: profileQuery(owner) }),
   })

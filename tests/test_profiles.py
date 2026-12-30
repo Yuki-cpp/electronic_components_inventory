@@ -1,5 +1,8 @@
 """Profiles of parts and projects: several inputs and outputs, parameters, formulas, scripts and companions."""
 
+import re
+import sqlite3
+from contextlib import closing
 from unittest.mock import patch
 
 from helpers import CAPACITOR, RESISTOR, AppTestCase
@@ -67,7 +70,7 @@ class ReadingTests(ProfileTestCase):
             ({'inputs': [{'key': 'A', 'current': '=1 +'}]}, 'not a formula'),
             ({'inputs': [{'key': 'A', 'current': 'lots'}]}, 'enter a value such as 20 mA'),
             ({'outputs': [{'key': 'O', 'from': 'VIN'}]}, 'no input VIN'),
-            ({'outputs': [{'key': 'O', 'kind': 'nuclear'}]}, 'source, linear or switching'),
+            ({'outputs': [{'key': 'O', 'kind': 'nuclear'}]}, 'source, linear, switching or passthrough'),
             ({'inputs': [{'key': 'A'}, {'key': 'A'}]}, 'Two inputs are called A'),
             ({'script': 'import os'}, 'cannot import'),
             ({'params': [{'key': 'p', 'kind': 'choice', 'choices': ['a']}]}, '2 to 20 choices'),
@@ -348,6 +351,133 @@ class OutputChangeTests(ProfileTestCase):
         line = self.line(mcu)
         self.assertEqual(line['inputs'][0]['profile']['current_a'], '0.016')
         self.assertTrue(line['problems'])
+
+
+PINS = {
+    'inputs': [{'key': 'VDD', 'label': 'Supply', 'min_v': '2 V', 'max_v': '3.6 V', 'current': '5 mA'}],
+    'outputs': [
+        {'key': f'PIN{pin}', 'label': f'Pin {pin}', 'kind': 'passthrough', 'from': 'VDD', 'max_current': '20 mA'}
+        for pin in (1, 4, 5)
+    ],
+}
+
+
+class PassthroughTests(ProfileTestCase):
+    """Outputs that only pass their input on, such as the pins of a microcontroller, and choosing among them."""
+
+    def setUp(self):
+        super().setUp()
+        self.set_profile('MCU', PINS)
+        _usb, ldo, self.mcu = self.add('USB', 'LDO', 'MCU')
+        five = self.rails()['5 V']['id']
+        self.call('PATCH', f'projects/{self.project}/power/loads/{ldo}', data={'rail_id': five})
+        self.call(
+            'PATCH', f'projects/{self.project}/power/loads/{self.mcu}', data={'rail_id': self.rails()['3.3 V']['id']}
+        )
+
+    def choose(self, *outputs, status=None):
+        path = f'projects/{self.project}/power/outputs/{self.mcu}'
+        return self.call('PUT', path, status, {'outputs': list(outputs)})
+
+    def test_only_the_chosen_pins_make_a_rail(self):
+        self.assertEqual(set(self.rails()), {'5 V', '3.3 V'})
+        self.assertEqual([row['is_used'] for row in self.line(self.mcu)['outputs']], [False] * 3)
+        self.choose('PIN1', 'PIN4')
+        rails = self.rails()
+        self.assertEqual(set(rails), {'5 V', '3.3 V', 'Pin 1', 'Pin 4'})
+        self.assertEqual((rails['Pin 4']['voltage_v'], rails['Pin 4']['kind']), ('3.3', 'passthrough'))
+        self.assertEqual(self.power()['checks'], [])
+        self.choose('PIN4')
+        self.assertEqual(set(self.rails()), {'5 V', '3.3 V', 'Pin 4'})
+        self.assertEqual([row['is_used'] for row in self.line(self.mcu)['outputs']], [False, True, False])
+
+    def test_a_pin_draws_through_its_part(self):
+        self.choose('PIN4')
+        self.add_part('SENSOR')
+        [sensor] = self.add('SENSOR')
+        pin = self.rails()['Pin 4']['id']
+        self.call('PATCH', f'projects/{self.project}/power/loads/{sensor}', data={'rail_id': pin, 'current_a': '10 mA'})
+        rails = self.rails()
+        self.assertAlmostEqual(rails['3.3 V']['current_a'], 0.015)
+        self.assertAlmostEqual(rails['Pin 4']['taken_a'], 0.01)
+        self.assertAlmostEqual(rails['Pin 4']['percent'], 50)
+        # It cannot be turned off while it supplies something, and nothing else of the choice is saved then.
+        self.assertIn('still supplies SENSOR', self.choose('PIN1', status=400)['error'])
+        self.assertEqual(set(self.rails()), {'5 V', '3.3 V', 'Pin 4'})
+
+    def test_a_wrong_choice_is_refused(self):
+        self.assertIn('no output PIN9', self.choose('PIN9', status=400)['error'])
+        path = f'projects/{self.project}/power/outputs/{self.mcu}'
+        self.assertIn('must be a list', self.call('PUT', path, 400, {'outputs': 'PIN1'})['error'])
+
+    def test_a_pin_follows_the_voltage_of_its_part(self):
+        self.choose('PIN4')
+        values = {'regulator_type': 'linear', 'output_v': '2.5', 'output_max_a': '1 A'}
+        self.call('PUT', 'part/values', data={'kind': 'regulator', 'values': values}, id='LDO')
+        rails = self.rails()
+        self.assertEqual((rails['Pin 4']['voltage_v'], rails['2.5 V']['voltage_v']), ('2.5', '2.5'))
+
+    def test_the_only_output_needs_no_choice(self):
+        self.add_part('SWITCH')
+        self.set_profile('SWITCH', {**PINS, 'outputs': PINS['outputs'][:1]})
+        [switch] = self.add('SWITCH')
+        three = self.rails()['3.3 V']['id']
+        self.call('PATCH', f'projects/{self.project}/power/loads/{switch}', data={'rail_id': three})
+        self.assertEqual(self.rails()['3.3 V SWITCH']['line_id'], switch)
+
+    def test_rails_that_were_there_stay_when_the_kind_changes(self):
+        linear = [{**row, 'kind': 'linear', 'voltage': '=inputs.VDD.voltage'} for row in PINS['outputs']]
+        self.set_profile('MCU', {**PINS, 'outputs': linear})
+        self.assertEqual(len(self.rails()), 5)
+        self.assertIn('choose that as its kind', self.power()['checks'][0]['text'])
+        self.set_profile('MCU', PINS)
+        self.assertEqual(len(self.rails()), 5)
+        self.assertEqual(self.power()['checks'], [])
+        self.choose('PIN5')
+        self.assertEqual(len(self.rails()), 3)
+
+    def test_undo_brings_the_choice_back(self):
+        self.choose('PIN4')
+        three = self.rails()['3.3 V']['id']
+        removed = self.delete(f'projects/{self.project}/parts/{self.mcu}')
+        self.assertNotIn('Pin 4', self.rails())
+        row = {'component_id': 'MCU', 'quantity': 1, 'restore': removed['restore']}
+        [again] = self.post(f'projects/{self.project}/parts', {'parts': [row]})['ids']
+        self.call('PATCH', f'projects/{self.project}/power/loads/{again}', data={'rail_id': three})
+        self.assertEqual(set(self.rails()), {'5 V', '3.3 V', 'Pin 4'})
+
+    def test_a_rail_of_this_kind_can_be_made_by_hand(self):
+        three = self.rails()['3.3 V']['id']
+        path = f'projects/{self.project}/power/rails'
+        form = {'name': 'Switched', 'kind': 'passthrough', 'fed_by': str(three)}
+        self.call('POST', path, data=form)
+        self.assertEqual(self.rails()['Switched']['voltage_v'], '3.3')
+        wrong = self.call('POST', path, 400, {**form, 'voltage_v': '5'})
+        self.assertIn('only passes on the 3.3 V', wrong['error'])
+
+    def test_pins_are_not_what_a_project_gives(self):
+        self.choose('PIN4')
+        self.assertEqual(self.get(f'projects/{self.project}/values')['suggested']['output_v'], '3.3 V')
+
+    def test_an_inventory_of_the_version_before_takes_the_new_kind(self):
+        old = "kind TEXT NOT NULL CHECK (kind IN ('source', 'linear', 'switching')),"
+        with closing(sqlite3.connect(self.database)) as db:
+            rows = db.execute('SELECT * FROM project_rails').fetchall()
+            loads = db.execute('SELECT * FROM project_loads').fetchall()
+            schema = db.execute("SELECT sql FROM sqlite_master WHERE name = 'project_rails'").fetchone()[0]
+            schema = re.sub(r'-- source, linear.*\n\s*kind TEXT NOT NULL,', old, schema)
+            self.assertIn(old, schema)
+            db.execute('DROP TABLE project_rails')
+            db.execute(schema)
+            db.executemany(f'INSERT INTO project_rails VALUES ({", ".join("?" for _ in rows[0])})', rows)
+            db.execute('DROP TABLE project_rails_on')
+            db.commit()
+        self.restart()
+        with closing(sqlite3.connect(self.database)) as db:
+            self.assertEqual(db.execute('SELECT * FROM project_rails').fetchall(), rows)
+            self.assertEqual(db.execute('SELECT * FROM project_loads').fetchall(), loads)
+        self.choose('PIN4')
+        self.assertIn('Pin 4', self.rails())
 
 
 class ConnectTests(ProfileTestCase):

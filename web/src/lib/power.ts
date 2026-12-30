@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { request } from './api'
 import type { ProfileParam } from './profiles'
 
-export type RailKind = 'source' | 'linear' | 'switching'
+/** Passthrough: gives the voltage of its input, such as a pin of a microcontroller or a load switch. */
+export type RailKind = 'source' | 'linear' | 'switching' | 'passthrough'
 
 /** A supply of the project. What was entered is decimal text in amperes, volts and percent. */
 export interface Rail {
@@ -37,6 +38,8 @@ export interface Rail {
   percent: number | null
   /** What its regulator turns into heat. The source has none. */
   heat_w: number | null
+  /** What its part takes from the rail that feeds it. */
+  taken_a: number | null
   /** How long its battery lasts, if it has one and a load. */
   battery_hours: number | null
   state: 'ok' | 'nearly-full' | 'over' | 'no-limit'
@@ -105,6 +108,8 @@ export interface LineOutput {
   rail: Supply['rail']
   missing: string[]
   rail_id: number | null
+  /** Whether this project wants its rail. */
+  is_used: boolean
 }
 
 /** What a part gives, by its datasheet values. */

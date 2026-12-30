@@ -313,6 +313,9 @@ def restore_power(db, project_id, line_id, saved):
     for key in saved.get('opted_out', []):
         if isinstance(key, str) and len(key) <= 40:
             set_opted_out(db, line_id, True, key)
+    for key in saved.get('opted_in', []):
+        if isinstance(key, str) and len(key) <= 40:
+            set_opted_out(db, line_id, False, key)
     for key in saved.get('skipped', []):
         if isinstance(key, str) and len(key) <= 300:
             set_skipped(db, line_id, key, True)
@@ -413,6 +416,9 @@ def remove_part(project_id, line_id):
     ]
     if db.execute('SELECT 1 FROM project_loads WHERE line_id = ? AND no_rail = 1', (line_id,)).fetchone():
         opted_out.append('')
+    opted_in = [
+        row['output_key'] for row in db.execute('SELECT output_key FROM project_rails_on WHERE line_id = ?', (line_id,))
+    ]
     skipped = [key for owner, key in load_skipped(project_id) if owner == line_id]
     covers = [
         {'line_id': None if owner == line_id else owner, 'key': key, 'covered_by': None if by == line_id else by}
@@ -432,6 +438,7 @@ def remove_part(project_id, line_id):
             'inputs': inputs,
             'params': line_params(line),
             'opted_out': opted_out,
+            'opted_in': opted_in,
             'skipped': skipped,
             'covers': covers,
         },
