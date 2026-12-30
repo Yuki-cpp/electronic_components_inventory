@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { FlagIcon, StarIcon, TagIcon, XIcon } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
@@ -52,16 +52,10 @@ export function MarksEditor({ part }: { part: Part }) {
   // not undo the first.
   const [sent, setSent] = useState<string[] | null>(null)
   const shown = sent ?? part.tags
-  const isPending = change.isPending
-  useEffect(() => {
-    // Once the part is read again after the last change.
-    if (!isPending) setSent(null)
-    // Not when the change ends, which is before the part is read again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [part.tags])
   const save = (next: string[], done?: () => void) => {
     setSent(next)
-    change.mutate({ tags: next }, { onSuccess: done, onError: () => setSent(null) })
+    // A change ends once the part is read again, so the part then shows the tags as the app keeps them.
+    change.mutate({ tags: next }, { onSuccess: done, onSettled: () => setSent((last) => (last === next ? null : last)) })
   }
   const add = () => {
     const tag = text.trim().replace(/\s+/g, ' ')

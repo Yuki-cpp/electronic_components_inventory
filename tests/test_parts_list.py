@@ -215,6 +215,11 @@ class PlaceFilterTests(AppTestCase):
         self.assertEqual(self.listed(location='Drawer A1'), ['A', 'B'])
         self.assertIn(['Storage location', 'Drawer A1'], self.get('parts', place='Drawer A1')['filters'])
 
+    def test_a_number_too_large_to_work_with_is_refused(self):
+        self.assertEqual(
+            self.get('parts', resistance_ohm='9e999999k')['errors'], ['Resistance must be a valid number.']
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

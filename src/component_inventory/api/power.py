@@ -315,8 +315,16 @@ def replace_rail(project_id, rail_id, form):
     followers = following_rails(rails, rail, values['voltage_v'])
     # The rails after those that follow must still work with the new voltage, as the regulator after a load switch.
     after = following_rails(rails, rail, values['voltage_v'], with_parts=True)
+    # With the names they have now, which are the names that the user knows.
     check_rails(
-        [{**other, **values} if other is rail else {**other, **after.get(other['id'], {})} for other in rails],
+        [
+            {**other, **values}
+            if other is rail
+            else {**other, 'voltage_v': after[other['id']]['voltage_v']}
+            if other['id'] in after
+            else other
+            for other in rails
+        ],
         {rail_id, *after},
     )
     # Without line_id, the part that makes it stays the same.

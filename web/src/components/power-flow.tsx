@@ -152,12 +152,16 @@ function Diagram({ flow, targets }: { flow: PowerFlow; targets: FlowTargets }) {
           {layout.nodes.map((node) => {
             const isClickable = node.rail_id !== undefined || node.line_id !== undefined
             const fill = node.kind === 'heat' ? 'url(#flow-heat)' : node.kind === 'part' ? 'var(--muted-foreground)' : color(node.colorIndex)
-            const label = fitText(node.label, labelRoom(layout, node))
+            const power = showPower(node.power_w)
+            const room = labelRoom(layout, node)
+            // Above a node, the name and its figures share one line: the part that makes the rail goes first when it is short.
+            const rest = node.isLast ? '' : node.detail && (node.label.length + power.length + node.detail.length + 4) * 6.6 <= room ? ` ${power} · ${node.detail}` : ` ${power}`
+            const label = fitText(node.label, room - rest.length * 6.6)
             return (
               <g
                 key={node.id}
                 data-node={node.id}
-                className={isClickable ? 'cursor-pointer outline-none focus-visible:[&>rect:nth-child(2)]:stroke-ring focus-visible:[&>rect:nth-child(2)]:stroke-2' : undefined}
+                className={isClickable ? 'cursor-pointer outline-none focus-visible:[&>.flow-bar]:stroke-ring focus-visible:[&>.flow-bar]:stroke-2' : undefined}
                 onPointerMove={(event) => point(event, describeNode(node), node.id)}
                 onClick={() => go(node)}
                 {...(isClickable && {
@@ -174,7 +178,7 @@ function Diagram({ flow, targets }: { flow: PowerFlow; targets: FlowTargets }) {
                 {label !== node.label && <title>{node.label}</title>}
                 {/* A wider target than the bar, so that thin ones can be pointed at. */}
                 <rect x={node.x - 4} y={node.y} width={NODE_WIDTH + 8} height={Math.max(node.height, 12)} fill="transparent" />
-                <rect x={node.x} y={node.y} width={NODE_WIDTH} height={node.height} rx={3} fill={fill} />
+                <rect x={node.x} y={node.y} width={NODE_WIDTH} height={node.height} rx={3} fill={fill} className="flow-bar" />
                 {node.isLast ? (
                   <text x={node.x + NODE_WIDTH + 6} y={node.y + node.height / 2} className="flow-label" dominantBaseline="middle">
                     <tspan x={node.x + NODE_WIDTH + 6} dy="-0.55em" className="fill-foreground text-xs font-medium">
@@ -188,11 +192,7 @@ function Diagram({ flow, targets }: { flow: PowerFlow; targets: FlowTargets }) {
                 ) : (
                   <text x={node.x} y={node.y - 5} className="flow-label">
                     <tspan className="fill-foreground text-xs font-medium">{label}</tspan>
-                    <tspan className="fill-muted-foreground text-[11px]">
-                      {' '}
-                      {showPower(node.power_w)}
-                      {node.detail ? ` · ${node.detail}` : ''}
-                    </tspan>
+                    <tspan className="fill-muted-foreground text-[11px]">{rest}</tspan>
                   </text>
                 )}
               </g>

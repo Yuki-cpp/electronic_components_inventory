@@ -454,7 +454,6 @@ def apply(content, choices, note='', before=None):
     if not isinstance(choices, dict):
         raise ExchangeError('Choose what happens to each part.')
     db = get_db()
-    result = {'added': 0, 'changed': 0, 'skipped': 0, 'copied': 0}
     planned = []
     for part in data['parts']:
         component = part['component']
@@ -473,9 +472,17 @@ def apply(content, choices, note='', before=None):
         if stock not in STOCK_ACTIONS:
             raise ExchangeError(f'Choose what happens to the stock of {component["id"]}.')
         planned.append((part, own, action, stock))
-    taken = {part['component']['id'].casefold() for part, *_rest in planned}
     if before is not None:
+        # A trial first, which changes nothing, so that a file that cannot be added leaves no backup behind.
+        add_all(db, planned, data['has_files'], note, keep=False)
         before()
+    return add_all(db, planned, data['has_files'], note, keep=True)
+
+
+def add_all(db, planned, has_files, note, keep):
+    """Add the parts as planned, and keep them or only find out whether they can be added."""
+    result = {'added': 0, 'changed': 0, 'skipped': 0, 'copied': 0}
+    taken = {part['component']['id'].casefold() for part, *_rest in planned}
     db.execute('BEGIN IMMEDIATE')
     # A companion can name a part that comes later in the file. Those that never come are let go at the end.
     db.execute('PRAGMA defer_foreign_keys = ON')
@@ -493,13 +500,20 @@ def apply(content, choices, note='', before=None):
                 insert_part(db, part, copy, note)
                 result['copied'] += 1
             else:
-                update_part(db, part, own, action, stock, data['has_files'], note)
+                update_part(db, part, own, action, stock, has_files, note)
                 result['changed'] += 1
         # Companions may name parts that are not here.
         db.execute(
             'UPDATE part_companions SET part_id = NULL WHERE part_id IS NOT NULL '
             'AND part_id NOT IN (SELECT id FROM components)'
         )
+        if not keep:
+            # Checked at the end of a change that is kept, but this one is undone.
+            for table in (*DETAIL_TABLES, *FILE_TABLES, *HISTORY_TABLES):
+                if db.execute(f'PRAGMA foreign_key_check({table})').fetchone() is not None:
+                    raise sqlite3.IntegrityError('foreign key')
+            db.rollback()
+            return result
         db.commit()
     except (sqlite3.IntegrityError, OverflowError):
         db.rollback()
@@ -538,11 +552,15 @@ def insert_part(db, part, component_id, note):
     link_to_projects(db, component_id, fields)
 
 
+# What tells where a companion came from, not what it is.
+COMPANION_ORIGIN = ('id', 'component_id', 'agent', 'source', 'page', 'is_checked')
+
+
 def companion_ids(db, component_id):
     """Return the ID of each companion of a part by what it is."""
     found = {}
     for row in db.execute('SELECT * FROM part_companions WHERE component_id = ? ORDER BY id', (component_id,)):
-        key = (row['type'], row['value'], row['highest'], row['name'], row['purpose'], row['formula'])
+        key = tuple(value for column, value in dict(row).items() if column not in COMPANION_ORIGIN)
         found.setdefault(key, []).append(row['id'])
     return found
 

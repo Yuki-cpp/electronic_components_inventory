@@ -226,3 +226,43 @@ class ExchangeTests(AppTestCase):
         new = str(self.rows('SELECT id FROM part_companions')[0]['id'])
         self.assertNotEqual(new, key)
         self.assertEqual(self.rows('SELECT companion_key FROM skipped_companions'), [{'companion_key': new}])
+
+    def test_a_file_that_fails_on_the_way_keeps_no_backup(self):
+        def edit(data):
+            component = data['parts'][0]['components'][0]
+            component.update(id='R9', description=None)
+
+        self.send('import', self.changed(edit, ['R1']), 400, choices={})
+        with self.app.app_context():
+            self.assertEqual([row for row in backups.list_backups() if row['reason'] == 'before-import'], [])
+        self.assertEqual(self.get('parts')['total'], 2)
+
+    def test_equal_companions_keep_their_own_decisions(self):
+        for quantity, condition in ((1, 'inputs.VDD.voltage > 12'), (2, '')):
+            self.post(
+                'part/companions',
+                {
+                    'type': 'Capacitors',
+                    'purpose': 'Decoupling',
+                    'value': '100n',
+                    'quantity': quantity,
+                    'condition': condition,
+                },
+                id='U1',
+            )
+        project = self.post('projects', {'name': 'Board'})['id']
+        self.post(f'projects/{project}/parts', {'parts': [{'component_id': 'U1', 'quantity': 1}]})
+        line = self.get(f'projects/{project}')['lines'][0]['id']
+        two = self.rows('SELECT id FROM part_companions WHERE quantity = 2')[0]['id']
+        self.call(
+            'PUT', f'projects/{project}/companions/skipped', data={'line_id': line, 'key': str(two), 'is_skipped': True}
+        )
+
+        def edit(data):
+            part = data['parts'][0]
+            part['components'][0]['description'] = 'New'
+            part['part_companions'].reverse()
+
+        self.send('import', self.changed(edit, ['U1']), choices={'U1': {'action': 'replace', 'stock': 'keep'}})
+        two = self.rows('SELECT id FROM part_companions WHERE quantity = 2')[0]['id']
+        self.assertEqual(self.rows('SELECT companion_key FROM skipped_companions'), [{'companion_key': str(two)}])

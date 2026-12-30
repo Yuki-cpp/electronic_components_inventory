@@ -34,8 +34,10 @@ def inventory_statistics():
     )
     largest = db.execute('SELECT id, description, quantity FROM components ORDER BY quantity DESC, id LIMIT ?', (TOP,))
     places = db.execute(
-        """SELECT location, COUNT(*) AS parts, SUM(quantity) AS pieces FROM components
-        WHERE TRIM(COALESCE(location, '')) != '' GROUP BY location ORDER BY parts DESC, location LIMIT ?""",
+        # As a label finds a location: whatever the case of its letters and the spaces around it.
+        """SELECT MIN(TRIM(location)) AS location, COUNT(*) AS parts, SUM(quantity) AS pieces FROM components
+        WHERE TRIM(COALESCE(location, '')) != '' GROUP BY TRIM(location) COLLATE NOCASE
+        ORDER BY parts DESC, location LIMIT ?""",
         (TOP,),
     )
     now = datetime.now(UTC)

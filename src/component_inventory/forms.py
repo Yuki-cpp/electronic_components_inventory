@@ -58,7 +58,7 @@ def decimal_input(form, field, label, errors, required=False, minimum=None, excl
         # Far beyond any part, and too long to write out.
         if not value.is_finite() or abs(value) >= Decimal('1e18') or (value and abs(value) < Decimal('1e-18')):
             raise InvalidOperation
-    except InvalidOperation:
+    except ArithmeticError:
         errors.append(f'{label} must be a valid number.')
         return None
     if minimum is not None and (value <= minimum if exclusive else value < minimum):
