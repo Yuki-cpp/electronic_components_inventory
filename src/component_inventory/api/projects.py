@@ -27,6 +27,7 @@ from ..power_sources import (
     take_over_rail,
 )
 from ..project_companions import load_covered, load_skipped, set_covered, set_skipped
+from ..project_copy import copy_project
 from ..projects import (
     MAX_DELETED,
     MAX_LINES,
@@ -148,6 +149,20 @@ def read_details(form):
     if errors:
         raise ApiError(*errors)
     return {**values, 'links': json.dumps(rows)}
+
+
+@bp.post('/<int:project_id>/copy')
+def copy(project_id):
+    """Make a copy of a project, such as for a new version of a board."""
+    project = require_project(project_id)
+    name = text_field(body(), 'name') or f'{project["name"]} (copy)'
+    if len(name) > MAX_NAME:
+        raise ApiError(f'The name has more than {MAX_NAME:,} characters.')
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    new_id = copy_project(db, project_id, name)
+    db.commit()
+    return {'id': new_id, 'message': f'{name} was made from {project["name"]}.'}, 201
 
 
 @bp.get('/<int:project_id>')

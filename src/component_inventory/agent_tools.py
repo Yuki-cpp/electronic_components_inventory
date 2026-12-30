@@ -63,11 +63,13 @@ from .part_data import (
 from .part_list import category_path
 from .part_profiles import part_profile, project_profile, save_line_params, save_part_profile, save_project_profile
 from .parts import add_related_data, find_by_part_number, find_components, get_component, suggest_search
+from .plan import PlanError, plan_projects, refill_plan
 from .power_flow import power_flow
 from .power_sources import SUPPLY_FIELDS, change_project_values, load_project_values, sync_projects_with, sync_rails
 from .profile_templates import TEMPLATES, find_template
 from .profiles import OUTPUT_KINDS, ProfileError, derive_profile, describe_profile, evaluate, read_profile
 from .project_companions import add_project_companion, load_project_companions, needed_companions
+from .project_copy import copy_project as copy_rows
 from .project_power import list_lines as project_lines
 from .project_power import profile_of
 from .projects import MAX_LINES, STATUSES, all_parts, list_builds, list_lines, list_projects_with, touch
@@ -692,6 +694,50 @@ def export_parts(form, _agent):
         raise ToolError('parts must be a list of part IDs.')
     ids = None if wanted is None else [find_part(part)['id'] for part in wanted]
     return save_parts(ids)
+
+
+PLAN = rows('The projects and how many units of each', ('id',), id=number('The number of the project'), units=UNITS)
+
+
+@tool('Plan several projects at once', ['projects'], is_reading=True, projects=PLAN)
+def get_project_plan(form, _agent):
+    """Get what several projects need together from the stock, as when all of them are built: each part with needed,
+    stock and missing. is_shared marks a part that each project alone has enough of, but not all of them together.
+    buildable_alone is how many units of a project the stock allows by itself."""
+    try:
+        return plan_projects(read_rows(form, 'projects'))
+    except PlanError as error:
+        raise ToolError(str(error)) from None
+
+
+@tool('Put what a plan lacks on the refill list', ['projects'], is_repeatable=True, projects=PLAN)
+def refill_for_plan(form, _agent):
+    """Put on the refill list what several projects together lack and is not on order yet."""
+    db = get_db()
+    try:
+        count = refill_plan(read_rows(form, 'projects'))
+    except PlanError as error:
+        raise ToolError(str(error)) from None
+    db.commit()
+    return {'added_or_raised': count}
+
+
+@tool(
+    'Copy a project',
+    ['project_id'],
+    project_id=PROJECT,
+    name=text('The name of the copy. Without one, it is the old name with (copy)'),
+)
+def copy_project(form, _agent):
+    """Make a copy of a project, such as for a new version of a board: its parts, power, companions, notes, links and
+    files, as an idea. Its builds stay with the old project."""
+    project = require_project(project_id(form))
+    name = field(form, 'name') or f'{project["name"]} (copy)'
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    new_id = copy_rows(db, project['id'], name[:200])
+    db.commit()
+    return {'project_id': new_id, 'name': name[:200]}
 
 
 @tool('List projects', is_reading=True)

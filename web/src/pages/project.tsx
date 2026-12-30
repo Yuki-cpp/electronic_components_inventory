@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ClipboardListIcon, PencilIcon, Trash2Icon, Undo2Icon } from 'lucide-react'
+import { ArrowLeftIcon, ClipboardListIcon, CopyIcon, PencilIcon, Trash2Icon, Undo2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -82,6 +82,7 @@ function Details({ data, units, isLoading, onUnits }: { data: ProjectDetails; un
         <Button variant="outline" className="pointer-coarse:h-11" onClick={() => setIsEditing(true)}>
           <PencilIcon /> Edit
         </Button>
+        <CopyProject project={project} />
         <DeleteProject project={project} />
       </PageHeader>
       <ProjectNav project={project.id} />
@@ -130,6 +131,30 @@ function Details({ data, units, isLoading, onUnits }: { data: ProjectDetails; un
       </div>
       {isEditing && <ProjectForm project={project} onSaved={() => setIsEditing(false)} onClose={() => setIsEditing(false)} />}
     </>
+  )
+}
+
+/** Starts a new project from this one, such as for a new version of a board. */
+function CopyProject({ project }: { project: ProjectDetails['project'] }) {
+  const navigate = useNavigate()
+  const copy = useChange(() => request<{ id: number; message: string }>(`projects/${project.id}/copy`, { method: 'POST', body: {} }), {
+    onSuccess: ({ id, message }) => {
+      toast.success(message)
+      void navigate(`/projects/${id}`)
+    },
+  })
+  return (
+    <BusyButton
+      variant="outline"
+      size="icon"
+      className="pointer-coarse:size-11"
+      aria-label="Make a copy of the project"
+      title="Make a copy, such as for a new version"
+      busy={copy.isPending}
+      onClick={() => copy.mutate()}
+    >
+      {!copy.isPending && <CopyIcon />}
+    </BusyButton>
   )
 }
 

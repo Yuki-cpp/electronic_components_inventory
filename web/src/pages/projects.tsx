@@ -1,4 +1,4 @@
-import { CircuitBoardIcon, FolderKanbanIcon, PlusIcon, Undo2Icon } from 'lucide-react'
+import { CircuitBoardIcon, FolderKanbanIcon, ListChecksIcon, PlusIcon, Undo2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -26,6 +26,13 @@ export function ProjectsPage() {
   return (
     <Page>
       <PageHeader title="Projects" text="What your parts are for, and whether you have enough of them.">
+        {data && data.projects.length > 1 && (
+          <Button asChild variant="outline" className="pointer-coarse:h-11">
+            <Link to="/projects/plan">
+              <ListChecksIcon /> Plan several
+            </Link>
+          </Button>
+        )}
         <Button className="pointer-coarse:h-11" onClick={() => setIsAdding(true)}>
           <PlusIcon /> New project
         </Button>

@@ -323,6 +323,7 @@ class ReadingTests(AgentTestCase):
             'get_project': {'project_id': project},
             'get_power_budget': {'project_id': project},
             'get_power_flow': {'project_id': project},
+            'get_project_plan': {'projects': [{'id': project, 'units': 2}]},
             'match_parts_list': {'list': 'R1'},
             'calculate': {'kind': 'led', 'supply': '5', 'forward': '2', 'current': '1m'},
             'get_power_profile': {'part': 'R1'},
@@ -433,6 +434,20 @@ class ProjectTests(AgentTestCase):
         self.assertEqual(self.use('list_projects')['projects'], [])
         self.assertIn('not found', self.use_wrongly('get_project', project_id=5))
         self.assertIn('number of a project', self.use_wrongly('get_project', project_id='Lamp'))
+
+    def test_projects_are_planned_together_and_copied(self):
+        project = self.create()['project_id']
+        plan = self.use('get_project_plan', projects=[{'id': project, 'units': 3}])
+        self.assertEqual({part['part_number']: part['missing'] for part in plan['parts']}, {'R1': 1, 'NE555P': 3})
+        self.assertEqual(self.use('refill_for_plan', projects=[{'id': project, 'units': 3}])['added_or_raised'], 2)
+        self.assertIn(
+            'at least one project',
+            self.use_wrongly('get_project_plan', projects=[{'units': 1}]).replace(
+                'needs its number', 'at least one project'
+            ),
+        )
+        copied = self.use('copy_project', project_id=project, name='Lamp v2')
+        self.assertEqual(self.use('get_project', project_id=copied['project_id'])['name'], 'Lamp v2')
 
     def test_the_refill_list(self):
         parts = [{'part': 'R1', 'quantity': 30}, {'part': 'NE555P', 'quantity': 2}, {'part': 'R2'}]

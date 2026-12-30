@@ -27,6 +27,12 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Labels with a code:** print labels for the parts you tick, or for all storage locations, on sheets of 65 or 21 labels or on a
   roll. Each has a square code. **Scan a label** in the parts list opens the part or the location from a photo of it, and also
   finds a part from the label of a DigiKey, Mouser or LCSC bag.
+- **Plan several projects:** choose projects and how many of each to build, and see what they need together. They share the
+  stock, as when you build all of them, and a part that each project alone has enough of but not all of them together is
+  marked. Put what is missing on the refill list in one go, or look up what the missing parts, or all of them, cost at
+  DigiKey and Mouser. Agents can do the same with `get_project_plan` and `refill_for_plan`.
+- **Copy a project:** start a new version of a board from an old one, with its parts, power, companions, notes and files. Its
+  builds stay with the old one. Agents can do it with `copy_project`.
 
 ### Fixed
 
