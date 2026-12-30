@@ -563,25 +563,32 @@ def insert_part(db, part, component_id, note):
 
 
 # What tells where a companion came from, not what it is.
-# The part it names is left out too: a part that is not in the inventory is let go only at the end of an import.
-COMPANION_ORIGIN = ('id', 'component_id', 'agent', 'source', 'page', 'is_checked', 'part_id')
+COMPANION_ORIGIN = ('id', 'component_id', 'agent', 'source', 'page', 'is_checked')
 
 
 def companion_ids(db, component_id):
-    """Return the ID of each companion of a part by what it is."""
-    found = {}
-    for row in db.execute('SELECT * FROM part_companions WHERE component_id = ? ORDER BY id', (component_id,)):
-        key = tuple(value for column, value in dict(row).items() if column not in COMPANION_ORIGIN)
-        found.setdefault(key, []).append(row['id'])
-    return found
+    """Return the ID of each companion of a part, with what it is."""
+    return [
+        (row['id'], {column: value for column, value in dict(row).items() if column not in COMPANION_ORIGIN})
+        for row in db.execute('SELECT * FROM part_companions WHERE component_id = ? ORDER BY id', (component_id,))
+    ]
 
 
 def keep_decisions(db, component_id, before, after):
-    """Move what projects decided about the companions of a part to the same companions with their new IDs."""
-    moved = {}
-    for key, old_ids in before.items():
-        for old, new in zip(old_ids, after.get(key, []), strict=False):
-            moved[str(old)] = str(new)
+    """Move what projects decided about the companions of a part to the same companions with their new IDs.
+
+    The same means everything alike, or else everything but the part it names, which a file can name while the
+    inventory has let it go because that part is not there.
+    """
+    moved, left = {}, list(after)
+    for ignored in ((), ('part_id',)):
+        for old, what in before:
+            if str(old) in moved:
+                continue
+            alike = [what | dict.fromkeys(ignored) == other | dict.fromkeys(ignored) for _new, other in left]
+            if True in alike:
+                new, _other = left.pop(alike.index(True))
+                moved[str(old)] = str(new)
     lines = [row['id'] for row in db.execute('SELECT id FROM project_parts WHERE component_id = ?', (component_id,))]
     for table in ('skipped_companions', 'covered_companions'):
         for line in lines:

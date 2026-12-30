@@ -304,3 +304,27 @@ class ExchangeTests(AppTestCase):
         self.fresh()
         self.send('import', content, choices={})
         self.assertEqual(self.rows('SELECT * FROM part_companions'), [])
+
+    def test_companions_alike_but_for_their_part_keep_their_own_decisions(self):
+        self.add_part('R2', **RESISTOR)
+        self.post(
+            'part/companions', {'type': 'Resistors', 'purpose': 'Pull-up', 'value': '10k', 'part_id': 'R2'}, id='U1'
+        )
+        project = self.post('projects', {'name': 'Board'})['id']
+        self.post(f'projects/{project}/parts', {'parts': [{'component_id': 'U1', 'quantity': 1}]})
+        line = self.get(f'projects/{project}')['lines'][0]['id']
+        first = self.rows("SELECT id FROM part_companions WHERE part_id = 'R1'")[0]['id']
+        self.call(
+            'PUT',
+            f'projects/{project}/companions/skipped',
+            data={'line_id': line, 'key': str(first), 'is_skipped': True},
+        )
+
+        def edit(data):
+            part = data['parts'][0]
+            part['components'][0]['description'] = 'New'
+            part['part_companions'].reverse()
+
+        self.send('import', self.changed(edit, ['U1']), choices={'U1': {'action': 'replace', 'stock': 'keep'}})
+        first = self.rows("SELECT id FROM part_companions WHERE part_id = 'R1'")[0]['id']
+        self.assertEqual(self.rows('SELECT companion_key FROM skipped_companions'), [{'companion_key': str(first)}])
