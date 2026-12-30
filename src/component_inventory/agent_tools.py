@@ -62,6 +62,7 @@ from .part_data import (
 from .part_list import category_path
 from .part_profiles import part_profile, project_profile, save_line_params, save_part_profile, save_project_profile
 from .parts import add_related_data, find_by_part_number, find_components, get_component, suggest_search
+from .power_flow import power_flow
 from .power_sources import SUPPLY_FIELDS, change_project_values, load_project_values, sync_projects_with, sync_rails
 from .profile_templates import TEMPLATES, find_template
 from .profiles import OUTPUT_KINDS, ProfileError, derive_profile, describe_profile, evaluate, read_profile
@@ -1048,6 +1049,28 @@ def get_power_budget(form, _agent):
     shown['rails'] = [without_empty(rail) for rail in shown['rails']]
     shown['loads'] = [without_empty(load) for load in shown['loads']]
     return shown
+
+
+@tool(
+    'Show where the power goes',
+    ['project_id'],
+    is_reading=True,
+    project_id=PROJECT,
+    mode=text(
+        'active: everything draws at once, as for the limits. average: as for the battery life',
+        enum=['active', 'average'],
+    ),
+)
+def get_power_flow(form, _agent):
+    """Get the power of a project as a flow, as the app draws it: nodes are the sources, the rails, the parts that
+    draw and the heat in the regulators, and each link carries watts (power_w) and amperes (current_a) from one node to
+    the next. total_w is what the sources give, delivered_w what the parts get, heat_w what the regulators lose, and
+    efficiency_percent the share that arrives. Good to explain where the power of a design goes or where it is lost."""
+    require_project(project_id(form))
+    mode = field(form, 'mode') or 'active'
+    if mode not in ('active', 'average'):
+        raise ToolError('The mode is active or average.')
+    return power_flow(project_id(form), mode)
 
 
 @tool('Connect the power', ['project_id'], is_repeatable=True, project_id=PROJECT)

@@ -360,3 +360,36 @@
     @apply font-medium underline underline-offset-4;
   }
 }
+
+/* The bands of the power flow, by the rail they leave. The colors follow the rail, in the order of the rails. */
+.power-flow {
+  --flow-1: #257de0;
+  --flow-2: #f47230;
+  --flow-3: #00b894;
+  --flow-4: #f2a600;
+  --flow-5: #ee7fac;
+  --flow-6: #008a17;
+  --flow-7: #6a4ce2;
+  --flow-8: #ec4647;
+  --flow-other: oklch(0.6 0 0);
+  --flow-heat: oklch(0.62 0.03 50);
+}
+.dark .power-flow {
+  --flow-1: #338ced;
+  --flow-2: #e76624;
+  --flow-3: #00a888;
+  --flow-4: #d28e05;
+  --flow-5: #e24d8b;
+  --flow-6: #0aac23;
+  --flow-7: #9887ef;
+  --flow-8: #eb6263;
+  --flow-other: oklch(0.55 0 0);
+  --flow-heat: oklch(0.55 0.03 50);
+}
+/* Labels over the bands keep a rim of the card, so that they stay readable. */
+.power-flow .flow-label tspan {
+  paint-order: stroke;
+  stroke: var(--card);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}

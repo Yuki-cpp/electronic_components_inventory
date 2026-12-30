@@ -313,6 +313,7 @@ class ReadingTests(AgentTestCase):
             'get_companion_parts': {'part': 'R1'},
             'get_project': {'project_id': project},
             'get_power_budget': {'project_id': project},
+            'get_power_flow': {'project_id': project},
             'match_parts_list': {'list': 'R1'},
             'calculate': {'kind': 'led', 'supply': '5', 'forward': '2', 'current': '1m'},
             'get_power_profile': {'part': 'R1'},
@@ -379,6 +380,9 @@ class ProjectTests(AgentTestCase):
         budget = self.use('get_power_budget', project_id=project)
         # Two pieces for one unit.
         self.assertEqual((budget['battery_hours'], budget['rails'][1]['current_a']), (10, 0.1))
+        flow = self.use('get_power_flow', project_id=project)
+        self.assertAlmostEqual(flow['heat_w'], 0.04)
+        self.assertIn('active or average', self.use_wrongly('get_power_flow', project_id=project, mode='peak'))
         self.use('set_supply_rail', **regulator, rail_id=rail, max_current_a='80 mA')
         self.assertEqual(self.use('get_power_budget', project_id=project)['rails'][1]['state'], 'over')
         self.assertIn('Delete that first', self.use_wrongly('remove_supply_rail', project_id=project, rail_id=source))

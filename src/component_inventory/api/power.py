@@ -3,11 +3,12 @@
 import re
 from decimal import Decimal
 
-from flask import Blueprint
+from flask import Blueprint, request
 
 from ..database import get_db
 from ..forms import ABOVE_ZERO, decimal_input
 from ..power import LOAD_COLUMNS, feeding_order, get_load, known_currents, list_loads, list_rails
+from ..power_flow import MODES, power_flow
 from ..power_sources import (
     FOLLOWING,
     MAX_RAILS,
@@ -95,6 +96,16 @@ def show_power(project_id):
         'problems': problems,
         'checks': list_checks(power, lines, names),
     }
+
+
+@bp.get('/flow')
+def show_flow(project_id):
+    """Where the power goes, from the sources through the rails to the parts and to heat."""
+    require_project(project_id)
+    mode = request.args.get('mode', 'active')
+    if mode not in MODES:
+        raise ApiError('The mode is active or average.')
+    return power_flow(project_id, mode)
 
 
 def list_checks(power, lines, names):

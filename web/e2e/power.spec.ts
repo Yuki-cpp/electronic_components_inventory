@@ -132,3 +132,31 @@ test('a current is offered from another project, and a deleted rail leaves it', 
   await addSource()
   await expect(current).toHaveValue('75 mA')
 })
+
+test('the flow shows where the power goes, and how much turns into heat', async ({ page, open }) => {
+  const id = await openBudget(page, open, 'Flow test', [{ part_number: 'SENSOR', quantity: 2 }])
+  const post = async (path: string, data: object) =>
+    (await page.request.post(new URL(`/api/${path}`, page.url()).href, { data, headers: { 'X-Inventory': '1' } })).json()
+  const battery = (await post(`projects/${id}/power/rails`, { name: 'Battery', kind: 'source', voltage_v: '5' })).id
+  const linear = (await post(`projects/${id}/power/rails`, { name: '3.3 V', kind: 'linear', voltage_v: '3.3', fed_by: String(battery) })).id
+  await page.reload()
+  const flow = page.getByRole('region', { name: 'Where the power goes' })
+  await expect(flow).toContainText('Nothing draws power yet')
+  await page.getByLabel('Rail of SENSOR').selectOption(String(linear))
+  await page.getByLabel('Current of SENSOR', { exact: true }).fill('10 mA')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('1 mA')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('10')
+  await page.keyboard.press('Enter')
+  // Two pieces of 10 mA: 66 mW reach them, and the regulator turns 34 mW into heat.
+  await expect(flow).toContainText('Of 100 mW from the source, 66 mW reach the parts (66 %), and 34 mW turn into heat')
+  await expect(flow.getByRole('img', { name: /Power flow/ })).toBeVisible()
+  await flow.locator('[data-flow^="rail"][data-flow$="heat"]').hover()
+  await expect(page.getByRole('tooltip')).toHaveText('3.3 V to Heat in the regulators: 34 mW')
+  await flow.getByRole('button', { name: 'On average' }).click()
+  // 10 % of the time at 10 mA, the rest at 1 mA: 1.9 mA for each piece.
+  await expect(flow).toContainText('Of 19 mW from the source')
+  await flow.getByRole('button', { name: 'Show as a table' }).click()
+  await expect(flow.getByRole('row', { name: /3\.3 V SENSOR × 2 12\.5 mW 3\.8 mA/ })).toBeVisible()
+})

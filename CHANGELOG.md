@@ -5,6 +5,13 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
+  each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
+  active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new
+  tool `get_power_flow`.
+
 ### Fixed
 
 - A battery or other rail can change its voltage, such as from 5 V to 3.7 V, while a load switch or a pin passes it on. The
