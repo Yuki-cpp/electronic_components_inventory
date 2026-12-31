@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, request, send_file
 
+from ..connections import restore_line, save_of_line
 from ..database import get_db
 from ..forms import whole_number
 from ..part_data import FIELDS, KIND_OF, DataError, describe_kinds, value_input, value_text
@@ -311,7 +312,8 @@ def plain_amount(value):
 def restore_power(db, project_id, line_id, saved):
     """Bring back what a part that was removed had in the power budget: its parameters, inputs and rails."""
     rails = {rail['id'] for rail in list_rails(project_id)}
-    saved = {key: value for key, value in saved.items() if isinstance(value, dict if key == 'params' else list)}
+    texts = ('params', 'connections')
+    saved = {key: value for key, value in saved.items() if isinstance(value, dict if key in texts else list)}
     for rail_id in saved.get('made_rails', []):
         if isinstance(rail_id, int) and rail_id in rails:
             take_over_rail(db, project_id, rail_id, line_id)
@@ -342,6 +344,7 @@ def restore_power(db, project_id, line_id, saved):
         owner, covered_by = (row.get(name) or line_id for name in ('line_id', 'covered_by'))
         if owner in lines and covered_by in lines and owner != covered_by:
             set_covered(db, owner, row['key'], covered_by)
+    restore_line(db, project_id, line_id, saved.get('connections'))
     params = saved.get('params')
     if isinstance(params, dict):
         clean = {key: value for key, value in params.items() if isinstance(key, str) and isinstance(value, str)}
@@ -440,6 +443,7 @@ def remove_part(project_id, line_id):
         for (owner, key), by in load_covered(project_id).items()
         if line_id in (owner, by)
     ]
+    connections = save_of_line(db, line_id)
     db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
     touch(db, project_id)
     db.commit()
@@ -456,6 +460,7 @@ def remove_part(project_id, line_id):
             'opted_in': opted_in,
             'skipped': skipped,
             'covers': covers,
+            'connections': connections,
         },
     }
 

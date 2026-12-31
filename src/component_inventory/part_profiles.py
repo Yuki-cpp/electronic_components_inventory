@@ -4,7 +4,7 @@ import json
 from datetime import UTC, datetime
 
 from .database import get_db
-from .part_data import FIELDS, guess_regulator, load_values
+from .part_data import ADDRESS, FIELDS, SIGNAL_FIELDS, guess_regulator, load_values
 from .profiles import ProfileError, derive_profile, read_line_params, read_profile
 from .stock_history import write_time
 
@@ -13,7 +13,7 @@ def numbers_of(values):
     """Return datasheet values the way formulas read them: numbers in their unit, and texts for choices."""
     found = {}
     for name, value in values.items():
-        found[name] = value if FIELDS[name].choices else float(value)
+        found[name] = value if FIELDS[name].choices or FIELDS[name].unit == ADDRESS else float(value)
     return found
 
 
@@ -43,7 +43,8 @@ def part_profile(component, values=None):
         'agent': own['agent'] if own else '',
         'is_checked': bool(own['is_checked']) if own else True,
         'values': numbers_of(texts),
-        'has_values': bool(texts),
+        # What its signals are like says nothing about its power.
+        'has_values': any(name not in SIGNAL_FIELDS for name in texts),
     }
 
 

@@ -13,6 +13,7 @@ from .calculators import read_amount, show
 from .categories import split_category
 from .database import get_db
 from .forms import whole_number
+from .i2c import read_addresses
 from .parts import find_components
 from .scripting import check_formula
 from .stock_history import write_time
@@ -53,6 +54,8 @@ REFERENCE_PLACES = {
     'ground': 'the lower resistor, from FB to ground',
     'output': 'the upper resistor, from the output to ADJ',
 }
+# The unit of a list of I2C addresses, which is a text and not a number.
+ADDRESS = 'address'
 # What each kind of part can have. No name is in two kinds, so the names of the values tell the kind.
 REGULATOR_TYPES = {'linear': 'Linear (LDO)', 'switching': 'Switching (buck or boost)'}
 KINDS = {
@@ -106,10 +109,27 @@ KINDS = {
         {
             'supply_min_v': Field('Lowest supply voltage', 'V', 0.1, 1000, '2.0'),
             'supply_max_v': Field('Highest supply voltage', 'V', 0.1, 1000, '3.6'),
+            'i2c_addresses': Field(
+                'I²C addresses', ADDRESS, example='0x68, 0x69', hint='All it can have, first the usual one.'
+            ),
+            'signal_v': Field(
+                'Voltage of its signals', 'V', 0.5, 60, '3.3', 'Only if it is not the supply, as on many boards.'
+            ),
+            'signal_max_v': Field(
+                'Highest voltage on its signal pins', 'V', 0.5, 60, '5.5', 'Only if it is more than its supply + 0.3 V.'
+            ),
+            'high_min_v': Field(
+                'Lowest voltage it reads as high', 'V', 0.1, 60, '2.0', 'Without it, 70% of its supply counts.'
+            ),
+            'pullup_ohm': Field(
+                'I²C pull-up resistors on it', 'Ω', 100, 1e6, '10k', 'Only if it has them, as most sensor boards do.'
+            ),
         },
     ),
 }
 FIELDS = {name: field for _label, fields in KINDS.values() for name, field in fields.items()}
+# About what a chip talks with, not about its power.
+SIGNAL_FIELDS = ('i2c_addresses', 'signal_v', 'signal_max_v', 'high_min_v', 'pullup_ohm')
 KIND_OF = {name: kind for kind, (_label, fields) in KINDS.items() for name in fields}
 # The first of each two must not be above the second.
 IN_ORDER = (
@@ -213,6 +233,11 @@ def read_field(name, text):
         if text not in field.choices:
             raise DataError(f'{field.label}: choose one of {", ".join(field.choices)}.')
         return text
+    if field.unit == ADDRESS:
+        try:
+            return ', '.join(read_addresses(text))
+        except ValueError as error:
+            raise DataError(f'{field.label}: {error}') from None
     is_plain = re.fullmatch(r'\s*[\d.,]+\s*', text)
     if is_plain and field.unit == 'F':
         # Nobody means farads here.
@@ -233,6 +258,8 @@ def read_field(name, text):
 
 def value_text(name, value):
     field = FIELDS[name]
+    if field.unit == ADDRESS:
+        return value
     return field.choices[value] if field.choices else show_value(float(value), field.unit)
 
 
@@ -249,7 +276,7 @@ def show_value(value, unit):
 def value_input(name, value):
     """Return a value the way it is typed into a calculator, such as 20m."""
     field = FIELDS[name]
-    if field.choices:
+    if field.choices or field.unit == ADDRESS:
         return value
     if field.unit == 'F':
         # Always in picofarads, which need no unit.

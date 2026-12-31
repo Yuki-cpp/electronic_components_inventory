@@ -19,7 +19,8 @@ from . import __version__, kicad
 from .categories import normalize_category
 from .database import get_db
 from .forms import MAX_MINIMUM, MAX_STOCK
-from .part_data import COMPANION_TYPES, FIELDS
+from .i2c import read_addresses
+from .part_data import ADDRESS, COMPANION_TYPES, FIELDS
 from .parts import MAX_TAG, MAX_TAGS, link_to_projects
 from .photos import photo_type
 from .power_sources import sync_rails
@@ -297,6 +298,11 @@ def is_value(row):
         return False
     if field.choices:
         return value in field.choices
+    if field.unit == ADDRESS:
+        try:
+            return ', '.join(read_addresses(value)) == value
+        except ValueError:
+            return False
     number = as_number(value)
     return number is not None and field.lowest * 0.999 <= float(number) <= field.highest * 1.001
 
