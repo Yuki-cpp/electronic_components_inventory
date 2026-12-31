@@ -62,7 +62,8 @@ export interface Handlers {
   onSelect: (key: string | null) => void
   /** While a piece is dragged, with the point where its middle is. */
   onDrag: (key: string, x: number, y: number) => void
-  onDrop: (key: string) => void
+  /** Where it was let go. The page may not have shown the last drag yet, so it must not go by that. */
+  onDrop: (key: string, x: number, y: number) => void
 }
 
 interface Entry {
@@ -203,7 +204,7 @@ export class TrayScene {
   private bounds = { x: 10, top: 10, bottom: -10 }
   private view: View = '3D'
   private isTurned = false
-  private drag: { key: string; pointer: number; dx: number; dy: number; from: Vector2; isMoving: boolean } | null = null
+  private drag: { key: string; pointer: number; dx: number; dy: number; from: Vector2; isMoving: boolean; at: Vector2 } | null = null
   private selected: string | null = null
   private observer: ResizeObserver
   private frame = 0
@@ -442,7 +443,7 @@ export class TrayScene {
     const ground = this.ground()
     if (key && ground) {
       const { x, y } = this.entries.get(key)!.group.position
-      this.drag = { key, pointer: event.pointerId, dx: x - ground.x, dy: y - ground.y, from, isMoving: false }
+      this.drag = { key, pointer: event.pointerId, dx: x - ground.x, dy: y - ground.y, from, isMoving: false, at: new Vector2(x, y) }
       this.controls.enabled = false
       this.canvas.setPointerCapture(event.pointerId)
       this.handlers.onSelect(key)
@@ -467,16 +468,18 @@ export class TrayScene {
     this.canvas.style.cursor = 'grabbing'
     this.aim(event)
     const ground = this.ground()
-    if (ground) this.handlers.onDrag(this.drag.key, ground.x + this.drag.dx, ground.y + this.drag.dy)
+    if (!ground) return
+    this.drag.at.set(ground.x + this.drag.dx, ground.y + this.drag.dy)
+    this.handlers.onDrag(this.drag.key, this.drag.at.x, this.drag.at.y)
   }
 
   private onUp = (event: PointerEvent) => {
     if (this.drag?.pointer !== event.pointerId) return
-    const { key, isMoving } = this.drag
+    const { key, isMoving, at } = this.drag
     this.drag = null
     this.controls.enabled = true
     this.canvas.style.cursor = ''
-    if (isMoving) this.handlers.onDrop(key)
+    if (isMoving) this.handlers.onDrop(key, at.x, at.y)
   }
 
   stop() {

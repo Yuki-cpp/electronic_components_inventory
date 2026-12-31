@@ -158,7 +158,7 @@ function Workbench({ project, data }: { project: string; data: TrayData }) {
     else delete next[key]
     change({ pieces: next })
   }
-  const startOf = (key: string) => layout.pieces[key] ?? tray.slots[key]
+  const draggedTo = (key: string, x: number, y: number): Place => [snap(x), snap(y), (layout.pieces[key] ?? tray.slots[key])[2]]
   const turn = (key: string, by: number) => {
     const [x, y, old] = layout.pieces[key]
     move(key, [x, y, (old + by + 360) % 360])
@@ -247,9 +247,10 @@ function Workbench({ project, data }: { project: string; data: TrayData }) {
             selected={selected}
             view={view}
             onSelect={setSelected}
-            onDrag={(key, x, y) => setDragged({ key, place: [snap(x), snap(y), startOf(key)[2]] })}
-            onDrop={(key) => {
-              if (dragged) move(key, places[key] ?? null)
+            onDrag={(key, x, y) => setDragged({ key, place: draggedTo(key, x, y) })}
+            onDrop={(key, x, y) => {
+              const place = draggedTo(key, x, y)
+              move(key, touchesBoard(toRect(place, sizes[partOf(key)]), board) ? place : null)
               setDragged(null)
             }}
           />

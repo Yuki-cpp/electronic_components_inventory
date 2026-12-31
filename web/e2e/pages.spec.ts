@@ -65,6 +65,9 @@ test('an order PDF is reviewed and imported', async ({ page, open, app }) => {
   await page.getByLabel('Same storage location for all new parts').fill('Bag 5')
   await page.getByRole('button', { name: 'Fill in on every line' }).click()
   await expect(first.getByLabel('Storage location')).toHaveValue('Bag 5')
+  // On a slow computer, this message is there before the click below and covers the button.
+  await page.getByRole('listitem').filter({ hasText: 'Filled in on 2 lines.' }).getByRole('button', { name: 'Close toast' }).click()
+  await expect(page.getByText('Filled in on 2 lines.')).toBeHidden()
   await second.getByLabel('For this line').selectOption('skip')
   await page.getByRole('button', { name: 'Import 1 line' }).click()
   await expect(page.getByRole('heading', { name: /^Parts/ })).toBeVisible()
