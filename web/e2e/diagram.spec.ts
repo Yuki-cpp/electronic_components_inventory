@@ -45,6 +45,9 @@ test('blocks are filled, linked and turn green', async ({ page, open }) => {
   await expect(link).toBeHidden()
   await page.getByRole('button', { name: /^I²C bus, from Microcontroller to Sensors/ }).click()
   await expect(page.getByRole('region', { name: 'Microcontroller – Sensors' })).toContainText('BME280')
+  await page.getByRole('link', { name: 'Change and check it under Connections' }).click()
+  await expect(page).toHaveURL(/\/connections$/)
+  await expect(page.getByRole('main').getByText('BME280').first()).toBeVisible()
 
   await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Parts' }).click()
   const parts = page.getByRole('list', { name: 'Parts of the project' })
