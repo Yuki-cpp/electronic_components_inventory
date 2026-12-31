@@ -26,6 +26,15 @@ capacitors lose capacitance with voltage. So check the datasheets where it matte
 
 ![The voltage divider calculator, with the circuit, the parts to use and other choices](screenshots/calculators.png)
 
+## The curve of a filter
+
+The **RC filter** draws what it lets through at each frequency, from the parts you chose. The curve moves when you change a
+value, click another choice or switch between low-pass and high-pass. The band around it is the worst case with the tolerances
+of the parts, and the dashed line is the cutoff frequency you wanted. Point at the curve, or use the arrow keys, to read the
+gain and the phase at a frequency, or choose **Show as a table**.
+
+![The frequency response of a low-pass filter, with its tolerance band](screenshots/filter-curve.png)
+
 ## From a project
 
 The **Calculators** tab of a project lists its parts that need a calculator, such as LEDs, adjustable regulators and crystals

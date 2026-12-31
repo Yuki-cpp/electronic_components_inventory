@@ -430,16 +430,21 @@ export interface Branch {
 
 export interface CalculatorResult {
   output: string
+  /** The output as a number, in volts, amperes, hertz or farads. */
+  value: number
   /** In percent of what was asked for. */
   error: number
   /** The lowest and highest output with the tolerances of the parts, if all are known. */
   range: [string, string] | null
+  value_range: [number, number] | null
   details: [string, string][]
   branches: Branch[]
 }
 
 export interface Calculation {
   errors: string[]
+  /** The output that was asked for, or nothing if an entry is wrong. */
+  target: number | null
   results: CalculatorResult[]
   /** Why there is nothing to choose from. */
   problem: string
