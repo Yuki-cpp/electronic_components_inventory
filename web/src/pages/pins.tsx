@@ -237,7 +237,7 @@ function SymbolWithPins({ data, unit, selected, onSelect }: SymbolProps) {
               <g key={key} data-pin={pin.number} className={cn('plan-pin', pin.number === selected && 'is-selected', hasWarning && 'has-warning')}>
                 <title>{pin.functions.length ? `${pinTitle(pin)}: ${pin.functions.join(', ')}` : pinTitle(pin)}</title>
                 <rect className="plan-area" {...pinArea(place, pitch, boxes)} />
-                <rect className="plan-frame" rx={0.4} {...pinFrame(place, boxes, pin.functions.length ? (lengths.labels[key] ?? 0) : 0, labelSize)} />
+                <rect className="plan-frame" rx={0.4} {...pinFrame(place, boxes, pin.functions.length ? (lengths.labels[key] ?? 0) : 0, labelSize, pitch)} />
                 {pin.functions.length > 0 && (
                   <>
                     <circle className="plan-dot" cx={tip[0]} cy={tip[1]} r={0.45} />

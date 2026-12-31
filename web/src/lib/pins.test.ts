@@ -52,13 +52,31 @@ test('the frame of a pin holds its line, name, number and label, and nothing mor
   expect(textsOf(right, texts)).toEqual([1, 3])
   expect(textsOf(place('left', 0, 0), texts)).toEqual([4])
   const boxes = [textBox(texts[1], 10), textBox(texts[3], 1)]
-  expect(boxes[0]).toEqual([17.5, -0.5, 27.5, 0.8])
-  const frame = pinFrame(right, boxes, 0, 1.6)
+  expect(boxes[0]).toEqual([17.5, -0.5, 27.5, 0.6])
+  const frame = pinFrame(right, boxes, 0, 1.6, 2.54)
   expect([frame.x, frame.x + frame.width]).toEqual([17.15, 30.35])
-  expect(frame.y).toBeCloseTo(-1.6)
+  // Its height is that of one row, less a gap.
+  expect(frame.y).toBeCloseTo(-1.52)
+  expect(frame.height).toBeCloseTo(2.39)
   // A label makes it longer, by just as much as it needs.
-  expect(pinFrame(right, boxes, 4, 1.6).width - frame.width).toBeCloseTo(4.8)
+  expect(pinFrame(right, boxes, 4, 1.6, 2.54).width - frame.width).toBeCloseTo(4.8)
   // A text that runs upwards.
   const [x0, y0, x1, y1] = textBox(text('name', 5, 5, { angle: -90, anchor: 'start' }), 8)
-  expect([x0, y0, x1, y1].map((value) => Math.round(value * 10) / 10)).toEqual([4.5, -3, 5.8, 5])
+  expect([x0, y0, x1, y1].map((value) => Math.round(value * 10) / 10)).toEqual([4.5, -3, 5.6, 5])
+})
+
+test('the frame of a pin stays off the texts of the pins beside it', () => {
+  // As in KiCad: the letters are 1.27 mm high, and the pins 2.54 mm apart.
+  const at = (y: number): DrawingText[] => [
+    { style: 'name', runs: [['PA1', false]], x: 3, y, size: 1.27, angle: 0, anchor: 'start', baseline: 'middle' },
+    { style: 'number', runs: [['4', false]], x: 1, y: y - 0.25, size: 1.27, angle: 0, anchor: 'middle', baseline: 'bottom' },
+  ]
+  const [[above], own, [, below]] = [at(-2.54), at(0), at(2.54)]
+  const boxes = own.map((text) => textBox(text, 5))
+  const { y, height } = pinFrame(place('left', 0, 0), boxes, 4, 1.6, 2.54)
+  expect(y).toBeGreaterThan(above.y + 1.27 / 2)
+  expect(y + height).toBeLessThan(below.y - 1.27)
+  // Its own number and name are still inside.
+  expect(y).toBeLessThan(own[1].y - 1.27)
+  expect(y + height).toBeGreaterThan(own[0].y + 1.27 / 2)
 })

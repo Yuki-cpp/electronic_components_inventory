@@ -33,6 +33,9 @@ test('the pins of a chip are planned on its symbol, and one that is used twice i
     const frame = (await pinOf(pin).locator('.plan-frame').boundingBox())!
     const boxes = await Promise.all(texts.map(async (text) => (await text.boundingBox())!))
     const isUpright = frame.height > frame.width
+    // The area for clicks is as high as the row of the pin. Without the outline, which a box on the screen includes.
+    const across = async (part: string) => Number(await pinOf(pin).locator(part).getAttribute(isUpright ? 'width' : 'height'))
+    expect(await across('.plan-frame'), pin).toBeLessThan(await across('.plan-area'))
     const [start, size] = isUpright ? (['y', 'height'] as const) : (['x', 'width'] as const)
     for (const box of boxes) {
       expect(box[start], pin).toBeGreaterThan(frame[start])

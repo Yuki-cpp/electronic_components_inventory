@@ -63,6 +63,8 @@ const LONGEST = 16
 export const LABEL_GAP = 0.8
 /** Around what belongs to the chosen pin. */
 const FRAME = 0.35
+/** Between the frames of two pins beside each other, so that a frame does not touch the texts of the next pin. */
+const APART = 0.15
 /** How far a click counts inside the body, for a pin without a name. */
 const INSIDE = 3
 
@@ -98,7 +100,7 @@ const join = (boxes: Corners[]): Corners => [
 ]
 const EMPTY: Corners = [Infinity, Infinity, -Infinity, -Infinity]
 /** What a line of text reaches below its letters, as in an underscore, in parts of its size. */
-const BELOW = 0.3
+const BELOW = 0.1
 const DROP = { top: 1, middle: 0.5, bottom: 0 }
 
 /** Where a text is on the drawing, given how long its letters are together. */
@@ -129,8 +131,9 @@ export function textsOf({ tip, end, side }: PinPlace, texts: DrawingText[]) {
   return [...names.slice(0, 1).filter((index) => from(texts[index]) < reach + 3), ...numbers.slice(0, 1)]
 }
 
-/** The frame around a pin: its line, its name and number, and what it does. label is how long that text is, or 0. */
-export function pinFrame({ tip, end, side }: PinPlace, boxes: Corners[], label: number, labelSize: number) {
+/** The frame around a pin: its line, its name and number, and what it does. label is how long that text is, or 0.
+ * It is never wider than its row, since the texts of the next pins begin there. */
+export function pinFrame({ tip, end, side }: PinPlace, boxes: Corners[], label: number, labelSize: number, pitch: number) {
   const out = label ? LABEL_GAP + label : 0
   const half = label ? labelSize / 2 : 0
   const isSide = side === 'left' || side === 'right'
@@ -139,7 +142,14 @@ export function pinFrame({ tip, end, side }: PinPlace, boxes: Corners[], label: 
     ? [Math.min(tip[0], tip[0] + away), tip[1] - half, Math.max(tip[0], tip[0] + away), tip[1] + half]
     : [tip[0] - half, Math.min(tip[1], tip[1] + away), tip[0] + half, Math.max(tip[1], tip[1] + away)]
   const [left, top, right, bottom] = join([beside, [end[0], end[1], end[0], end[1]], ...boxes])
-  return toRect([left - FRAME, top - FRAME, right + FRAME, bottom + FRAME])
+  const inRow = (low: number, high: number) => {
+    const middle = (low + high) / 2
+    const half = Math.min((high - low) / 2 + FRAME, (pitch - APART) / 2)
+    return [middle - half, middle + half]
+  }
+  const [x0, x1] = isSide ? [left - FRAME, right + FRAME] : inRow(left, right)
+  const [y0, y1] = isSide ? inRow(top, bottom) : [top - FRAME, bottom + FRAME]
+  return toRect([x0, y0, x1, y1])
 }
 
 /** Where a click or a finger counts for a pin: its row from the room for its label to the end of its name. */
