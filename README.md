@@ -48,7 +48,8 @@ Linux, on a server with Docker, and on your phone while it runs on your computer
 - **[Power profiles](docs/power.md#power-profiles)** of parts, with inputs, outputs, formulas and scripts, and the
   [companion parts](docs/calculators.md#companion-parts) each one needs around it
 - **[Calculators](docs/calculators.md)** for voltage dividers, LED resistors, RC filters, regulator feedback and crystals, which
-  choose from the values you own, and for the [width of traces and wires](docs/calculators.md#trace-and-wire-width)
+  choose from the values you own or [work out any value from the others](docs/calculators.md#the-other-way-round), and for the
+  [width of traces and wires](docs/calculators.md#trace-and-wire-width) and the current they carry
 - **[Refill](docs/refill.md)** from an empty matrix cell, a project or your parts list, with the prices of DigiKey and Mouser, and
   one DigiKey list or Mouser cart for many parts
 
@@ -56,7 +57,10 @@ Linux, on a server with Docker, and on your phone while it runs on your computer
 
 - **[KiCad files](docs/kicad.md)** for each part, fetched from PartReel and EasyEDA or added by you, merged into one symbol
   library and one footprint library with the 3D models inside, and previews of the symbol, footprint and 3D model
-- **[AI agents](docs/agents.md)** such as Claude Code can look through your parts and plan projects with them, if you let them
+- **[AI agents](docs/agents.md)** such as Claude Code can look through your parts, and [set up whole projects](docs/agents.md#setting-up-a-project)
+  with them, if you let them
+- **[Seventeen looks](docs/settings.md#looks)**, from calm teal to a circuit board, a breadboard, a schematic sheet or a lab
+  instrument, each light and dark
 
 ![The power of a project as a flow, from the car battery through two regulators to the parts](docs/screenshots/power-flow.png)
 

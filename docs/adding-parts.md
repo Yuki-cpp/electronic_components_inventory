@@ -29,8 +29,9 @@ If a part with this ID exists already, the app says so. Change its stock in its 
 
 **Import an order** takes the parts of an order from DigiKey, Mouser or LCSC in one go:
 
-- **From the order number**, in your order history at DigiKey or Mouser. The order must belong to the account whose key you
-  entered in Settings.
+- **From the order number**, in your order history at DigiKey or Mouser. The order must belong to your account: for DigiKey,
+  the one you signed in to under **Settings > Suppliers > DigiKey account**, and for Mouser, the one whose key you entered.
+  For DigiKey, both the number of the order and that of one of its sales orders work.
 - **From the label on a bag:** see [Scan an order](#scan-an-order).
 - **From DigiKey order PDFs**, saved from DigiKey's website. You can choose several, each up to 5 MB and 100 lines.
 - **From an LCSC order file**, exported from the order on LCSC's website.
@@ -48,6 +49,12 @@ Each supplier works a little differently, as the next sections say. Their keys g
 Order numbers, part details and datasheet links come from DigiKey's official API, which needs your own free key.
 **Settings > Suppliers** explains how to get one. The key is stored unencrypted in your data folder, so do not share that folder.
 Without a key, you can still import order PDFs.
+
+Orders belong to your DigiKey account, so the app reads them with the sign-in under **Settings > Suppliers > DigiKey
+account**, the same one that creates DigiKey lists. Without it, the app asks with its own key, and DigiKey only shows it your
+orders if you entered your account ID there. Enter the order number from your order history, or the number of one of its sales
+orders: the app looks the order number up in the last three years of your orders, and takes all of its sales orders. If
+DigiKey refuses, add the **Order Status** API to your app on developer.digikey.com, and sign out and in again.
 
 ## Mouser
 

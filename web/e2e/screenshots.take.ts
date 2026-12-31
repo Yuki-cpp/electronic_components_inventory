@@ -176,6 +176,11 @@ test('the documentation screenshots', async ({ page, open, expected }) => {
   await open('/calculators')
   await page.getByLabel('Output voltage').fill('3.3')
   await shot(page, 'calculators', { full: true })
+  await page.getByLabel('Work out').selectOption('r2')
+  await page.getByLabel('R1, from the input to the output').fill('10k')
+  await expect(page.getByRole('region', { name: 'Nearest values' })).toBeVisible()
+  await shot(page, 'calculators-solve', { full: true })
+  await page.getByLabel('Work out').selectOption('parts')
   await open('/calculators?type=width&current=2&voltage=5&trace=50&cable=30')
   await expect(page.getByRole('group', { name: 'Cable' })).toContainText('Voltage loss')
   await shot(page, 'trace-width', { full: true })
@@ -203,6 +208,7 @@ test('the documentation screenshots', async ({ page, open, expected }) => {
     ['sketch', true],
     ['board', false],
     ['board', true],
+    ...(['panels', 'breadboard', 'schematic', 'neon', 'bench'] as const).flatMap((name) => [[name, false] as const, [name, true] as const]),
   ] as const) {
     await look(page, name, dark)
     await open('/projects/2')

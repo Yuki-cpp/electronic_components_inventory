@@ -7,6 +7,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **One DigiKey sign-in for orders and lists:** the section **DigiKey lists** in Settings is now **DigiKey account**. Signing in
+  there also lets the app read your orders when you import one by its number.
 - **Sketch looks more hand-drawn:** cards, fields and buttons with a line get rough frames drawn twice, like in Excalidraw, the
   main buttons are filled with strokes, page titles and the open tab are underlined with a scribble, and the chosen page in
   the menu is marked as with a highlighter.
@@ -15,6 +17,23 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Calculators the other way round:** choose what to **Work out**, and enter the rest. The LED resistor gives the current
+  for the resistor you have, or the supply voltage that a current needs. The voltage divider and the regulator feedback give
+  their output from both resistors, or one resistor from the other, and the divider also the input voltage. The RC filter gives
+  its cutoff from R and C, or R from C, or C from R, with its curve. The crystal gives the load capacitance of C1 and C2, or C2
+  for your C1. A part that is worked out lists the nearest values in your stock, with what the circuit gives with each, where it
+  is, and a closer value to buy. **Use** takes one into the form. Agents get the same with `calculate_circuit_value`.
+- **Current of a trace:** the trace and wire calculator can also work out how much current a trace of a width carries on an
+  outer and an inner layer, and what a wire of a gauge is rated for, with the voltage loss. Agents use
+  `calculate_trace_current`.
+- **Agents set up whole projects:** besides creating a project with its parts, its supply, power, companions, connections
+  and pins, an agent can now rename, change and remove the blocks and lines of the block diagram and take parts out of a
+  block, with `change_diagram_block`, `change_diagram_line`, `remove_diagram_block` and `take_part_out_of_block`, and try the
+  parts on a board in the 3D tray with `get_part_tray` and `set_part_tray`. The agents page explains the steps.
+- **Five new looks:** **Board panels** turns every card into a small circuit board on a plain page, without the traces and grid
+  of Circuit board, in green, blue, red, purple or black. **Breadboard** has white panels with rows of holes, red and blue
+  rails and round buttons. **Schematic** draws cards like a schematic sheet with a title block. **Neon** glows over a grid in
+  magenta, cyan or lime. **Bench instrument** has brushed metal panels with screws and keys like a lab power supply.
 - **Upload a datasheet:** a part without a saved datasheet has an **Upload datasheet** button, in its panel beside the list and on
   its page, for when a website does not let the app download the PDF. **Files and history** has it too, and can replace a saved PDF.
   You can also drop the PDF anywhere on the part, and files on **Photos and files**.
@@ -96,6 +115,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **DigiKey orders by their number:** importing a DigiKey order by its number could fail where its PDF worked. The app asked
+  only with its own key, which DigiKey lets see your orders only with your account ID, and only by sales order number, while
+  the order history shows the number of the whole order. It now uses the sign-in to your DigiKey account when there is one,
+  sends your account ID, and finds the number of a whole order in your order history, with all of its sales orders. When
+  DigiKey refuses, it says why, and when it finds nothing, it says to sign in.
 - On a phone, the tab you opened on a project or a part is always in view.
 - A battery or other rail can change its voltage, such as from 5 V to 3.7 V, while a load switch or a pin passes it on. The
   rail after it follows, also with its name, unless you typed a voltage of its own for it.
