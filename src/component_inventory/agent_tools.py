@@ -22,6 +22,7 @@ from .api.parts import adjust, list_attachments, read_tags, save_tags
 from .api.pins import read_piece, set_pins
 from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
 from .api.profiles import cover, read_place, skip
+from .api.project_compare import compare, compare_prices
 from .api.projects import MAX_NAME as MAX_PROJECT_NAME
 from .api.projects import (
     add_lines,
@@ -790,6 +791,40 @@ def copy_project(form, _agent):
     new_id = copy_rows(db, project['id'], name)
     db.commit()
     return {'project_id': new_id, 'name': name}
+
+
+@tool(
+    'Compare two projects',
+    ['first_id', 'second_id'],
+    is_reading=True,
+    first_id=number('The number of the first project, such as the old version'),
+    second_id=number('The number of the second project, such as the new version'),
+    units=UNITS,
+    with_prices={
+        'type': 'boolean',
+        'description': 'Also ask the connected suppliers what the parts of both cost for that many units. This is '
+        "slower and uses the daily limit of the user's keys",
+    },
+)
+def compare_projects(form, _agent):
+    """Compare two projects, such as two versions of a board: which parts were replaced, added, removed or changed in
+    quantity, the projects they use, the power and heat with everything active, the battery life, the load of each rail
+    and what each part draws. Parts that are the same are only counted. Quantities are for one unit; units is only for
+    the prices."""
+    ids = [whole_number(form[name]) for name in ('first_id', 'second_id')]
+    if None in ids:
+        raise ToolError('first_id and second_id must be numbers of projects. Use list_projects to see them.')
+    units = read_units(form.get('units', '1'))
+    found = compare(*ids)
+    same = sum(row['change'] == 'same' for row in found['parts'])
+    for name in ('parts', 'modules'):
+        found[name] = [row for row in found[name] if row['change'] != 'same']
+    for name in ('rails', 'draws'):
+        found[name] = [row for row in found[name] if not row['is_same']]
+    found['same_parts'] = same
+    if is_yes(form.get('with_prices')):
+        found['cost'] = {'units': units, **compare_prices(*ids, units)}
+    return found
 
 
 @tool('List projects', is_reading=True)

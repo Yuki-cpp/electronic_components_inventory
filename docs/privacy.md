@@ -5,11 +5,11 @@ you allow that, and need your password unless you turned it off. It has no track
 Opening it contacts no website. Its only cookie keeps you signed in.
 
 It contacts DigiKey or Mouser only when you use a feature that needs them: connecting in Settings, looking up a part,
-importing an order, searching from a stock matrix, opening the refill list, comparing parts, pricing the parts of a plan
-of several projects, creating a DigiKey list or a Mouser cart, or getting KiCad files or a missing datasheet link. It
+importing an order, searching from a stock matrix, opening the refill list, comparing parts or two projects, pricing the
+parts of a plan of several projects, creating a DigiKey list or a Mouser cart, or getting KiCad files or a missing datasheet link. It
 sends your key and only what that feature needs, such as part numbers, an order number, or the quantities for a list or
 cart. A Mouser cart also gets your own part numbers as references. With both suppliers connected, the refill list, the
-page that compares parts and the prices of a plan ask both. Everything else goes only to the one you choose. A supplier
+pages that compare parts or projects and the prices of a plan ask both. Everything else goes only to the one you choose. A supplier
 that is turned off or has no key is never contacted, but some buttons open the website of one that is turned on in your
 browser. Component Search Engine is only ever opened in your browser, with the part number to look for.
 

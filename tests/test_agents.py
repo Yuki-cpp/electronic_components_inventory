@@ -317,7 +317,9 @@ class ReadingTests(AgentTestCase):
         self.post('refill/items', {'component_id': 'R1'})
         project = self.use('create_project', name='Lamp', parts=[{'part': 'R1', 'quantity': 1}])['project_id']
         self.allow_stock()
+        other = self.use('copy_project', project_id=project)['project_id']
         arguments = {
+            'compare_projects': {'first_id': project, 'second_id': other},
             'get_part': {'part': 'R1'},
             'get_companion_parts': {'part': 'R1'},
             'get_project': {'project_id': project},
@@ -342,7 +344,7 @@ class ReadingTests(AgentTestCase):
                     self.assertNotIn('hash', answer)
 
 
-READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_', 'try_', 'export_')
+READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_', 'try_', 'export_', 'compare_')
 
 
 class DiagramTests(AgentTestCase):
@@ -511,6 +513,17 @@ class ProjectTests(AgentTestCase):
         )
         copied = self.use('copy_project', project_id=project, name='Lamp v2')
         self.assertEqual(self.use('get_project', project_id=copied['project_id'])['name'], 'Lamp v2')
+
+    def test_two_versions_of_a_project_are_compared(self):
+        project = self.create()['project_id']
+        copied = self.use('copy_project', project_id=project)['project_id']
+        self.use('add_project_parts', project_id=copied, parts=[{'part': 'R2', 'quantity': 3}])
+        found = self.use('compare_projects', first_id=project, second_id=copied)
+        [row] = found['parts']
+        self.assertEqual((row['change'], row['second']['part_number'], row['second']['quantity']), ('added', 'R2', 3))
+        self.assertEqual((found['same_parts'], 'cost' in found), (2, False))
+        self.assertIn('two different', self.use_wrongly('compare_projects', first_id=project, second_id=project))
+        self.assertIn('numbers of projects', self.use_wrongly('compare_projects', first_id='Lamp', second_id=copied))
 
     def test_the_refill_list(self):
         parts = [{'part': 'R1', 'quantity': 30}, {'part': 'NE555P', 'quantity': 2}, {'part': 'R2'}]

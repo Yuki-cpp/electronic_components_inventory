@@ -104,10 +104,29 @@ other functions depends on the symbol: those of the KiCad library often list the
 ## Copy a project
 
 The copy button beside **Edit** makes a new project from this one, such as for the next version of a board. It gets the
-parts, the diagram, the power budget, the connections, the companions, the pin plan, the notes, the links and the photos and files,
-and starts as an idea. The builds stay
-with the old project. Its name ends in "(copy)", which you can change with **Edit**. An [agent](agents.md) can copy a project
+parts, the diagram, the power budget, the connections, the companions, the pin plan, the notes, the links and the photos and
+files, and starts as an idea. The builds stay with the old project. Then [compare the two](#compare-two-versions). Its name ends
+in "(copy)", which you can change with **Edit**. An [agent](agents.md) can copy a project
 too.
+
+## Compare two versions
+
+![A sensor and its next version side by side, with their cost, battery life, heat and parts](screenshots/compare-projects.png)
+
+The button with two columns on a project's page puts the project beside its other version, with the older one first. The app
+looks for that version by the name, such as "Lamp" and "Lamp v2", and by the parts that both have. **Compare two** on the page
+of projects compares any two.
+
+- **At the top** are the cost of all parts, the battery life, the heat in the regulators and the number of pieces, each with how
+  much better or worse the second project is. Enter for how many units to see the cost. It needs a connection to DigiKey or
+  Mouser, takes the cheaper of the two for each part, and names the parts without a price.
+- **Parts for one unit** shows what was replaced, added or removed, or has another quantity. A part counts as replaced when the
+  new one has its designators, such as `U1`, or when it is the only new part of the same type. The parts of
+  [projects inside projects](#projects-inside-projects) count too.
+- **Supply rails** and **What the parts draw** show where a different battery life or heat comes from. They follow the
+  [power budgets](power.md) of the two projects.
+
+Turn off **Only differences** to see what is the same as well. The arrows between the two names swap them.
 
 ## Plan several projects
 

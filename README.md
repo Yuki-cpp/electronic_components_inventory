@@ -37,7 +37,8 @@ Linux, on a server with Docker, and on your phone while it runs on your computer
 **Planning projects**
 
 - **[Projects](docs/projects.md)** with a parts list, notes, photos and files. See what is missing, and take the parts from your
-  stock when you build. Use projects inside others, copy them, and [plan several at once](docs/projects.md#plan-several-projects)
+  stock when you build. Use projects inside others, copy them, [compare two versions](docs/projects.md#compare-two-versions),
+  and [plan several at once](docs/projects.md#plan-several-projects)
 - **[Power budget](docs/power.md)** of a project: the load on each supply, the heat in its regulators, the battery life, and a
   [flow diagram of where the power goes](docs/power.md#where-the-power-goes)
 - **[Connection check](docs/connections.md)** of a project: I²C address clashes, 3.3 V chips on 5 V signals and missing
