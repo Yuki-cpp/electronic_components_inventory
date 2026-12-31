@@ -72,7 +72,7 @@ export default function TrayView({ board, tray, parts, pieces, selected, view, .
   const [hasFailed, setHasFailed] = useState(false)
   const onSelect = useEffectEvent((key: string | null) => handlers.onSelect(key))
   const onDrag = useEffectEvent((key: string, x: number, y: number) => handlers.onDrag(key, x, y))
-  const onDrop = useEffectEvent((key: string) => handlers.onDrop(key))
+  const onDrop = useEffectEvent((key: string, x: number, y: number) => handlers.onDrop(key, x, y))
   useEffect(() => {
     // A canvas that has been given back cannot be used again, so each time gets its own.
     const canvas = document.createElement('canvas')
@@ -85,7 +85,7 @@ export default function TrayView({ board, tray, parts, pieces, selected, view, .
       scene.current = new TrayScene(canvas, {
         onSelect: (key) => onSelect(key),
         onDrag: (key, x, y) => onDrag(key, x, y),
-        onDrop: (key) => onDrop(key),
+        onDrop: (key, x, y) => onDrop(key, x, y),
       })
     } catch {
       setHasFailed(true)

@@ -10,9 +10,14 @@ const row = (page: Page, name: string) => page.getByRole('region', { name: 'Part
 async function placeOf(page: Page) {
   const picture = board(page).getByRole('img', { name: 'The board' })
   await expect(picture).toHaveAttribute('data-selected-at', /\d/)
-  // The picture is drawn a moment after a change.
-  await page.waitForTimeout(150)
-  const [x, y] = (await picture.getAttribute('data-selected-at'))!.split(',').map(Number)
+  // The picture is drawn a moment after a change, and a slow computer takes longer.
+  let at = ''
+  await expect(async () => {
+    const before = at
+    at = (await picture.getAttribute('data-selected-at'))!
+    expect(at).toBe(before)
+  }).toPass({ intervals: [250] })
+  const [x, y] = at.split(',').map(Number)
   const box = (await picture.boundingBox())!
   return { x: box.x + x, y: box.y + y }
 }
@@ -111,6 +116,28 @@ test('a part is dragged onto the board and back, and moved with the keyboard', a
   const back = await placeOf(page)
   expect(Math.hypot(back.x - slot.x, back.y - slot.y)).toBeLessThan(3)
   await expect(chosen.getByRole('button', { name: 'Put on the board' })).toBeVisible()
+})
+
+test('a part that is dropped before the page has followed the pointer still lands there', async ({ page, open, app }) => {
+  await open('/projects')
+  const id = await makeProject(page, app.url, 'In a hurry', [{ component_id: 'ATMEGA328P-AU', quantity: 1 }])
+  await open(`/projects/${id}/tray`)
+  await page.getByRole('button', { name: 'Put ATMEGA328P-AU on the board' }).click()
+  const corner = await placeOf(page)
+  await page.getByRole('region', { name: 'Chosen part' }).getByRole('button', { name: 'Back to the tray' }).click()
+  await expect(result(page)).toHaveText('0 of 1 part on the board')
+  const slot = await placeOf(page)
+  await page.mouse.move(slot.x, slot.y)
+  await page.mouse.down()
+  await board(page)
+    .getByRole('img', { name: 'The board' })
+    .evaluate((canvas, { x, y }) => {
+      const options = { pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y, bubbles: true }
+      canvas.dispatchEvent(new PointerEvent('pointermove', { ...options, buttons: 1 }))
+      canvas.dispatchEvent(new PointerEvent('pointerup', options))
+    }, corner)
+  await page.mouse.up()
+  await expect(result(page)).toHaveText('All parts fit on the board')
 })
 
 test('a project without parts says what to do', async ({ page, open, app }) => {
