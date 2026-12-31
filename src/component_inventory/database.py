@@ -239,6 +239,11 @@ def init_db(db):
             size INTEGER NOT NULL,
             content BLOB NOT NULL
         );
+        -- Where the user put the parts on a board in the 3D tray, as JSON: the board, the pieces and typed sizes.
+        CREATE TABLE IF NOT EXISTS project_trays (
+            project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+            layout TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS project_builds (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

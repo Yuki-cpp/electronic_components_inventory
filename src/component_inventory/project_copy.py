@@ -1,7 +1,9 @@
 """Copying a project, such as for a second version of a board, with its parts, power, companions, notes and files."""
 
+import json
 from datetime import UTC, datetime
 
+from .project_tray import copy_layout
 from .stock_history import write_time
 
 # Tables that belong to a line of the project, by the column that names the line. Some name another line too.
@@ -80,4 +82,7 @@ def copy_project(db, project_id, name):
         for row in rows_of(db, table, 'project_id', project_id):
             row.pop('id', None)
             insert(db, table, {**row, 'project_id': new_id})
+    for row in rows_of(db, 'project_trays', 'project_id', project_id):
+        layout = copy_layout(json.loads(row['layout']), lines)
+        insert(db, 'project_trays', {'project_id': new_id, 'layout': json.dumps(layout)})
     return new_id

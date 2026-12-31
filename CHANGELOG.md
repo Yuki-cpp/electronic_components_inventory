@@ -15,6 +15,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **3D parts tray:** the new tab **3D tray** of a project shows all of its parts in 3D, side by side at their true size, in a
+  tray in front of a board of the size you choose. Drag them onto the board to see whether they would fit, long before you
+  draw a layout, or let the app arrange them. It marks parts that overlap or stick out, and tells how much of the board they
+  cover. Parts with KiCad files show their own 3D model and footprint, others the usual size of their package, such as 0603
+  or SOIC-8. Enter the size of any other part yourself.
 - **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
   each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
   active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new

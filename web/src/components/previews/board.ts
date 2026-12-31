@@ -5,21 +5,30 @@ import type { DrawingView } from '@/lib/types'
 
 // In millimeters. Under a small part it is drawn thinner, because it would hide the part from most sides.
 const THICKNESS = 1.6
-const MASK = '#1d6b3c'
+export const MASK = '#1d6b3c'
 const COLORS: Record<string, string> = { pad: '#d6b25e', through: '#d6b25e', back: '#d6b25e', hole: '#17211b', silk: '#f4f4f0' }
-const TOP = ['pad', 'through', 'hole', 'silk']
+export const TOP = ['pad', 'through', 'hole', 'silk']
 const BOTTOM = ['back', 'through', 'hole']
 // Sharp enough for the smallest pads, and small enough for a phone.
 const MOST_PIXELS = 2048
 
-function paint({ shapes }: DrawingView, [left, top, width, height]: number[], styles: string[], isMirrored: boolean) {
+/** Without a background, only the metal and the print are there. */
+export function paint(
+  { shapes }: DrawingView,
+  [left, top, width, height]: number[],
+  styles: string[],
+  isMirrored: boolean,
+  background: string | null = MASK,
+) {
   const canvas = document.createElement('canvas')
   const scale = Math.min(MOST_PIXELS / Math.max(width, height), 120)
   canvas.width = Math.max(1, Math.round(width * scale))
   canvas.height = Math.max(1, Math.round(height * scale))
   const context = canvas.getContext('2d')!
-  context.fillStyle = MASK
-  context.fillRect(0, 0, canvas.width, canvas.height)
+  if (background) {
+    context.fillStyle = background
+    context.fillRect(0, 0, canvas.width, canvas.height)
+  }
   if (isMirrored) context.transform(-1, 0, 0, 1, canvas.width, 0)
   context.scale(scale, scale)
   context.translate(-left, -top)

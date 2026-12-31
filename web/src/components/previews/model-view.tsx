@@ -37,7 +37,7 @@ const SIDES = {
 } as const
 type Side = keyof typeof SIDES
 
-function build({ positions, normals, groups }: Model) {
+export function build({ positions, normals, groups }: Model) {
   const corners = new BufferAttribute(positions, 3)
   const directions = new BufferAttribute(normals, 3)
   const solid = new Group()

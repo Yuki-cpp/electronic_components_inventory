@@ -1,23 +1,15 @@
 /** The 3D model of a part on its footprint. Loaded, together with the 3D viewer, when the user asks for it. */
 import { useQuery } from '@tanstack/react-query'
 
-import { loadModel } from '@/lib/model'
-import { KEEP, useDrawing, usedSource, usePlacement } from '@/lib/preview-queries'
+import { modelQuery } from '@/lib/model'
+import { useDrawing, usePlacement } from '@/lib/preview-queries'
 import type { Part, Placement } from '@/lib/types'
 import ModelView, { type Linking } from './model-view'
 import { Failure, Waiting } from './states'
 
 /** Shows the model where it was saved, or where a page that changes the placement wants it. */
 export default function ModelPreview({ part, isLarge, placement, ...linking }: { part: Part; isLarge: boolean; placement?: Placement } & Linking) {
-  const filename = part.cad.model ?? ''
-  const source = usedSource(part)
-  const model = useQuery({
-    queryKey: ['preview', part.id, 'model', source, filename],
-    queryFn: ({ signal }) => loadModel(part.id, source, filename, signal),
-    // Typed arrays need no comparing.
-    structuralSharing: false,
-    ...KEEP,
-  })
+  const model = useQuery(modelQuery(part))
   const footprint = useDrawing(part, 'footprint')
   const saved = usePlacement(part)
   const error = model.error ?? saved.error

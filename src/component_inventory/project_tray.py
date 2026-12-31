@@ -1,0 +1,149 @@
+"""The parts of a project at their true size, to try them out on the outline of a board."""
+
+import json
+import math
+import re
+
+from .cad_sources import list_sources
+from .database import get_db
+from .kicad import KicadError
+from .kicad_preview import measure_footprint
+from .packages import find_package
+from .projects import list_lines
+
+SHAPES = ('rectangle', 'round')
+MIN_BOARD = 5
+MAX_BOARD = 1000
+MAX_PIECES = 2000
+MAX_PLACE = 2000
+# The fields where parts from suppliers have their package.
+PACKAGE_FIELDS = ('package / case', 'supplier device package', 'package', 'case', 'size / dimension', 'size')
+# A line of the project, or a line of a project that it uses: 12 or 12-34.
+LINE = re.compile(r'\d{1,12}(?:-\d{1,12})?')
+# The same with the number of the piece.
+PIECE = re.compile(rf'({LINE.pattern})\.\d{{1,6}}')
+
+
+class TrayError(ValueError):
+    """A layout that cannot be saved, with a message meant for the user."""
+
+
+def list_tray_parts(project_id):
+    """Return the parts for one unit, those of projects among them included. key stays the same between visits."""
+    found = {}
+    for line in list_lines(project_id, 1):
+        for part in line['parts'] if line['module'] else [line]:
+            key = f'{line["id"]}-{part["id"]}' if line['module'] else str(line['id'])
+            if key in found:
+                # A project inside a project can come in twice.
+                found[key]['quantity'] += part['needed']
+                continue
+            found[key] = {
+                'key': key,
+                'component': part['component'],
+                'part_number': part['part_number'],
+                'description': part['description'],
+                'note': part['note'],
+                'quantity': part['needed'],
+                'module': line['module'] and line['module']['name'],
+            }
+    parts = list(found.values())
+    footprints = measure_footprints({part['component']['id'] for part in parts if part['component']})
+    for part in parts:
+        component = part['component']
+        part['footprint'] = footprints.get(component['id']) if component else None
+        part['package'] = find_part_package(part)
+    return parts
+
+
+def find_part_package(part):
+    component = part['component'] or {}
+    fields = {row['name'].casefold(): row['value'] for row in component.get('custom_fields', [])}
+    size = component.get('size_code') or ''
+    named = [fields[name] for name in PACKAGE_FIELDS if name in fields]
+    return find_package(component.get('component_type'), size, *named, part['description'], part['part_number'])
+
+
+def measure_footprints(component_ids):
+    """Return {component_id: box} of the footprints in use, as in measure_footprint."""
+    db = get_db()
+    boxes = {}
+    for component_id, sources in list_sources(component_ids).items():
+        source = next((source for source in sources if source['is_used'] and 'footprint' in source['files']), None)
+        if not source:
+            continue
+        row = db.execute(
+            "SELECT content FROM component_cad WHERE component_id = ? AND source = ? AND kind = 'footprint'",
+            (component_id, source['name']),
+        ).fetchone()
+        try:
+            boxes[component_id] = measure_footprint(row['content'])
+        except KicadError:
+            # The part is then as large as its package says.
+            continue
+    return boxes
+
+
+def load_layout(project_id):
+    row = get_db().execute('SELECT layout FROM project_trays WHERE project_id = ?', (project_id,)).fetchone()
+    return json.loads(row['layout']) if row else {'board': None, 'pieces': {}, 'sizes': {}}
+
+
+def save_layout(db, project_id, form):
+    """Save the board, where each piece is on it, and the sizes that the user typed."""
+    layout = read_layout(form)
+    lines = {str(row['id']) for row in db.execute('SELECT id FROM project_parts WHERE project_id = ?', (project_id,))}
+    for name in ('pieces', 'sizes'):
+        # Parts that have left the project in the meantime.
+        layout[name] = {key: value for key, value in layout[name].items() if re.split(r'[-.]', key)[0] in lines}
+    db.execute(
+        'INSERT OR REPLACE INTO project_trays (project_id, layout) VALUES (?, ?)', (project_id, json.dumps(layout))
+    )
+
+
+def copy_layout(layout, lines):
+    """Return the layout for a copy of the project, whose lines have other IDs: {old: new}."""
+
+    def rename(values):
+        renamed = {}
+        for key, value in values.items():
+            line, rest = re.fullmatch(r'(\d+)(.*)', key).groups()
+            if int(line) in lines:
+                renamed[f'{lines[int(line)]}{rest}'] = value
+        return renamed
+
+    return {**layout, 'pieces': rename(layout['pieces']), 'sizes': rename(layout['sizes'])}
+
+
+def read_layout(form):
+    board = form.get('board')
+    if board is not None:
+        shape = board.get('shape') if isinstance(board, dict) else None
+        size = read_numbers([board.get('width'), board.get('height')], 2, MIN_BOARD, MAX_BOARD) if shape else None
+        if shape not in SHAPES or size is None:
+            raise TrayError(f'The board must be between {MIN_BOARD} and {MAX_BOARD:,} mm on each side.')
+        board = {'shape': shape, 'width': size[0], 'height': size[1] if shape == 'rectangle' else size[0]}
+    pieces = read_rows(form.get('pieces'), PIECE, 3, -MAX_PLACE, MAX_PLACE, 'The places of the parts are not valid.')
+    sizes = read_rows(form.get('sizes'), LINE, 3, 0.1, 500, 'The size of a part must be between 0.1 and 500 mm.')
+    return {'board': board, 'pieces': pieces, 'sizes': sizes}
+
+
+def read_rows(rows, pattern, count, low, high, problem):
+    if rows is None:
+        return {}
+    if not isinstance(rows, dict) or len(rows) > MAX_PIECES:
+        raise TrayError(problem)
+    values = {key: read_numbers(row, count, low, high) for key, row in rows.items()}
+    if None in values.values() or not all(pattern.fullmatch(key) for key in values):
+        raise TrayError(problem)
+    return values
+
+
+def read_numbers(values, count, low, high):
+    """Return the numbers rounded to a hundredth of a millimeter, or None if one is not valid."""
+    if not isinstance(values, list) or len(values) != count:
+        return None
+    # Python counts True as a number.
+    if not all(type(value) in (int, float) and math.isfinite(value) and low <= value <= high for value in values):
+        return None
+    return [round(float(value), 2) for value in values]
