@@ -56,7 +56,9 @@ async function look(page: Page, name: string, dark: boolean) {
 
 test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
 
-test('the documentation screenshots', async ({ page, open }) => {
+test('the documentation screenshots', async ({ page, open, expected }) => {
+  // One part has a broken 3D model and a footprint without pads.
+  expected.errors.push(/400/)
   await open('/')
   const api = makeApi(page)
   await look(page, 'classic', false)
@@ -197,6 +199,29 @@ test('the documentation screenshots', async ({ page, open }) => {
     await shot(page, `look-${name}-${dark ? 'dark' : 'light'}`)
   }
   await look(page, 'classic', false)
+
+  // The parts on a board, except for some that are still in the tray
+  const { parts } = await api('GET', 'projects/2/tray')
+  const keys = Object.fromEntries(parts.map((part: any) => [part.part_number, part.key]))
+  const pieces: Record<string, number[]> = {
+    [`${keys['STM32F103C8T6']}.0`]: [-2, 2, 0],
+    [`${keys['MCP2551-I/SN']}.0`]: [16, 11, 0],
+    [`${keys['AMS1117-3.3']}.0`]: [-22, 12, 90],
+    [`${keys['SD card socket']}.0`]: [18, -10, 0],
+  }
+  for (let index = 0; index < 8; index += 1) pieces[`${keys['RC0603FR-071KL']}.${index}`] = [-24 + (index % 4) * 3, -9 - Math.floor(index / 4) * 3, 90]
+  const near = [[-10, 5], [-10, -1], [6, 5], [6, -1], [-4, 10], [1, 10]]
+  near.forEach(([x, y], index) => (pieces[`${keys['GRM155R71H104KE14D']}.${index}`] = [x, y, index < 4 ? 90 : 0]))
+  await api('PUT', 'projects/2/tray', {
+    board: { shape: 'rectangle', width: 60, height: 40 },
+    pieces,
+    sizes: { [keys['SD card socket']]: [15, 14.5, 1.9] },
+  })
+  await open('/projects/2/tray')
+  // The height comes from the 3D model, so it is there now.
+  await expect(page.getByText('× 1.51 mm')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Loading 3D models')).toBeHidden({ timeout: 30_000 })
+  await shot(page, 'tray')
 
   // On a phone
   await page.setViewportSize({ width: 390, height: 844 })

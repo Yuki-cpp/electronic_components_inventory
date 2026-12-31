@@ -539,6 +539,37 @@ def draw_footprint(root):
     return drawing.view()
 
 
+def measure_footprint(data):
+    """Return the room that a footprint takes: {'x', 'y', 'width', 'height'}, with Y growing downwards.
+
+    That is its courtyard. Without one, it is around the pads and the body.
+    """
+    data = EMBEDDED_RE.sub(b'', data)
+    if len(data) > MAX_SIZE:
+        raise KicadError('it is too large for a preview.')
+    courtyard, body = Drawing(), Drawing()
+    try:
+        for item in parse(data)[2:]:
+            if not isinstance(item, list) or not item:
+                continue
+            layer = unquote(children(item, 'layer')[0][1]) if children(item, 'layer') else ''
+            if item[0] == 'pad':
+                draw_pad(body, item)
+            elif item[0].startswith('fp_') and not item[0].startswith('fp_text') and layer in ('F.CrtYd', 'F.Fab'):
+                drawing = courtyard if layer == 'F.CrtYd' else body
+                draw_graphic(drawing, item, item[0][3:], 'fab', line_width(item, FOOTPRINT_LINE), lambda at: at)
+    except (ValueError, IndexError, TypeError, AttributeError, OverflowError) as error:
+        if isinstance(error, KicadError):
+            raise
+        raise KicadError('its contents are damaged.') from None
+    drawing = courtyard if courtyard.shapes else body
+    if not drawing.shapes:
+        raise KicadError('it holds nothing that could be drawn.')
+    (left, top), (right, bottom) = drawing.low, drawing.high
+    box = {'x': left, 'y': top, 'width': right - left, 'height': bottom - top}
+    return {key: round(value, 3) for key, value in box.items()}
+
+
 def draw_graphic(drawing, item, kind, style, width, place):
     """Draw a line, rectangle, circle, arc, polygon or curve. place moves its points to where they belong."""
     fill = fill_of(item)

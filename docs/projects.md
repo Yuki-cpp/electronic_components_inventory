@@ -6,7 +6,7 @@ Projects have their own group in the menu, next to the inventory. It lists up to
 away. The **Home** page shows them with what runs low. **All projects** lists every project with its first photo, its status and whether
 the stock is enough to build it. **New project** starts one.
 
-Each project has these tabs: **Parts**, **Diagram**, **Power**, **Connections**, **Companions**, **Pins** and **Calculators**.
+Each project has these tabs: **Parts**, **Diagram**, **Power**, **Connections**, **Companions**, **Pins**, **3D tray** and **Calculators**.
 
 ![The projects, each with its status and whether the stock is enough](screenshots/projects.png)
 
@@ -101,12 +101,35 @@ The same function on two pins is only mentioned, since that can be on purpose. I
 each has a plan of its own. A chip without a symbol needs one first: see [KiCad files](kicad.md). How much the app knows about
 other functions depends on the symbol: those of the KiCad library often list them, others mostly do not.
 
+## Try the parts on a board
+
+![The parts of a project in 3D, some on a board and the others in the tray in front of it](screenshots/tray.png)
+
+The **3D tray** tab shows the parts of one unit side by side at their true size, to judge whether they fit before you draw a
+layout. Choose the size of the board, as a rectangle or round, or one of the usual sizes. Then drag parts from the tray onto
+the board, or choose **Arrange on the board** to give every part that is still in the tray a place. **Does it fit?** counts
+the parts that overlap or stick out over the edge, and tells how much of the board the parts cover. Leave room for traces:
+the app does not plan any.
+
+- Drag beside the parts to turn the picture, and scroll or pinch to zoom. **Top** and **Side** look straight at it.
+- Click a part to turn it or to put it back. With the keyboard, the arrow keys move it, R turns it and Delete puts it back.
+- Drag a part off the board to put it back in the tray.
+
+The size of a part comes from the best that the app knows, and the list says which one it is:
+
+1. the room of its footprint, and its own 3D model, if it has [KiCad files](kicad.md)
+2. the size that you entered with the ruler button
+3. the typical size of its package, such as 0603, SOT-23 or 48-LQFP, read from its size or description
+4. otherwise a see-through block with a question mark, until you enter the size
+
+The app saves the board and the places by itself. With hundreds of pieces, the tray shows the first 400.
+
 ## Copy a project
 
 The copy button beside **Edit** makes a new project from this one, such as for the next version of a board. It gets the
-parts, the diagram, the power budget, the connections, the companions, the pin plan, the notes, the links and the photos and
-files, and starts as an idea. The builds stay with the old project. Then [compare the two](#compare-two-versions). Its name ends
-in "(copy)", which you can change with **Edit**. An [agent](agents.md) can copy a project
+parts, the diagram, the power budget, the connections, the companions, the pin plan, the 3D tray, the notes, the links and the
+photos and files, and starts as an idea. The builds stay with the old project. Then [compare the two](#compare-two-versions). Its
+name ends in "(copy)", which you can change with **Edit**. An [agent](agents.md) can copy a project
 too.
 
 ## Compare two versions

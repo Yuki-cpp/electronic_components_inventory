@@ -42,6 +42,7 @@ import { SetupPage, SignInPage } from '@/pages/sign-in'
 // With the previews, which no other page needs at once.
 const AdjustModelPage = lazy(() => import('@/pages/adjust-model'))
 const PinsPage = lazy(() => import('@/pages/pins'))
+const ProjectTrayPage = lazy(() => import('@/pages/project-tray'))
 const ComparePage = lazy(() => import('@/pages/compare'))
 
 export function App() {
@@ -134,6 +135,14 @@ function SignedIn() {
           }
         />
         <Route path="/projects/:id/companions" element={<ProjectCompanionsPage />} />
+        <Route
+          path="/projects/:id/tray"
+          element={
+            <Suspense>
+              <ProjectTrayPage />
+            </Suspense>
+          }
+        />
         <Route path="/projects/:id/calculators" element={<ProjectCalculatorsPage />} />
         <Route path="/projects/:id/profile" element={<ProjectProfilePage />} />
         <Route path="/calculators" element={<CalculatorsPage />} />

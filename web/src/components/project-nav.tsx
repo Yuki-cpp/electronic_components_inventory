@@ -1,5 +1,6 @@
 /** The pages of a project, as tabs under its name, so that each is one click away. */
 import {
+  BoxIcon,
   CableIcon,
   CalculatorIcon,
   ClipboardListIcon,
@@ -21,6 +22,7 @@ const TABS: { path: string; label: string; icon: LucideIcon }[] = [
   { path: '/connections', label: 'Connections', icon: CableIcon },
   { path: '/companions', label: 'Companions', icon: PuzzleIcon },
   { path: '/pins', label: 'Pins', icon: CpuIcon },
+  { path: '/tray', label: '3D tray', icon: BoxIcon },
   { path: '/calculators', label: 'Calculators', icon: CalculatorIcon },
 ]
 
