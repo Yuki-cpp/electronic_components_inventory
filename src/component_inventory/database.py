@@ -395,6 +395,39 @@ def init_db(db):
             covered_by INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
             PRIMARY KEY (line_id, companion_key)
         );
+        -- The parts of a project that talk to each other: an I2C or SPI bus, a UART or single signals.
+        CREATE TABLE IF NOT EXISTS project_connections (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            -- i2c, spi, uart or other
+            kind TEXT NOT NULL,
+            speed_khz INTEGER
+        );
+        -- The chips on a connection. Each piece of a line of the project is on it by itself, from 1.
+        CREATE TABLE IF NOT EXISTS connection_parts (
+            connection_id INTEGER NOT NULL REFERENCES project_connections(id) ON DELETE CASCADE,
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            piece INTEGER NOT NULL DEFAULT 1,
+            role TEXT NOT NULL,
+            -- The I2C address that the user chose, such as 0x68.
+            address TEXT NOT NULL DEFAULT '',
+            -- The voltage of its signals, if the user typed one, and otherwise the input whose rail sets it.
+            voltage_v TEXT,
+            input_key TEXT NOT NULL DEFAULT '',
+            -- The level shifter or multiplexer between it and the others, and its channel there.
+            through_id INTEGER REFERENCES project_parts(id) ON DELETE SET NULL,
+            channel INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (connection_id, line_id, piece)
+        );
+        -- The resistors that pull up an I2C bus, on the side of the controller or behind a shifter or multiplexer.
+        CREATE TABLE IF NOT EXISTS connection_pullups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            connection_id INTEGER NOT NULL REFERENCES project_connections(id) ON DELETE CASCADE,
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            through_id INTEGER REFERENCES project_parts(id) ON DELETE CASCADE,
+            channel INTEGER NOT NULL DEFAULT 0
+        );
         -- Words that group parts across categories, such as "audio" or "for the robot".
         CREATE TABLE IF NOT EXISTS part_tags (
             component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -464,6 +497,9 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_build_parts_component ON build_parts(component_id);
         CREATE INDEX IF NOT EXISTS idx_project_inputs_rail ON project_inputs(rail_id);
         CREATE INDEX IF NOT EXISTS idx_project_companions_project ON project_companions(project_id);
+        CREATE INDEX IF NOT EXISTS idx_project_connections_project ON project_connections(project_id);
+        CREATE INDEX IF NOT EXISTS idx_connection_parts_line ON connection_parts(line_id);
+        CREATE INDEX IF NOT EXISTS idx_connection_pullups_connection ON connection_pullups(connection_id);
         CREATE INDEX IF NOT EXISTS idx_project_blocks_project ON project_blocks(project_id);
         CREATE INDEX IF NOT EXISTS idx_block_parts_line ON block_parts(line_id);
         CREATE INDEX IF NOT EXISTS idx_block_links_from ON block_links(from_block);

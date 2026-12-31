@@ -40,6 +40,7 @@ export interface Connection {
   name: string
   kind: 'i2c' | 'spi' | 'uart' | 'other'
   parts: { line_id: number; piece: number; part_number: string; role: string }[]
+  checks: { level: 'problem' | 'warning' | 'unknown'; text: string }[]
 }
 
 export interface Diagram {
@@ -131,6 +132,9 @@ export interface Wire {
 
 const isBetween = (wire: Wire, { from_block, to_block }: BlockLink) =>
   (wire.from === from_block && wire.to === to_block) || (wire.from === to_block && wire.to === from_block)
+
+/** What the connection check found wrong, without what it does not know yet. */
+export const problemsOf = (wire: Wire) => wire.bus?.checks.filter(({ level }) => level !== 'unknown') ?? []
 
 /** The block that a piece of a line is in. The blocks take the pieces in the order they were made. */
 export function blockOf(blocks: Block[], line: number, piece: number) {

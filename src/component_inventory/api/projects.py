@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 from flask import Blueprint, request, send_file
 
 from ..blocks import fill_block, find_block, list_places, put_back, trim_blocks
+from ..connections import restore_line, save_of_line
 from ..database import get_db
 from ..forms import whole_number
 from ..part_data import FIELDS, KIND_OF, DataError, describe_kinds, value_input, value_text
@@ -321,7 +322,8 @@ def plain_amount(value):
 def restore_power(db, project_id, line_id, saved):
     """Bring back what a part that was removed had in the power budget: its parameters, inputs and rails."""
     rails = {rail['id'] for rail in list_rails(project_id)}
-    saved = {key: value for key, value in saved.items() if isinstance(value, dict if key == 'params' else list)}
+    texts = ('params', 'connections')
+    saved = {key: value for key, value in saved.items() if isinstance(value, dict if key in texts else list)}
     for rail_id in saved.get('made_rails', []):
         if isinstance(rail_id, int) and rail_id in rails:
             take_over_rail(db, project_id, rail_id, line_id)
@@ -353,6 +355,7 @@ def restore_power(db, project_id, line_id, saved):
         if owner in lines and covered_by in lines and owner != covered_by:
             set_covered(db, owner, row['key'], covered_by)
     put_back(db, project_id, line_id, saved.get('blocks'))
+    restore_line(db, project_id, line_id, saved.get('connections'))
     params = saved.get('params')
     if isinstance(params, dict):
         clean = {key: value for key, value in params.items() if isinstance(key, str) and isinstance(value, str)}
@@ -453,6 +456,7 @@ def remove_part(project_id, line_id):
         if line_id in (owner, by)
     ]
     blocks = list_places(db, line_id)
+    connections = save_of_line(db, line_id)
     db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
     touch(db, project_id)
     db.commit()
@@ -470,6 +474,7 @@ def remove_part(project_id, line_id):
             'skipped': skipped,
             'covers': covers,
             'blocks': blocks,
+            'connections': connections,
         },
     }
 

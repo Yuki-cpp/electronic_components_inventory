@@ -1,4 +1,5 @@
-"""Copying a project, such as for a second version of a board, with its parts, power, companions, notes and files."""
+"""Copying a project, such as for a second version of a board, with its parts, power, companions, connections, notes and
+files."""
 
 from datetime import UTC, datetime
 
@@ -76,6 +77,14 @@ def copy_project(db, project_id, name):
                     if row['covered_by'] is None:
                         continue
                 insert(db, table, row)
+    for row in rows_of(db, 'project_connections', 'project_id', project_id):
+        old = row.pop('id')
+        new_connection = insert(db, 'project_connections', {**row, 'project_id': new_id})
+        for table in ('connection_parts', 'connection_pullups'):
+            for part in rows_of(db, table, 'connection_id', old):
+                part.pop('id', None)
+                part |= {'line_id': lines[part['line_id']], 'through_id': lines.get(part['through_id'])}
+                insert(db, table, {**part, 'connection_id': new_connection})
     blocks = {}
     for row in rows_of(db, 'project_blocks', 'project_id', project_id):
         old = row.pop('id')

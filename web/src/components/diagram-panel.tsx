@@ -1,5 +1,5 @@
 /** Beside the block diagram: what is chosen in it, and the parts that can go in its blocks. */
-import { ExternalLinkIcon, GripVerticalIcon, LinkIcon, PlusIcon, SearchIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { ExternalLinkIcon, GripVerticalIcon, LinkIcon, PlusIcon, SearchIcon, Trash2Icon, TriangleAlertIcon, XIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
@@ -12,7 +12,7 @@ import { QuantityInput } from '@/components/quantity-input'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { leftOver, LINK_KINDS, type Block, type BlockKind, type LinkKind, type Wire } from '@/lib/diagram'
+import { leftOver, LINK_KINDS, problemsOf, type Block, type BlockKind, type LinkKind, type Wire } from '@/lib/diagram'
 import { useDebounced } from '@/lib/hooks'
 import { MAX_PER_UNIT } from '@/lib/projects'
 import { usePartList } from '@/lib/queries'
@@ -200,6 +200,11 @@ export function WirePanel({ project, wire, names, onChange, onChips, onDelete, o
               </li>
             ))}
           </ul>
+          {problemsOf(wire).map(({ text }) => (
+            <p key={text} className="flex items-start gap-2 text-sm text-destructive">
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> <span className="min-w-0 wrap-anywhere">{text}</span>
+            </p>
+          ))}
           <PageLink to={`/projects/${project}/connections`}>Change and check it under Connections</PageLink>
         </>
       )}
