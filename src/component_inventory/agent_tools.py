@@ -16,9 +16,9 @@ from pypdf.errors import PyPdfError
 
 from .api.blocks import add_blocks, add_link, move_pieces
 from .api.common import ApiError, is_yes, read_form
+from .api.conductors import project_widths, save_lengths, save_options
 from .api.connections import apply_fix, change_connection, delete_connection, new_connection, save_part
 from .api.connections import remove_part as take_off_connection
-from .api.conductors import project_widths, save_lengths, save_options
 from .api.parts import adjust, list_attachments, read_tags, save_tags
 from .api.pins import read_piece, set_pins
 from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
@@ -44,10 +44,10 @@ from .blocks import LINK_KINDS, list_blocks, list_links, list_power
 from .calculators import CALCULATORS
 from .calculators import calculate as run_calculator
 from .categories import show_category
-from .connections import BUS_ROLES, SIGNAL_ROLES, look_at_project
-from .connections import KINDS as CONNECTIONS
 from .conductors import CABLE_USES, COPPER_WEIGHTS, STANDARDS
 from .conductors import calculate as run_width_calculator
+from .connections import BUS_ROLES, SIGNAL_ROLES, look_at_project
+from .connections import KINDS as CONNECTIONS
 from .database import get_db
 from .exchange import export_parts as save_parts
 from .forms import whole_number
