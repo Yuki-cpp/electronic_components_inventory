@@ -69,7 +69,7 @@
   background-image: radial-gradient(var(--dots) 1px, transparent 1.2px);
   background-size: 20px 20px;
 }
-:root[data-look='sketch'] :is(section, li, dl > div, ul, table, form, fieldset, div):is(.rounded-xl, .rounded-lg).border,
+:root[data-look='sketch'] :is(section, li, dl > div, dl > a, ul, table, form, fieldset, div):is(.rounded-xl, .rounded-lg).border,
 :root[data-look='sketch'] [data-slot='card'],
 :root[data-look='sketch'] :is([data-slot='dialog-content'], [data-slot='popover-content'], [data-slot='dropdown-menu-content']),
 .look-preview[data-look='sketch'] .look-card {
@@ -599,12 +599,12 @@
 :root[data-look='cloud'] [data-slot='sidebar-inset'] {
   background-attachment: fixed;
 }
-:root[data-look='cloud'] :is(section, li, dl > div, ul, form, table, div, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:not(.border-dashed),
+:root[data-look='cloud'] :is(section, li, dl > div, dl > a, ul, form, table, div, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:not(.border-dashed),
 .look-preview[data-look='cloud'] .look-card {
   border-color: transparent;
   box-shadow: var(--shade);
 }
-:root[data-look='cloud'] :is(section, li, dl > div, ul, form, div):is(.rounded-xl, .rounded-lg).border:is(.bg-muted\/30, .bg-muted\/40, :not([class*='bg-'])):not(.border-dashed) {
+:root[data-look='cloud'] :is(section, li, dl > div, dl > a, ul, form, div):is(.rounded-xl, .rounded-lg).border:is(.bg-muted\/30, .bg-muted\/40, :not([class*='bg-'])):not(.border-dashed) {
   background-color: var(--card);
 }
 /* A card in a card lies flat. */

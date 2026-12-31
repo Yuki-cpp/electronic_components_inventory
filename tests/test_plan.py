@@ -1,5 +1,7 @@
 """Planning several projects at once, and copying a project."""
 
+import sqlite3
+from contextlib import closing
 from unittest.mock import patch
 
 from helpers import AppTestCase
@@ -56,6 +58,25 @@ class PlanTests(AppTestCase):
         self.assertIn('at least one project', self.plan(status=400)['error'])
         self.assertIn('from 1 to', self.plan((self.lamp, 0), status=400)['error'])
         self.assertIn('no longer there', self.plan((999, 1), status=400)['error'])
+
+    def test_only_whole_numbers_of_units_are_planned(self):
+        for units in (2.7, float('inf'), 10**30, True, '1.5', None):
+            with self.subTest(units):
+                self.assertIn('whole number of units', self.plan((self.lamp, units), status=400)['error'])
+        self.assertIn('whole number of units', self.plan((10**30, 1), status=400)['error'])
+        self.assertEqual(self.plan((self.lamp, 2.0))['projects'][0]['units'], 2)
+
+    def test_what_is_on_order_is_not_priced_as_missing(self):
+        with closing(sqlite3.connect(self.database)) as db:
+            db.execute("INSERT INTO order_marks VALUES ('MCU', 2, 'digikey', '2026-12-01')")
+            db.commit()
+        with patch('component_inventory.api.plan.look_up_prices', return_value=({}, [])) as look_up:
+            for units, wanted in ((5, []), (6, [('MCU', 1), ('R10K', 14)])):
+                look_up.reset_mock()
+                self.call('POST', 'plan/prices', None, {'projects': [{'id': self.lamp, 'units': units}]})
+                found = look_up.call_args.args[0] if look_up.called else []
+                priced = sorted((item['part_number'], item['quantity']) for item in found)
+                self.assertEqual([row for row in priced if row[0] == 'MCU'], wanted[:1])
 
     def test_the_cost_of_what_is_missing_is_looked_up(self):
         found = {'rows': [], 'suppliers': {}, 'can_compare': True}

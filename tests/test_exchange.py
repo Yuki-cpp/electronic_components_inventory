@@ -328,3 +328,100 @@ class ExchangeTests(AppTestCase):
         self.send('import', self.changed(edit, ['U1']), choices={'U1': {'action': 'replace', 'stock': 'keep'}})
         first = self.rows("SELECT id FROM part_companions WHERE part_id = 'R1'")[0]['id']
         self.assertEqual(self.rows('SELECT companion_key FROM skipped_companions'), [{'companion_key': str(first)}])
+
+    def regulator(self, name, volts):
+        """Add a source with datasheet values, which make a rail in the projects that use it."""
+        self.add_part(name, description='CONN RCPT USB2.0 TYPE-C 24POS', category='Connectors - USB')
+        self.call('PUT', 'part/values', data={'kind': 'source', 'values': {'source_v': volts}}, id=name)
+
+    def rail_names(self, project):
+        return [rail['name'] for rail in self.get(f'projects/{project}/power')['rails']]
+
+    def test_the_rails_of_projects_follow_the_values_of_a_file(self):
+        self.regulator('USB', '5')
+        project = self.post('projects', {'name': 'Board'})['id']
+        self.post(f'projects/{project}/parts', {'parts': [{'component_id': 'USB', 'quantity': 1}]})
+        self.assertEqual(self.rail_names(project), ['5 V'])
+
+        def edit(data):
+            for row in data['parts'][0]['part_values']:
+                if row['name'] == 'source_v':
+                    row['value'] = '9'
+
+        content = self.changed(edit, ['USB'])
+        self.send('import', content, choices={'USB': {'action': 'replace', 'stock': 'keep'}})
+        self.assertEqual(self.rail_names(project), ['9 V'])
+
+    def test_a_part_that_a_project_waits_for_makes_its_rail_when_it_is_added(self):
+        self.regulator('USB', '5')
+        content = self.export(ids=['USB'])
+        self.fresh()
+        project = self.post('projects', {'name': 'Board'})['id']
+        self.post(f'projects/{project}/parts', {'parts': [{'part_number': 'USB', 'quantity': 1}]})
+        self.assertEqual(self.rail_names(project), [])
+        self.send('import', content, choices={})
+        self.assertEqual(self.rail_names(project), ['5 V'])
+
+    def test_a_large_file_can_have_a_choice_for_each_part(self):
+        data = json.loads(self.export(ids=['R1']))
+        [part] = data['parts']
+        ids = [f'PART-WITH-A-LONG-NUMBER-{number:05d}' for number in range(6000)]
+        # A choice for parts that are not in the file changes nothing, so that the test stays quick.
+        choices = {name: {'action': 'add', 'stock': 'add'} for name in ids}
+        self.assertGreater(len(json.dumps(choices)), 400_000)
+        choices |= {f'{name}-B': {'action': 'add', 'stock': 'add'} for name in ids}
+        part['components'][0]['id'] = 'NEW'
+        self.assertEqual(self.send('import', json.dumps(data).encode(), choices=choices)['added'], 1)
+
+    def test_damaged_files_are_refused_with_a_message(self):
+        def set_id(data):
+            data['parts'][0]['components'][0]['id'] = 'X\ud800'
+
+        def set_description(data):
+            data['parts'][0]['components'][0]['description'] = '\ud800'
+
+        def set_field(data):
+            data['parts'][0]['component_fields'] = [{'name': 'Maker', 'value': '\ud800'}]
+
+        for edit in (set_id, set_description, set_field):
+            with self.subTest(edit.__name__):
+                content = self.changed(edit, ['R1'])
+                self.assertIn('error', self.send('review', content, 400))
+                self.assertIn('error', self.send('import', content, 400, choices={}))
+        self.assertIn('not a file of parts', self.send('review', b'[' * 200_000, 400)['error'])
+
+    def test_files_and_fields_that_the_app_could_not_read_are_left_out(self):
+        def edit(data):
+            [part] = data['parts']
+            part['components'][0]['id'] = 'NEW'
+            part['component_fields'] = [{'name': 1, 'value': 2}, {'name': 'Maker', 'value': 'B'}]
+            part['component_datasheet'] = [{'content': 'text'}]
+            part['cad_sources'] = [{'source': 'Mine', 'is_used': 1}]
+            model = {'source': 'Mine', 'kind': 'model', 'filename': 'a.step', 'content': {'base64': 'YQ=='}}
+            part['component_cad'] = [model, {**model, 'kind': 'symbol', 'content': 'text'}]
+            part['component_placement'] = [{'source': 'Mine', 'placement': '{{'}]
+
+        self.send('import', self.changed(edit, ['R1']), choices={})
+        part = self.part('NEW')
+        self.assertFalse(part['has_datasheet'])
+        self.assertEqual(part['custom_fields'], [{'name': 'Maker', 'value': 'B'}])
+        self.assertEqual(self.rows('SELECT kind FROM component_cad'), [{'kind': 'model'}])
+        self.assertEqual(self.rows('SELECT * FROM component_placement'), [])
+
+    def test_keeping_a_part_never_gives_it_more_tags_than_it_can_have(self):
+        self.call('PUT', 'part/marks', data={'tags': [f'mine {number}' for number in range(18)]}, id='R1')
+
+        def edit(data):
+            data['parts'][0]['part_tags'] = [{'tag': 'MINE 1'}, *({'tag': f'new {number}'} for number in range(9))]
+
+        self.send('import', self.changed(edit, ['R1']), choices={'R1': {'action': 'keep', 'stock': 'keep'}})
+        tags = self.part('R1')['tags']
+        self.assertEqual((len(tags), 'new 1' in tags, 'MINE 1' in tags), (20, True, False))
+        self.call('PUT', 'part/marks', data={'tags': tags}, id='R1')
+
+    def test_a_mark_that_differs_is_shown_as_yes_or_no(self):
+        def edit(data):
+            data['parts'][0]['components'][0]['is_favorite'] = 1
+
+        [part] = self.send('review', self.changed(edit, ['R1']))['parts']
+        self.assertEqual(part['differences'], [{'field': 'Favorite', 'mine': 'No', 'theirs': 'Yes'}])

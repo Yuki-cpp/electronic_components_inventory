@@ -123,17 +123,16 @@ export function layoutFlow(flow: Pick<PowerFlow, 'nodes' | 'links'>, width: numb
     links.filter((row) => columnOf(byId.get(row.source)!) < column && column < columnOf(byId.get(row.target)!))
   let height = 0
   columns.forEach((nodes, column) => {
-    // Parts sit next to the rail that feeds them, so that few bands cross. The heat comes last.
+    // Parts sit where the band from the rail that feeds them arrives, so that few bands cross. The heat comes last.
     const order = (node: FlowNode) => {
       if (node.kind === 'heat') return Number.MAX_SAFE_INTEGER
       const from = links.find(({ target }) => target === node.id)
-      const above = from ? placed.get(from.source) : undefined
-      return above ? above.y : 0
+      return from ? (through.get(key(from))!.at(-1)?.y ?? placed.get(from.source)!.y) : 0
     }
     const sorted = column === 0 ? nodes : [...nodes].sort((a, b) => order(a) - order(b) || value(b) - value(a))
     let y = 0
     const from = (row: FlowLink) => through.get(key(row))!.at(-1)?.y ?? placed.get(row.source)!.y
-    const skipping = passing(column).sort((a, b) => from(a) - from(b))
+    const skipping = passing(column).sort((a, b) => from(a) - from(b) || b.power_w - a.power_w)
     const pass = (row: FlowLink) => {
       through.get(key(row))!.push({ x: column * step, y })
       y += bandOf(row) + GAP

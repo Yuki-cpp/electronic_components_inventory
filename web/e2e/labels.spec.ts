@@ -45,3 +45,21 @@ test('only the labels are printed, at their real size, a sheet to a page', async
   // 40.6 mm from one label to the next, as on the sheet. A millimeter is 96 / 25.4 pixels.
   expect((second - first) / (96 / 25.4)).toBeCloseTo(40.6, 0)
 })
+
+test('the text of a label fits on it, in each size', async ({ page, open }) => {
+  await open('/labels')
+  for (const size of ['38 × 21 mm, 65 on an A4 sheet', '63.5 × 38.1 mm, 21 on an A4 sheet', '62 × 29 mm, on a roll']) {
+    await page.getByLabel('Label size').selectOption(size)
+    await expect(page.getByLabel('Label of SS14')).toBeVisible()
+    const cut = await page.getByLabel(/^Label of /).evaluateAll((labels) =>
+      labels
+        .filter((label) => {
+          const text = label.lastElementChild!
+          // A browser rounds the height of its lines, so a pixel more is not cut.
+          return text.scrollHeight > text.clientHeight + 1 || text.scrollHeight > label.clientHeight
+        })
+        .map((label) => label.getAttribute('aria-label')),
+    )
+    expect(cut, size).toEqual([])
+  }
+})

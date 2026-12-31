@@ -58,6 +58,16 @@ describe('the layout of a power flow', () => {
     expect(bandPath(can)).toContain(`L${ldo.x + 14},${can.through[0].y}`)
   })
 
+  it('puts the parts in the order in which their bands arrive, so that those do not cross', () => {
+    const rails = [node('bat', 'source', 3), node('usb', 'source', 1), node('buck', 'rail', 1), node('ldo', 'rail', 0.5)]
+    const parts = [node('small', 'part', 0.1), node('usb-part', 'part', 1), node('large', 'part', 1.9), node('buck-part', 'part', 0.5), node('ldo-part', 'part', 0.5)]
+    const flows = [link('bat', 'small', 0.1), link('usb', 'usb-part', 1), link('bat', 'large', 1.9), link('bat', 'buck', 1), link('buck', 'ldo', 0.5), link('buck', 'buck-part', 0.5), link('ldo', 'ldo-part', 0.5)]
+    const layout = layoutFlow({ nodes: [...rails, ...parts], links: flows }, 900)
+    const arriving = layout.links.filter(({ through }) => through.length).sort((a, b) => a.through.at(-1)!.y - b.through.at(-1)!.y)
+    expect(arriving).toHaveLength(4)
+    for (let index = 1; index < arriving.length; index++) expect(arriving[index].y1).toBeGreaterThan(arriving[index - 1].y1)
+  })
+
   it('cuts a label that would not fit', () => {
     expect(fitText('AMS1117-3.3', 176)).toBe('AMS1117-3.3')
     const cut = fitText('TINY-SENSOR-WITH-A-VERY-LONG-PART-NUMBER-INDEED', 176)

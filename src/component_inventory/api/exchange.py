@@ -16,6 +16,8 @@ bp = Blueprint('exchange', __name__, url_prefix='/api/exchange')
 
 # Datasheets and 3D models can make a file large.
 MAX_FILE = 512 * 1024 * 1024
+# The choices for as many parts as a file can have. Without this, about 8,000 parts would be too many.
+MAX_CHOICES = 32 * 1024 * 1024
 BEFORE_IMPORT = backups.BEFORE_IMPORT
 
 
@@ -52,6 +54,7 @@ def export():
 
 def read_upload():
     request.max_content_length = MAX_FILE
+    request.max_form_memory_size = MAX_CHOICES
     upload = request.files.get('file')
     if upload is None:
         raise ApiError('Choose a file of parts.')

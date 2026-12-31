@@ -1,5 +1,20 @@
 import { expect, test } from './fixtures'
 
+test('the new pages fit on a phone', async ({ page, open }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const [path, heading] of [
+    ['/statistics', 'Used in most projects'],
+    ['/labels', 'Labels for parts'],
+    ['/projects/plan', 'Plan several projects'],
+    ['/parts/from-file', 'Parts from a file'],
+  ]) {
+    await open(path)
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+    if (path === '/labels') await expect(page.getByLabel('Label of SS14')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), path).toBe(0)
+  }
+})
+
 test('the statistics count the parts and list the latest changes, which can be undone', async ({ page, open }) => {
   await open('/parts')
   await page.request.post(new URL('/api/parts', page.url()).href, {

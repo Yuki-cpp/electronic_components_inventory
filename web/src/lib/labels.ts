@@ -65,6 +65,19 @@ export const SIZES: LabelSize[] = [
   { key: 'roll', name: '62 × 29 mm, on a roll', width: 62, height: 29, columns: 1, rows: 1, top: 0, left: 0, gap: 0, isRoll: true },
 ]
 
+/** The text of a label: how large its title and its other lines are, in millimeters, and how many lines each can take. */
+export function labelText(title: string, size: LabelSize) {
+  const isSmall = size.height < 25
+  const font = isSmall ? 2.4 : 3.2
+  const titleFont = isSmall ? 2.9 : 4
+  // Beside the code, which is as wide as the label is high, less the margin of 1.5 mm around both and between them.
+  const room = size.width - (size.height - 3) - 4.5
+  const titleLines = Math.min(Math.ceil(title.length / Math.floor(room / (titleFont * 0.66))), 3)
+  // The first line after the title gets what is left, and the last one, the storage location, always has its own.
+  const free = size.height - 3 - titleLines * titleFont * 1.25 - font * 1.25
+  return { font, titleFont, titleLines, detailLines: Math.max(Math.min(Math.floor(free / (font * 1.25)), 2), 1) }
+}
+
 /** The labels in sheets of paper, each sheet as many as fit on it. On a roll, each label is a page of its own. */
 export function sheets<T>(items: T[], size: LabelSize): T[][] {
   const perSheet = size.columns * size.rows

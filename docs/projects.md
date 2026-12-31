@@ -81,8 +81,8 @@ of projects shows what they need together:
    share it.
 
 **Add what is missing to the refill list** puts what is short on the [refill list](refill.md), leaving out what is on order
-already. **Price what is missing** and **Price everything** look up what those parts cost at DigiKey and Mouser, if you
-connected them.
+already. **Price what is missing** looks up what those parts cost at DigiKey and Mouser, if you connected them, and **Price
+everything** what all parts cost, as if you had none.
 
 ## Delete and restore
 

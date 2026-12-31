@@ -22,6 +22,8 @@ from ..part_list import (
 )
 from ..parts import (
     MAX_DELETED_PARTS,
+    MAX_TAG,
+    MAX_TAGS,
     add_related_data,
     find_by_part_number,
     find_components,
@@ -243,10 +245,6 @@ def undo_stock_change():
     if quantity is None:
         raise ApiError('That change cannot be undone, because the stock would be less than zero or too large.')
     return {'message': 'The change was undone.', 'quantity': quantity}
-
-
-MAX_TAG = 40
-MAX_TAGS = 20
 
 
 def read_tags(values):

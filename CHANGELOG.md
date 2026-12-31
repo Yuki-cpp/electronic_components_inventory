@@ -22,7 +22,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Parts in a file:** save the parts you tick, those the list shows, or all of them under Settings, to a file with every detail,
   and optionally their datasheets, KiCad files and stock history. **Parts from a file** in the menu adds such a file to another
   inventory. It first shows which parts are new, which you have already and how those differ, field by field. For each one you
-  choose to keep yours, take the one of the file or add it under a new ID, and whether to add the stock together. A backup is
+  choose to keep yours, take the one of the file or add it under a new ID, and whether to add the stock together. The rails
+  of your projects follow the values that come with a part. A backup is
   made just before, and the added stock can be undone in the part's history. Agents can read parts in this format with
   `export_parts`.
 - **Tags, favorites and reviews:** give a part tags such as "audio" or "robot arm", star your favorites, and mark parts whose
@@ -41,8 +42,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in a file of parts. Only pictures and PDFs open in the browser; anything else is downloaded.
 - **Plan several projects:** choose projects and how many of each to build, and see what they need together. They share the
   stock, as when you build all of them, and a part that each project alone has enough of but not all of them together is
-  marked. Put what is missing on the refill list in one go, or look up what the missing parts, or all of them, cost at
-  DigiKey and Mouser. Agents can do the same with `get_project_plan` and `refill_for_plan`.
+  marked. Put what is missing on the refill list in one go, or look up what the missing parts that are not on
+  order yet, or all of them, cost at DigiKey and Mouser. Agents can do the same with `get_project_plan` and `refill_for_plan`.
 - **Copy a project:** start a new version of a board from an old one, with its parts, power, companions, notes and files. Its
   builds stay with the old one. Agents can do it with `copy_project`.
 

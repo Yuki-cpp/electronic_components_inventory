@@ -10,7 +10,7 @@ import { LoadingRows, Page, PageHeader, Problem } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { drawCodes, partCode, placeCode, sheets, SIZES, type LabelSize } from '@/lib/labels'
+import { drawCodes, labelText, partCode, placeCode, sheets, SIZES, type LabelSize } from '@/lib/labels'
 import { groupByLocation } from '@/lib/locations'
 import { usePartList } from '@/lib/queries'
 import { count } from '@/lib/text'
@@ -99,7 +99,7 @@ export function LabelsPage() {
 
 function LabelSheets({ items, codes, size, isCopy = false }: { items: Item[]; codes?: string[]; size: LabelSize; isCopy?: boolean }) {
   return (
-    <div className={isCopy ? 'print-copy' : cn('print:hidden', size.isRoll ? 'grid justify-start gap-[2mm]' : 'space-y-[2mm]')} data-roll={size.isRoll || undefined} aria-label={isCopy ? undefined : 'Labels'} aria-hidden={isCopy || undefined}>
+    <div className={isCopy ? 'print-copy' : cn('min-w-0 overflow-x-auto print:hidden', size.isRoll ? 'grid justify-start gap-[2mm]' : 'space-y-[2mm]')} data-roll={size.isRoll || undefined} aria-label={isCopy ? undefined : 'Labels'} aria-hidden={isCopy || undefined}>
       {sheets(
         items.map((item, index) => ({ item, index })),
         size,
@@ -129,20 +129,27 @@ function LabelSheets({ items, codes, size, isCopy = false }: { items: Item[]; co
               ) : (
                 <span className="aspect-square h-full shrink-0 animate-pulse bg-neutral-200" aria-hidden />
               )}
-              <span className="min-w-0 leading-tight" style={{ fontSize: size.height < 25 ? '2.4mm' : '3.2mm' }}>
-                <b className="block font-semibold wrap-anywhere" style={{ fontSize: size.height < 25 ? '2.9mm' : '4mm' }}>
-                  {item.title}
-                </b>
-                {item.lines.map((line) => (
-                  <span key={line} className="line-clamp-2 block wrap-anywhere">
-                    {line}
-                  </span>
-                ))}
-              </span>
+              <LabelText item={item} size={size} />
             </div>
           ))}
         </div>
       ))}
     </div>
+  )
+}
+
+function LabelText({ item, size }: { item: Item; size: LabelSize }) {
+  const { font, titleFont, titleLines, detailLines } = labelText(item.title, size)
+  return (
+    <span className="max-h-full min-w-0 overflow-hidden leading-tight" style={{ fontSize: `${font}mm` }}>
+      <b className="line-clamp-3 font-semibold break-all" style={{ fontSize: `${titleFont}mm`, WebkitLineClamp: titleLines }}>
+        {item.title}
+      </b>
+      {item.lines.map((line, index) => (
+        <span key={index} className="line-clamp-1 wrap-anywhere" style={{ WebkitLineClamp: index ? 1 : detailLines }}>
+          {line}
+        </span>
+      ))}
+    </span>
   )
 }

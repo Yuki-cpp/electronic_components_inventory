@@ -4,6 +4,7 @@ Each project alone is checked on its own page, so two projects can count the sam
 they would when both are built.
 """
 
+import re
 from collections import Counter
 
 from .parts import find_components, part_numbers
@@ -12,6 +13,14 @@ from .refill import add_missing
 from .suppliers import SHOPS
 
 MAX_PLANNED = 20
+
+
+def read_whole(value):
+    """Return a whole number of at most 9 digits, or None. 2.5 units are not taken for 2."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    text = '' if isinstance(value, bool) else str(value).strip()
+    return int(text) if re.fullmatch(r'\d{1,9}', text, re.ASCII) else None
 
 
 class PlanError(Exception):
@@ -28,10 +37,9 @@ def read_plan(rows):
     for row in rows:
         if not isinstance(row, dict):
             raise PlanError('Choose at least one project.')
-        try:
-            project_id, units = int(row.get('id')), int(row.get('units', 1))
-        except (TypeError, ValueError):
-            raise PlanError('Each project needs its number and a whole number of units.') from None
+        project_id, units = read_whole(row.get('id')), read_whole(row.get('units', 1))
+        if project_id is None or units is None:
+            raise PlanError('Each project needs its number and a whole number of units.')
         if not 1 <= units <= MAX_UNITS:
             raise PlanError(f'Plan from 1 to {MAX_UNITS:,} units of a project.')
         project = get_project(project_id)
@@ -127,12 +135,12 @@ def refill_plan(rows):
 
 
 def items_to_price(rows, everything=False):
-    """Return the parts of a plan as the refill list has them, to look up their prices: what is missing, or
-    with everything all parts, as if nothing were in stock."""
+    """Return the parts of a plan as the refill list has them, to look up their prices: what is missing and
+    not on order yet, or with everything all parts, as if nothing were in stock."""
     components = {component['id']: component for component in find_components({})[0]}
     items = []
     for index, part in enumerate(plan_projects(rows)['parts']):
-        quantity = part['needed'] if everything else part['missing']
+        quantity = part['needed'] if everything else part['missing'] - part['on_order']
         if quantity <= 0:
             continue
         component = components.get(part['component_id'])

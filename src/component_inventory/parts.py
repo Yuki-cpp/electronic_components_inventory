@@ -38,6 +38,9 @@ PART_TABLES = (
 # letting others use an account, so the app only opens this page for the user.
 COMPONENT_SEARCH_URL = 'https://componentsearchengine.com/search?term='
 MAX_DELETED_PARTS = 20
+# The longest tag, and how many a part can have.
+MAX_TAG = 40
+MAX_TAGS = 20
 # Custom fields that hold the maker's number of a part.
 NUMBER_FIELDS = ('manufacturer part number', 'mpn')
 TEXT_FILTERS = (

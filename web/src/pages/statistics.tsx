@@ -108,7 +108,7 @@ function Figures({ data }: { data: Statistics }) {
         <Tile label="Running low" value={data.running_low} to="/parts?stock=low" note={`${data.out_of_stock} out of stock`} />
         <Tile label="Projects" value={data.projects.total} to="/projects" note={`${data.projects.by_status.building ?? 0} being built`} />
       </dl>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <section aria-labelledby="by-type" className="space-y-3 rounded-xl border bg-card p-4">
           <h2 id="by-type" className="font-semibold">
             Parts by type
@@ -156,7 +156,7 @@ function Figures({ data }: { data: Statistics }) {
         </section>
       </div>
       <Months months={data.months} />
-      <div className="grid items-start gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <TopList title="Used in most projects" rows={data.most_used.map(({ id, description, projects }) => [id, description, count(projects, 'project')])} empty="No part is in a project yet." />
         <TopList title="Largest stock" rows={data.largest_stock.map(({ id, description, quantity }) => [id, description, `${numbers.format(quantity)} pieces`])} empty="No parts yet." />
         <section aria-labelledby="fullest" className="space-y-2 rounded-xl border bg-card p-4 text-sm">
@@ -279,7 +279,7 @@ function ActivityList() {
       <Problem error={error} />
       {data && !data.changes.length && <p className="text-sm text-muted-foreground">No changes yet.</p>}
       {data && data.changes.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border">
+        <div className="relative overflow-x-auto rounded-xl border">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-left text-muted-foreground">
               <tr>

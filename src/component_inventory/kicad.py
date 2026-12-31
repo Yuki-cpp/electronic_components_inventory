@@ -466,6 +466,25 @@ def read_placement(footprint, filename, data):
     return {'offset': read('offset', old), 'scale': read('scale', [1.0] * 3), 'rotate': read('rotate', [0.0] * 3)}
 
 
+def check_placement(form):
+    """Return a placement that the user or a file gives as numbers, or raise KicadError."""
+    placement = {}
+    for tag, low, high, problem in (
+        ('offset', -1000, 1000, 'The position must be between -1000 and 1000 mm.'),
+        ('scale', 0.0001, 10_000, 'The scale must be between 0.0001 and 10,000.'),
+        ('rotate', -360, 360, 'The rotation must be between -360 and 360 degrees.'),
+    ):
+        values = form.get(tag) if isinstance(form, dict) else None
+        is_valid = isinstance(values, list) and len(values) == 3
+        # Python counts True as a number.
+        if not is_valid or not all(
+            type(value) in (int, float) and math.isfinite(value) and low <= value <= high for value in values
+        ):
+            raise KicadError(problem)
+        placement[tag] = [float(value) for value in values]
+    return placement
+
+
 def write_placement(placement):
     return [
         [tag, ['xyz', *(f'{round(value, 6) + 0:.10g}' for value in placement[tag])]]

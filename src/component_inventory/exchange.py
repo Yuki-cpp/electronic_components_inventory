@@ -15,13 +15,14 @@ import sqlite3
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
-from . import __version__
+from . import __version__, kicad
 from .categories import normalize_category
 from .database import get_db
 from .forms import MAX_MINIMUM, MAX_STOCK
 from .part_data import COMPANION_TYPES, FIELDS
-from .parts import link_to_projects
+from .parts import MAX_TAG, MAX_TAGS, link_to_projects
 from .photos import photo_type
+from .power_sources import sync_rails
 from .profiles import ProfileError, read_profile
 from .scripting import check_formula
 from .specs import COMPONENT_TYPES, SPEC_COLUMNS, TEXT_FIELDS
@@ -138,7 +139,7 @@ def read_file(content):
     """Return the parts of a file, each checked, or raise ExchangeError."""
     try:
         data = json.loads(content)
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, RecursionError):
         raise ExchangeError(
             'This is not a file of parts from the app. It must be a .json file that the app saved.'
         ) from None
@@ -170,7 +171,7 @@ def read_part(part, number, known):
         raise ExchangeError(f'Part {number} of the file is damaged.')
     component = {column: raw.get(column) for column in known['components'] if column in raw}
     name = component.get('id')
-    if not isinstance(name, str) or not name.strip() or len(name) > MAX_ID or CONTROL.search(name):
+    if not isinstance(name, str) or not name.strip() or len(name) > MAX_ID or CONTROL.search(name) or not is_text(name):
         raise ExchangeError(f'Part {number} of the file has no usable ID.')
     component['id'] = name.strip()
     label = component['id']
@@ -179,7 +180,7 @@ def read_part(part, number, known):
     for column, value in list(component.items()):
         if column in ('quantity', 'minimum_quantity', 'is_favorite', 'needs_review'):
             continue
-        if value is not None and (not isinstance(value, str) or len(value) > MAX_TEXT):
+        if value is not None and (not is_text(value) or len(value) > MAX_TEXT):
             raise ExchangeError(f'{label} has a {LABELS.get(column, column)} that is not text.')
     for column in NUMBER_COLUMNS:
         if component.get(column) not in (None, ''):
@@ -211,15 +212,18 @@ def read_part(part, number, known):
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             raise ExchangeError(f'{label} is damaged in the file.')
         tables[table] = [read_row(table, row, known[table], label) for row in rows]
+    tables['component_fields'] = [
+        row for row in tables['component_fields'] if all(isinstance(row.get(key), str) for key in ('name', 'value'))
+    ]
     tables['part_values'] = [row for row in tables['part_values'] if is_value(row)]
     tables['part_companions'] = [row for row in tables['part_companions'] if is_companion(row)]
     tables['stock_changes'] = [row for row in tables['stock_changes'] if is_change(row)]
     tags = {}
     for row in tables['part_tags']:
         tag = ' '.join(str(row.get('tag') or '').split())
-        if tag and len(tag) <= 40:
+        if tag and len(tag) <= MAX_TAG:
             tags.setdefault(tag.casefold(), {'tag': tag})
-    tables['part_tags'] = list(tags.values())[:20]
+    tables['part_tags'] = list(tags.values())[:MAX_TAGS]
     profiles = []
     for row in tables['part_profiles'][:1]:
         try:
@@ -234,17 +238,43 @@ def read_part(part, number, known):
         for row in tables['part_files']
         if isinstance(row.get('content'), bytes) and row['content'] and (name := file_name(row.get('filename')))
     ][:MAX_FILES]
+    tables['component_datasheet'] = [
+        row for row in tables['component_datasheet'] if isinstance(row.get('content'), bytes) and row['content']
+    ]
     # The files of a source come with that source, so that none is left without one.
     sources = {str(row.get('source', '')).casefold() for row in tables['cad_sources']}
     tables['component_cad'] = [
         row
         for row in tables['component_cad']
-        if row.get('kind') in ('symbol', 'footprint', 'model') and str(row.get('source', '')).casefold() in sources
+        if row.get('kind') in ('symbol', 'footprint', 'model')
+        and isinstance(row.get('content'), bytes)
+        and str(row.get('source', '')).casefold() in sources
     ]
     tables['component_placement'] = [
-        row for row in tables['component_placement'] if str(row.get('source', '')).casefold() in sources
+        row
+        for row in tables['component_placement']
+        if str(row.get('source', '')).casefold() in sources and is_placement(row.get('placement'))
     ]
     return {'component': component, 'tables': tables}
+
+
+def is_text(value):
+    """Whether it is a text that can be saved. JSON can hold half of a character, which cannot."""
+    if not isinstance(value, str):
+        return False
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def is_placement(text):
+    try:
+        kicad.check_placement(json.loads(text))
+    except (TypeError, ValueError, RecursionError, kicad.KicadError):
+        return False
+    return True
 
 
 def is_usable(value):
@@ -312,6 +342,8 @@ def read_row(table, row, columns, label):
         value = decode(row[column])
         if not (value is None or isinstance(value, (str, int, float, bytes))) or isinstance(value, bool):
             raise ExchangeError(f'{label} is damaged in the file.')
+        if isinstance(value, str) and not is_text(value):
+            raise ExchangeError(f'{label} is damaged in the file.')
         if isinstance(value, str) and len(value) > MAX_TEXT and table not in ('part_profiles', 'component_cad'):
             raise ExchangeError(f'{label} is damaged in the file.')
         found[column] = value
@@ -363,6 +395,8 @@ def differences(own, own_rows, theirs, with_files):
             continue
         mine, other = own.get(column), theirs['component'][column]
         if (mine or None) != (other or None) and str(mine) != str(other):
+            if column in ('is_favorite', 'needs_review'):
+                mine, other = ('Yes' if value else 'No' for value in (mine, other))
             found.append({'field': LABELS.get(column, column), 'mine': show(mine), 'theirs': show(other)})
     compared = ('component_datasheet', 'cad_sources', 'component_cad', 'part_files')
     tables = DETAIL_TABLES + (compared if with_files else ())
@@ -482,6 +516,7 @@ def apply(content, choices, note='', before=None):
 def add_all(db, planned, has_files, note, keep):
     """Add the parts as planned, and keep them or only find out whether they can be added."""
     result = {'added': 0, 'changed': 0, 'skipped': 0, 'copied': 0}
+    touched = []
     taken = {part['component']['id'].casefold() for part, *_rest in planned}
     db.execute('BEGIN IMMEDIATE')
     # A companion can name a part that comes later in the file. Those that never come are let go at the end.
@@ -493,15 +528,19 @@ def add_all(db, planned, has_files, note, keep):
             component = part['component']
             if action == 'skip':
                 result['skipped'] += 1
-            elif action == 'add':
+                continue
+            if action == 'add':
+                touched.append(component['id'])
                 insert_part(db, part, component['id'], note)
                 result['added'] += 1
             elif action == 'copy':
                 copy = free_id(component['id'], taken)
                 taken.add(copy.casefold())
+                touched.append(copy)
                 insert_part(db, part, copy, note)
                 result['copied'] += 1
             else:
+                touched.append(own['id'])
                 update_part(db, part, own, action, stock, has_files, note)
                 result['changed'] += 1
         # Companions may name parts that are not here.
@@ -509,6 +548,7 @@ def add_all(db, planned, has_files, note, keep):
             'UPDATE part_companions SET part_id = NULL WHERE part_id IS NOT NULL '
             'AND part_id NOT IN (SELECT id FROM components)'
         )
+        sync_projects_of(db, touched)
         if not keep:
             # Checked at the end of a change that is kept, but this one is undone.
             if broken_links(db) - known:
@@ -525,6 +565,14 @@ def add_all(db, planned, has_files, note, keep):
         db.rollback()
         raise
     return result
+
+
+def sync_projects_of(db, component_ids):
+    """Update the rails of the projects that use these parts, whose values may be new."""
+    wanted = set(component_ids)
+    rows = db.execute('SELECT project_id, component_id FROM project_parts WHERE component_id IS NOT NULL').fetchall()
+    for project_id in sorted({row['project_id'] for row in rows if row['component_id'] in wanted}):
+        sync_rails(db, project_id)
 
 
 def broken_links(db):
@@ -621,14 +669,14 @@ def update_part(db, part, own, action, stock, has_files, note):
     else:
         # Keep what is there, and add only what the part lacks.
         mine = own_tables(component_id)
-        for table in ('part_values', 'part_tags'):
-            have = {row.get('name', row.get('tag')) for row in mine[table]}
-            insert_rows(
-                db,
-                table,
-                component_id,
-                [row for row in part['tables'][table] if row.get('name', row.get('tag')) not in have],
-            )
+        have = {row['name'] for row in mine['part_values']}
+        insert_rows(
+            db, 'part_values', component_id, [row for row in part['tables']['part_values'] if row['name'] not in have]
+        )
+        have = {row['tag'].casefold() for row in mine['part_tags']}
+        new = [row for row in part['tables']['part_tags'] if row['tag'].casefold() not in have]
+        # With more, the tags of the part could no longer be changed.
+        insert_rows(db, 'part_tags', component_id, new[: max(MAX_TAGS - len(have), 0)])
         for table in ('part_companions', 'part_profiles', 'component_datasheet', 'part_files'):
             if not mine[table]:
                 insert_rows(db, table, component_id, part['tables'][table])
