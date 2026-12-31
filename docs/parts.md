@@ -50,8 +50,10 @@ app's own format, which another inventory can [add](adding-parts.md#parts-from-a
 
 Click a part to see it in a panel beside the list, or on top of it on a small screen. It shows the part's first photo, its
 main values and symbol, and its stock, which you can change there, with **On the refill list**. **Datasheet** opens its
-datasheet. A part without a datasheet link has **Get datasheet**, which asks DigiKey or Mouser for one. **Get footprint** looks for its [KiCad files](kicad.md) when it has none. **Details** opens the page with everything
-about the part.
+datasheet. A part without a datasheet link has **Get datasheet**, which asks DigiKey or Mouser for one. If the app
+cannot download the PDF, save it from the website yourself, then choose **Upload datasheet** or drop the PDF on the
+part. **Get footprint** looks for its [KiCad files](kicad.md) when it has none. **Details** opens the page with
+everything about the part.
 
 The left and right arrow keys go to the previous and next part, and Escape closes the panel. Beside the list, drag its left
 edge to change the width, or double-click it for the usual width.

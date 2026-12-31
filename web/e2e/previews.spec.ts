@@ -87,7 +87,7 @@ test('a new file with the same name replaces the preview', async ({ page, open, 
   const { readFile } = await import('node:fs/promises')
   const symbol = (await readFile(`${app.folder}/samples/demo.kicad_sym`, 'utf-8')).replace('"Value" "Demo"', '"Value" "Newer"')
   await details(page).getByRole('link', { name: 'Files and history' }).click()
-  const input = details(page).locator('input[type=file]').first()
+  const input = page.getByLabel('Add KiCad files or a datasheet')
   await input.setInputFiles({ name: 'demo.kicad_sym', mimeType: 'text/plain', buffer: Buffer.from(symbol) })
   await expect(page.getByText(/^Added/).first()).toBeVisible()
   await details(page).getByRole('link', { name: 'Overview' }).click()

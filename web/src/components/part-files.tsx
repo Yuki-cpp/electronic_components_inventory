@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { ExternalLinkIcon, SearchIcon, Trash2Icon, UploadIcon, XIcon } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState, type DragEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 
 import { Combobox } from '@/components/combobox'
@@ -81,6 +81,81 @@ export function useDatasheetFetch(part: Part, quiet = false) {
   return { fetchIt, sources }
 }
 
+const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+
+/** Chooses a PDF on this device and saves it as the datasheet. */
+export function UploadDatasheet({ part, label }: { part: Part; label: string }) {
+  const picker = useRef<HTMLInputElement>(null)
+  const { upload, isBusy } = useFiles(part)
+  return (
+    <>
+      <input
+        ref={picker}
+        type="file"
+        accept=".pdf,application/pdf"
+        hidden
+        aria-label={`${label}: choose the file`}
+        onChange={(event) => {
+          const chosen = [...(event.target.files ?? [])]
+          // So that choosing the same file again counts as a change.
+          event.target.value = ''
+          if (chosen.length) upload({ files: chosen, choices: {} })
+        }}
+      />
+      <BusyButton variant="outline" size="sm" className="pointer-coarse:h-10" busy={isBusy} onClick={() => picker.current?.click()}>
+        <UploadIcon /> {label}
+      </BusyButton>
+    </>
+  )
+}
+
+/** Saves a PDF that is dropped anywhere on it as the datasheet, except on a place inside that takes files itself. */
+export function DatasheetDrop({ part, className, children }: { part: Part; className?: string; children: ReactNode }) {
+  const { upload } = useFiles(part)
+  const [isDragging, setIsDragging] = useState(false)
+  // Dialogs are children too, but not inside it on the page.
+  const isForUs = (event: DragEvent) =>
+    !event.defaultPrevented &&
+    event.dataTransfer.types.includes('Files') &&
+    event.currentTarget.contains(event.target as Node)
+  const drop = (event: DragEvent) => {
+    setIsDragging(false)
+    if (!isForUs(event)) return
+    event.preventDefault()
+    const files = [...event.dataTransfer.files]
+    if (!files.length || !files.every(isPdf)) {
+      toast.error('Only a datasheet PDF can be dropped here. KiCad files go under Details, Files and history.')
+      return
+    }
+    const save = () => upload({ files, choices: {} })
+    if (!part.has_datasheet) save()
+    else toast.info(`${part.id} already has a datasheet.`, { duration: 10_000, action: { label: 'Replace it', onClick: save } })
+  }
+  return (
+    <div
+      className={cn('relative', className)}
+      onDragOver={(event) => {
+        const isOver = isForUs(event)
+        if (isOver) event.preventDefault()
+        setIsDragging(isOver)
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDragging(false)
+      }}
+      onDrop={drop}
+    >
+      {children}
+      {isDragging && (
+        <div className="pointer-events-none absolute inset-0 z-20 rounded-xl border-2 border-dashed border-ring bg-background/70">
+          <p className="sticky top-24 mx-auto mt-24 flex w-fit items-center gap-2 rounded-lg border bg-popover px-4 py-3 text-sm font-medium shadow-md">
+            <UploadIcon className="size-4" aria-hidden /> Drop the datasheet PDF here
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function DatasheetSection({ part }: { part: Part }) {
   const { enabled } = useApp()
   const [error, setError] = useState<unknown>(null)
@@ -103,6 +178,7 @@ export function DatasheetSection({ part }: { part: Part }) {
                 Open datasheet
               </a>
             </Button>
+            <UploadDatasheet part={part} label="Replace PDF" />
             <BusyButton variant="ghost" size="sm" className="pointer-coarse:h-10" busy={remove.isPending} onClick={() => remove.mutate()}>
               Remove saved PDF
             </BusyButton>
@@ -122,6 +198,7 @@ export function DatasheetSection({ part }: { part: Part }) {
                 {label}
               </BusyButton>
             ))}
+            <UploadDatasheet part={part} label="Upload PDF" />
             {part.datasheet_url ? (
               <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-10">
                 <OutLink href={part.datasheet_url}>Open datasheet link</OutLink>

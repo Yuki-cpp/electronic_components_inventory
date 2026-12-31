@@ -23,7 +23,7 @@ import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, LoadingRows, Problem } from '@/components/common'
 import { FindButton } from '@/components/find-button'
-import { useDatasheetFetch, useFetchFiles } from '@/components/part-files'
+import { DatasheetDrop, UploadDatasheet, useDatasheetFetch, useFetchFiles } from '@/components/part-files'
 import { ListTick } from '@/components/part-marks'
 import { showDelta, showTime, useUndo } from '@/components/stock-history'
 import { Badge } from '@/components/ui/badge'
@@ -104,7 +104,7 @@ function Summary({ part, last, photo }: { part: Part; last?: StockChange; photo?
   const { search } = useLocation()
   const used = part.cad_sources.find((source) => source.is_used)
   return (
-    <>
+    <DatasheetDrop part={part} className="flex flex-col gap-5">
       <div className="space-y-1">
         <div className="flex items-start gap-1">
           <h2 className="min-w-0 flex-1 text-lg font-semibold wrap-anywhere">{part.id}</h2>
@@ -124,6 +124,7 @@ function Summary({ part, last, photo }: { part: Part; last?: StockChange; photo?
           </Link>
         </Button>
         <DatasheetButton part={part} />
+        {!part.has_datasheet && <UploadDatasheet part={part} label="Upload datasheet" />}
         {!part.cad.footprint && <GetFootprint part={part} />}
       </div>
       <Stock part={part} last={last} />
@@ -138,7 +139,7 @@ function Summary({ part, last, photo }: { part: Part; last?: StockChange; photo?
           </div>
         </section>
       )}
-    </>
+    </DatasheetDrop>
   )
 }
 

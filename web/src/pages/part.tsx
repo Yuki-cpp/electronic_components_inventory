@@ -7,7 +7,7 @@ import { AddToProject } from '@/components/add-to-project'
 import { LoadingRows, OutLink, Page, Problem } from '@/components/common'
 import { DatasheetValues, ProjectSections } from '@/components/part-data'
 import { DatasheetButton, GetFootprint, MainValues, MoreActions, Section, StepButtons, Stock } from '@/components/part-details'
-import { DatasheetSection, KicadSection, PreviewsWhenSeen, useFiles } from '@/components/part-files'
+import { DatasheetDrop, DatasheetSection, KicadSection, PreviewsWhenSeen, UploadDatasheet, useFiles } from '@/components/part-files'
 import { FilesSection } from '@/components/project-files'
 import { StatusBadge } from '@/components/project-marks'
 import { StockHistory } from '@/components/stock-history'
@@ -83,7 +83,7 @@ function Everything({ part, changes, substitutes, projects, files: attachments, 
   // Only these have datasheet values, and all but LEDs a power profile and companions.
   const hasData = part.component_type === 'LEDs' || part.component_type === 'Others'
   return (
-    <>
+    <DatasheetDrop part={part} className="flex flex-col gap-4">
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1 basis-72 space-y-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -101,6 +101,7 @@ function Everything({ part, changes, substitutes, projects, files: attachments, 
             </Link>
           </Button>
           <DatasheetButton part={part} />
+          {!part.has_datasheet && <UploadDatasheet part={part} label="Upload datasheet" />}
           <MoreActions part={part} onDeleted={onDeleted} />
         </div>
       </header>
@@ -167,7 +168,7 @@ function Everything({ part, changes, substitutes, projects, files: attachments, 
           </div>
         </div>
       )}
-    </>
+    </DatasheetDrop>
   )
 }
 
