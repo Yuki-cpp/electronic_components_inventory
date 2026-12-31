@@ -395,6 +395,18 @@ test('the Find button calls the chosen address', async ({ page, open }) => {
   device.close()
 })
 
+test('the open tab of a project is in view on a phone', async ({ page, open }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const tabs = page.getByRole('navigation', { name: 'Project' })
+  for (const [path, name] of [['connections', 'Connections'], ['pins', 'Pins'], ['tray', '3D tray'], ['calculators', 'Calculators']]) {
+    await open(`/projects/1/${path}`)
+    await expect(tabs.getByRole('link', { name })).toBeInViewport({ ratio: 0.95 })
+  }
+  await tabs.getByRole('link', { name: 'Pins' }).click()
+  await expect(tabs.getByRole('link', { name: 'Pins' })).toBeInViewport({ ratio: 0.95 })
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+})
+
 test('the menu opens on a phone', async ({ page, open }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open('/parts')

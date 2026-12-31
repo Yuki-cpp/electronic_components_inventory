@@ -203,7 +203,7 @@ function Entry({ start, form, range, onChange }: { start: Start; form: Form; ran
                   [
                     ['voltage', 'Voltage', '3.3 V'],
                     ['current', 'Most current', '200 mA'],
-                    ['average', 'On average', 'the same'],
+                    ['average', 'On average', 'same'],
                   ] as const
                 ).map(([name, label, placeholder]) => (
                   <label key={name} className="min-w-0 space-y-1 text-xs text-muted-foreground">

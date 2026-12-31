@@ -89,7 +89,11 @@ test('a part is dragged onto the board and back, and moved with the keyboard', a
   await page.getByRole('button', { name: 'Put ATMEGA328P-AU on the board' }).click()
   await expect(result(page)).toHaveText('1 of 2 parts on the board')
   const corner = await placeOf(page)
+  const picture = board(page).getByRole('img', { name: 'The board' })
+  const drawnAt = (await picture.getAttribute('data-selected-at'))!
   await page.getByRole('button', { name: 'Show AMS1117-3.3 in the picture' }).click()
+  // On a busy computer the picture follows late, and still has the place of the other piece.
+  await expect(picture).not.toHaveAttribute('data-selected-at', drawnAt)
   await expect(chosen).toContainText('Typical size of SOT-223')
   const slot = await placeOf(page)
   await drag(page, slot, corner)
