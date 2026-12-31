@@ -4,10 +4,12 @@ import { Link, useParams } from 'react-router'
 
 import { Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
 import { ProjectNav } from '@/components/project-nav'
+import { WIDTHS_ANCHOR } from '@/components/rail-widths'
 import { usePower, type Load, type PowerBudget } from '@/lib/power'
 import { useUsableParts } from '@/lib/queries'
+import { joinNames } from '@/lib/text'
 import type { CalculatorKind, UsablePart } from '@/lib/types'
-import { KINDS } from './calculators'
+import { KINDS, WIDTH_CALCULATOR } from './calculators'
 
 interface Suggestion {
   load: Load
@@ -97,10 +99,22 @@ export function ProjectCalculatorsPage() {
           })}
         </ul>
       )}
+      {!!power.data?.rails.length && (
+        <Link
+          to={`/projects/${id}/power#${WIDTHS_ANCHOR}`}
+          className="group flex flex-col gap-1 rounded-xl border bg-card p-4 outline-none hover:border-primary/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{WIDTH_CALCULATOR.label}</span>
+          <span className="font-semibold wrap-anywhere">{joinNames(power.data.rails.map(({ name }) => name))}</span>
+          <span className="inline-flex items-center gap-1 text-sm text-primary">
+            See the width for each rail <ArrowRightIcon className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+          </span>
+        </Link>
+      )}
       <section aria-label="Every calculator" className="space-y-2">
         <h2 className="font-semibold">Every calculator</h2>
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {KINDS.map(({ value, label, text }) => (
+          {[...KINDS, WIDTH_CALCULATOR].map(({ value, label, text }) => (
             <li key={value}>
               <Link
                 to={`/calculators?${new URLSearchParams({ type: value, project: id })}`}

@@ -17,7 +17,7 @@ LINE_TABLES = (
     ('covered_companions', 'line_id'),
     ('project_pins', 'line_id'),
 )
-PROJECT_TABLES = ('project_values', 'project_profiles', 'project_companions', 'project_files')
+PROJECT_TABLES = ('project_values', 'project_profiles', 'project_companions', 'project_conductors', 'project_files')
 
 
 def rows_of(db, table, column, value):

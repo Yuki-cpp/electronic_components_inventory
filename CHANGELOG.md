@@ -41,6 +41,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   draw a layout, or let the app arrange them. It marks parts that overlap or stick out, and tells how much of the board they
   cover. Parts with KiCad files show their own 3D model and footprint, others the usual size of their package, such as 0603
   or SOIC-8. Enter the size of any other part yourself.
+- **Trace and wire width:** a new calculator works out how wide a copper trace must be on an outer and on an inner layer, and
+  which wire a cable needs, from the heat and the voltage lost on the way. The power page of a project shows the same for each
+  supply rail, with its current filled in. Enter the length of a trace or a cable there, and it is saved with the project.
+  Agents get it with `calculate_trace_width`, `get_trace_widths` and `set_trace_widths`.
 - **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
   each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
   active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new

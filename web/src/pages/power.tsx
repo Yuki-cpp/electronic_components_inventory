@@ -14,7 +14,7 @@ import {
   WavesIcon,
   ZapIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { toast } from 'sonner'
 
@@ -23,10 +23,11 @@ import { AddParts } from '@/components/project-add'
 import { PowerFlowSection } from '@/components/power-flow'
 import { ProjectNav } from '@/components/project-nav'
 import { RailForm } from '@/components/rail-form'
+import { RailWidths } from '@/components/rail-widths'
+import { SavedInput } from '@/components/saved-input'
 import { PartValuesForm } from '@/components/values-form'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { request } from '@/lib/api'
@@ -97,6 +98,7 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
           ))}
           <PowerFlowSection project={project} targets={{ rail: railId, part: partId }} />
           <Rails project={project} rails={rails} loads={loads} onEdit={setEditing} />
+          <RailWidths project={project} />
         </>
       ) : (
         <Empty icon={ZapIcon} title="What powers it?">
@@ -743,36 +745,4 @@ function FillIn({ id, onClose }: { id: string; onClose: () => void }) {
   const { data } = usePartData(id)
   // Power sources are never LEDs.
   return data ? <PartValuesForm part={{ id, component_type: 'Others' }} data={data} onClose={onClose} /> : null
-}
-
-/** A text that is saved when the field is left or Enter is pressed. It then shows what the app made of it. */
-function SavedInput({ value, onSave, className, ...props }: Omit<ComponentProps<typeof Input>, 'value' | 'onChange'> & { value: string; onSave: (text: string) => Promise<unknown> }) {
-  const [text, setText] = useState(value)
-  const latest = useRef(value)
-  const sent = useRef(value)
-  useEffect(() => {
-    latest.current = value
-    sent.current = value
-    setText(value)
-  }, [value])
-  const save = async () => {
-    const wanted = text.trim()
-    if (wanted === sent.current) return
-    sent.current = wanted
-    // What went wrong is shown already. The field goes back to what is saved.
-    await onSave(wanted).catch(() => undefined)
-    sent.current = latest.current
-    setText((now) => (now.trim() === wanted ? latest.current : now))
-  }
-  return (
-    <Input
-      {...props}
-      autoComplete="off"
-      className={cn('pointer-coarse:h-11', className)}
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={() => void save()}
-      onKeyDown={(event) => event.key === 'Enter' && void save()}
-    />
-  )
 }

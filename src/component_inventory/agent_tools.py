@@ -18,6 +18,7 @@ from .api.blocks import add_blocks, add_link, move_pieces
 from .api.common import ApiError, is_yes, read_form
 from .api.connections import apply_fix, change_connection, delete_connection, new_connection, save_part
 from .api.connections import remove_part as take_off_connection
+from .api.conductors import project_widths, save_lengths, save_options
 from .api.parts import adjust, list_attachments, read_tags, save_tags
 from .api.pins import read_piece, set_pins
 from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
@@ -45,6 +46,8 @@ from .calculators import calculate as run_calculator
 from .categories import show_category
 from .connections import BUS_ROLES, SIGNAL_ROLES, look_at_project
 from .connections import KINDS as CONNECTIONS
+from .conductors import CABLE_USES, COPPER_WEIGHTS, STANDARDS
+from .conductors import calculate as run_width_calculator
 from .database import get_db
 from .exchange import export_parts as save_parts
 from .forms import whole_number
@@ -1353,6 +1356,79 @@ def get_power_flow(form, _agent):
     if mode not in ('active', 'average'):
         raise ToolError('The mode is active or average.')
     return power_flow(project_id(form), mode)
+
+
+# What counts for the size of traces and cables.
+WIDTH_OPTIONS = {
+    'rise_c': text('How much warmer than its surroundings a trace may get, in °C. 10 if never set'),
+    'copper_oz': text('The weight of the copper in ounces. 1 if never set', enum=list(COPPER_WEIGHTS)),
+    'max_loss_percent': text('How much of its voltage may be lost on the way, in percent. 3 if never set'),
+    'standard': text(
+        'Which curves count: ipc-2221, the usual ones, which are strict for inner layers, or the newer ipc-2152. '
+        'ipc-2221 if never set',
+        enum=list(STANDARDS),
+    ),
+    'cable_use': text(
+        'bundle for a cable with other wires or in a case, air for a single wire in free air. bundle if never set',
+        enum=list(CABLE_USES),
+    ),
+}
+
+
+@tool(
+    'Calculate a trace and a cable',
+    ['current'],
+    is_reading=True,
+    current=text('Such as 1.5 A or 500 mA'),
+    voltage=text('The voltage it carries, such as 3.3 V. Without it, the voltage loss has no limit'),
+    trace=text('How long the trace is, such as 50 mm. Without it, only the heat counts'),
+    cable=text('How long the cable is, one way, such as 30 cm. Without it, only the heat counts'),
+    **WIDTH_OPTIONS,
+)
+def calculate_trace_width(form, _agent):
+    """Work out how wide a copper trace must be on an outer and on an inner layer, and which AWG wire a cable needs, for
+    a current. set_by says what needs the size: heat, loss, or only what a board maker can make. The loss of a trace
+    counts it one way, and that of a cable there and back. is_beyond marks what the curves were not made for. For the
+    rails of a project, use get_trace_widths."""
+    found = run_width_calculator({key: value for key, value in form.items() if isinstance(value, str)})
+    if found['errors']:
+        raise ToolError(' '.join(found['errors']))
+    return found['sizes']
+
+
+@tool('Show the trace widths', ['project_id'], is_reading=True, project_id=PROJECT)
+def get_trace_widths(form, _agent):
+    """Get how wide the trace of each supply rail of a project must be, on an outer and on an inner layer, and which AWG
+    wire a cable needs, with everything on the rail active at once. A rail without a current has no sizes. The voltage
+    loss is only known for a length, which set_trace_widths saves. The fields are those of calculate_trace_width."""
+    return project_widths(project_id(form))
+
+
+@tool(
+    'Set what the trace widths need',
+    ['project_id'],
+    is_repeatable=True,
+    project_id=PROJECT,
+    rail_id=number('The rail whose lengths to set, from get_power_budget'),
+    trace_mm=text('How long the trace of the rail is, such as 50 mm'),
+    cable_mm=text('How long the cable of the rail is, one way, such as 30 cm'),
+    **WIDTH_OPTIONS,
+)
+def set_trace_widths(form, _agent):
+    """Set how long the trace and the cable of a supply rail are, or what counts for all rails of a project, such as the
+    weight of the copper. What you leave out stays. Returns the new widths."""
+    found = project_id(form)
+    lengths = {name: form[name] for name in ('trace_mm', 'cable_mm') if name in form}
+    options = {name: form[name] for name in WIDTH_OPTIONS if name in form}
+    if not lengths and not options:
+        raise ToolError('Choose what to change.')
+    if lengths and 'rail_id' not in form:
+        raise ToolError('Say which rail_id the length is for.')
+    if lengths:
+        save_lengths(found, read_rail_id(form), lengths)
+    if options:
+        save_options(found, options)
+    return project_widths(found)
 
 
 @tool('Connect the power', ['project_id'], is_repeatable=True, project_id=PROJECT)

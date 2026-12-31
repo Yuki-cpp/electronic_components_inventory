@@ -7,6 +7,7 @@ import { Link, useLocation, useSearchParams } from 'react-router'
 import { AddToProject } from '@/components/add-to-project'
 import { Circuit, LED_COLORS } from '@/components/circuit'
 import { CompanionFinder } from '@/components/companion-finder'
+import { ConductorFinder, WIDTH } from '@/components/conductor-finder'
 import { Empty, LoadingRows, Page, PageHeader, Problem, Segmented, StockNumber } from '@/components/common'
 import { FindButton } from '@/components/find-button'
 import { ValueAndSpecs } from '@/components/part-marks'
@@ -31,7 +32,9 @@ export const KINDS: { value: CalculatorKind; label: string; text: string; places
   { value: 'crystal', label: 'Crystal', text: 'The two capacitors that a crystal needs to run at its frequency.', places: ['C1', 'C2'] },
 ]
 const COMPANIONS = 'companions'
-const TABS = [...KINDS, { value: COMPANIONS, label: 'Companion parts' }]
+/** The calculators that do not choose from the stock. */
+export const WIDTH_CALCULATOR = { value: WIDTH, label: 'Trace and wire width', text: 'How wide a copper trace must be for a current, and how thick a cable.' }
+const TABS = [...KINDS, WIDTH_CALCULATOR, { value: COMPANIONS, label: 'Companion parts' }]
 /** The calculators that can start from a part: what it is, and which value the part must have for that. */
 const STARTS: Partial<Record<CalculatorKind, { label: string; needs: Record<string, string> }>> = {
   led: { label: 'Your LED', needs: { forward: 'forward voltage', current: 'usual current' } },
@@ -64,7 +67,7 @@ function takeOver(kind: CalculatorKind, { part, fill }: UsablePart): Fields {
 
 export function CalculatorsPage() {
   const [parameters, setParameters] = useSearchParams()
-  const type = parameters.get('type') === COMPANIONS ? COMPANIONS : (KINDS.find(({ value }) => value === parameters.get('type')) ?? KINDS[0]).value
+  const type = [COMPANIONS, WIDTH].find((value) => value === parameters.get('type')) ?? (KINDS.find(({ value }) => value === parameters.get('type')) ?? KINDS[0]).value
   const usable = useUsableParts()
   const project = parameters.get('project')
   return (
@@ -74,7 +77,7 @@ export function CalculatorsPage() {
           <ArrowLeftIcon className="size-4" aria-hidden /> Back to the project
         </Link>
       )}
-      <PageHeader title="Calculators" text="They choose from the values you have in stock, and show how close each one gets." />
+      <PageHeader title="Calculators" text="Most choose from the values you have in stock, and show how close each one gets." />
       <Segmented
         label="Calculator"
         value={type}
@@ -88,6 +91,8 @@ export function CalculatorsPage() {
           id={parameters.get('part') ?? ''}
           onChoose={(part) => setParameters({ type, ...(part && { part }), ...(project && { project }) }, { replace: true })}
         />
+      ) : type === WIDTH ? (
+        <ConductorFinder />
       ) : (
         <Calculator kind={type as CalculatorKind} usable={usable.data?.parts} isFresh={!usable.isFetching} />
       )}

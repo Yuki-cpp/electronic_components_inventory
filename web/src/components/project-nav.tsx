@@ -5,7 +5,6 @@ import {
   CalculatorIcon,
   ClipboardListIcon,
   CpuIcon,
-  LucideIcon,
   PuzzleIcon,
   WorkflowIcon,
   ZapIcon,
