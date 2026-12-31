@@ -19,6 +19,8 @@ def show_calculator(kind):
         for branch in result['branches']:
             for piece in branch['pieces']:
                 piece['parts'] = [describe_part(part) for part in piece['parts']]
+    for choice in reply.get('choices', []):
+        choice['parts'] = [describe_part(part) for part in choice['parts']]
     part = request.args.get('part', '')
     reply['warnings'] = warn_about(kind, load_values(part), request.args) if part else []
     return reply

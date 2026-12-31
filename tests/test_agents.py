@@ -296,6 +296,25 @@ class ReadingTests(AgentTestCase):
             'Enter the current', self.use_wrongly('calculate', kind='led', supply='5', forward='2', current='x')
         )
 
+    def test_calculators_work_out_any_value(self):
+        found = self.use('calculate_circuit_value', kind='led', solve='current', supply='5', forward='2', r='150')
+        self.assertEqual((found['value'], found['Power in the resistor']), ('20 mA', '60 mW'))
+        found = self.use('calculate_circuit_value', kind='divider', solve='r2', vin='5', vout='2.5', r1='10k')
+        self.assertEqual(found['value'], '10 kΩ')
+        (choice,) = [choice for choice in found['choices'] if choice.get('in_stock')]
+        self.assertEqual((choice['value'], choice['use_one_of'][0]['id'], choice['error_percent']), ('10 kΩ', 'R1', 0))
+        self.assertIn(
+            'resistance of R1',
+            self.use_wrongly('calculate_circuit_value', kind='divider', solve='r2', vin='5', vout='1'),
+        )
+        self.assertIn(
+            'Choose what to work out', self.use_wrongly('calculate_circuit_value', kind='crystal', solve='r1')
+        )
+        carried = self.use('calculate_trace_current', width='0.3 mm', awg='22')
+        self.assertAlmostEqual(carried['outer']['current_a'], 1, 1)
+        self.assertEqual(carried['cable']['awg'], 22)
+        self.assertIn('width of the trace', self.use_wrongly('calculate_trace_current', width='wide'))
+
     def test_parts_come_in_the_file_format_of_the_app(self):
         saved = self.use('export_parts', parts=['R1'])
         self.assertEqual(
@@ -329,6 +348,8 @@ class ReadingTests(AgentTestCase):
             'get_pin_plan': {'project_id': project},
             'get_feature_guide': {'feature': 'power', 'project_id': project},
             'calculate_trace_width': {'current': '1 A'},
+            'calculate_trace_current': {'width': '0.3 mm', 'awg': '22'},
+            'calculate_circuit_value': {'kind': 'led', 'solve': 'current', 'supply': '5', 'forward': '2', 'r': '150'},
             'get_trace_widths': {'project_id': project},
             'get_project_plan': {'projects': [{'id': project, 'units': 2}]},
             'get_block_diagram': {'project_id': project},

@@ -233,7 +233,9 @@ def finish_sign_in():
         )
     )
     current_app.extensions['digikey_sign_in'].clear()
-    return {'message': 'Signed in. You can now import orders by their number and create DigiKey lists from the refill list.'}
+    return {
+        'message': 'Signed in. You can now import orders by their number and create DigiKey lists from the refill list.'
+    }
 
 
 @bp.post('/reset')

@@ -103,6 +103,8 @@ from .projects import list_projects as find_projects
 from .projects import match_parts as find_matches
 from .projects import read_list as read_parts_list
 from .refill import MAX_QUANTITY, list_refill_items, price_summary
+from .solvers import TARGETS as SOLVE_TARGETS
+from .solvers import solve as solve_values
 from .specs import COMPONENT_TYPES
 from .statistics import inventory_statistics, list_activity
 from .stock_history import MAX_NOTE, list_changes
@@ -1153,6 +1155,86 @@ def describe_result(result):
     }
 
 
+@tool(
+    'Work out a value of a circuit',
+    ['kind', 'solve'],
+    is_reading=True,
+    kind=text('The calculator: divider, led, filter, feedback or crystal', enum=list(CALCULATORS)),
+    solve=text(
+        'What to work out from the rest. divider: vout, vin, r1 or r2. led: current or supply. filter: frequency, r '
+        'or c. feedback: vout, r1 or r2. crystal: load or c2. Every other value of that calculator is needed. To '
+        'choose the parts from the stock for an output, use calculate',
+        enum=sorted({target for targets in SOLVE_TARGETS.values() for target in targets}),
+    ),
+    part=text(
+        'The LED, regulator or crystal in the inventory that it is for. What is left out is then taken from its '
+        'datasheet values, if they are filled in'
+    ),
+    vin=text('Input voltage of a divider, such as 12V'),
+    vout=text('Output voltage, such as 3.3V'),
+    vref=text('Reference voltage of the regulator, such as 0.8V'),
+    reference=text(
+        'Which resistor has the reference voltage across it: ground for the lower one, R2, or output for the upper '
+        'one, R1, as in an LM317. ground if left out',
+        enum=['ground', 'output'],
+    ),
+    supply=text('Supply voltage of the LED'),
+    forward=text('Forward voltage of one LED'),
+    current=text('Current through the LED, such as 10mA'),
+    count=number('How many LEDs are in a row, 1 if left out', minimum=1),
+    frequency=text('Cutoff frequency, such as 1kHz'),
+    r1=text('R1, the upper resistor, such as 10k'),
+    r2=text('R2, the lower resistor, such as 4.7k'),
+    r=text('The resistor of an LED or a filter, such as 150'),
+    c=text('The capacitor of a filter, such as 100nF'),
+    load=text('Load capacitance of the crystal, such as 18pF'),
+    stray=text(f'Capacitance of the board and the pins beside the crystal, {STRAY}F if left out'),
+    c1=text('C1 of a crystal, such as 27pF'),
+    c2=text('C2 of a crystal, such as 27pF'),
+    size=text('For a part that is worked out, only stock of this size, such as 0603'),
+)
+def calculate_circuit_value(form, _agent):
+    """Work out one value of a voltage divider, an LED resistor, an RC filter, the feedback of a regulator or a crystal
+    from the others, such as the current through an LED from its resistor. For a part, choices are the nearest
+    values in the user's stock, with what the circuit gives with each, and a closer standard value to buy."""
+    kind = field(form, 'kind')
+    if kind not in CALCULATORS:
+        raise ToolError(f'kind must be one of {", ".join(CALCULATORS)}.')
+    own_values = load_values(find_part(field(form, 'part'))['id']) if field(form, 'part') else {}
+    taken = {key: value for key, value in fill_calculator(kind, own_values).items() if not field(form, key)}
+    values = {'stray': STRAY, **{key: str(value) for key, value in form.items() if key not in ('kind', 'part')}}
+    found = solve_values(kind, {**values, **taken})
+    if found['errors']:
+        raise ToolError(' '.join(found['errors']))
+    return without_empty(
+        {
+            'value': found['solved']['text'],
+            'circuit': found['places'],
+            'output': found['outcome'],
+            **dict(found['details']),
+            'choices': [
+                without_empty(
+                    {
+                        'value': choice['text'],
+                        'output': choice['output'],
+                        'error_percent': round(choice['error'], 3),
+                        'power': choice['power'],
+                        'in_stock': choice['is_stock'],
+                        'too_weak': choice['is_too_weak'] or None,
+                        'use_one_of': [
+                            without_empty({key: part[key] for key in ('id', 'quantity', 'location', 'size_code')})
+                            for part in choice['parts'][:3]
+                        ],
+                    }
+                )
+                for choice in found['choices']
+            ],
+            'problem': found['problem'],
+            'taken_from_part': taken,
+        }
+    )
+
+
 LINKS = rows(
     'Links to add, such as the circuit or an article', ['url'], title=text('What it is'), url=text('The address')
 )
@@ -1498,6 +1580,29 @@ def calculate_trace_width(form, _agent):
     if found['errors']:
         raise ToolError(' '.join(found['errors']))
     return found['sizes']
+
+
+@tool(
+    'Calculate what a trace can carry',
+    ['width'],
+    is_reading=True,
+    width=text('How wide the trace is, such as 0.3 mm'),
+    awg=text('Also a wire of this gauge, such as 22. Even gauges from 30 to 10'),
+    voltage=text('The voltage it carries, such as 3.3 V, for the voltage loss'),
+    trace=text('How long the trace is, such as 50 mm, for the voltage loss'),
+    cable=text('How long the cable is, one way, such as 30 cm, for the voltage loss'),
+    **WIDTH_OPTIONS,
+)
+def calculate_trace_current(form, _agent):
+    """Work out the other way round from calculate_trace_width: the current a trace of a width can carry on an outer
+    and on an inner layer before it gets rise_c warmer, and what a wire of a gauge is rated for. The voltage loss is
+    at that current. is_thinner marks a trace below what every board maker can make."""
+    found = run_width_calculator(
+        {**{key: str(value) for key, value in form.items() if isinstance(value, str | int)}, 'solve': 'current'}
+    )
+    if found['errors']:
+        raise ToolError(' '.join(found['errors']))
+    return found['currents']
 
 
 @tool('Show the trace widths', ['project_id'], is_reading=True, project_id=PROJECT)

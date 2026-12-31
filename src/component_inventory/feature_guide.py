@@ -103,7 +103,7 @@ FEATURES = {
                 False,
             ),
         ),
-        ('calculate_trace_width', 'get_trace_widths'),
+        ('calculate_trace_width', 'calculate_trace_current', 'get_trace_widths'),
     ),
     'supply': Feature(
         'Supply designer',
@@ -287,7 +287,7 @@ FEATURES = {
             Need('resistors', 'Resistors in stock', 'With their resistance filled in.'),
             Need('capacitors', 'Capacitors in stock', 'With their capacitance filled in.'),
         ),
-        ('calculate',),
+        ('calculate', 'calculate_circuit_value'),
     ),
     'calculators': Feature(
         'Calculators for parts',
@@ -296,6 +296,7 @@ FEATURES = {
             'Choose your part, and its datasheet values are filled in. You can also type them.',
             'Enter what you want, such as the supply voltage and the current.',
             'The best parts from your stock are listed, with how far each is off.',
+            'Or choose what to work out, such as the current from the resistor, and type the rest.',
         ),
         (
             Need('stock', 'Resistors or capacitors in stock', 'With their value filled in. Crystals need capacitors.'),
@@ -307,7 +308,7 @@ FEATURES = {
                 False,
             ),
         ),
-        ('calculate', 'set_datasheet_values'),
+        ('calculate', 'calculate_circuit_value', 'set_datasheet_values'),
     ),
 }
 ALWAYS, HELPS = True, False
