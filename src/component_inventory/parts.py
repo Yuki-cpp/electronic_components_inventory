@@ -31,11 +31,16 @@ PART_TABLES = (
     ('part_values', 'component_id'),
     ('part_companions', 'component_id'),
     ('part_profiles', 'component_id'),
+    ('part_tags', 'component_id'),
+    ('part_files', 'component_id'),
 )
 # Many of Mouser's KiCad files come from here. The terms of its owner, Supplyframe, forbid automated searches and
 # letting others use an account, so the app only opens this page for the user.
 COMPONENT_SEARCH_URL = 'https://componentsearchengine.com/search?term='
 MAX_DELETED_PARTS = 20
+# The longest tag, and how many a part can have.
+MAX_TAG = 40
+MAX_TAGS = 20
 # Custom fields that hold the maker's number of a part.
 NUMBER_FIELDS = ('manufacturer part number', 'mpn')
 TEXT_FILTERS = (
@@ -64,6 +69,7 @@ SEARCH_WORD = """(
     OR EXISTS (
         SELECT 1 FROM component_fields WHERE component_id = components.id AND instr(lower(value), lower(?))
     )
+    OR EXISTS (SELECT 1 FROM part_tags WHERE component_id = components.id AND lower(tag) = lower(?))
 )"""
 IS_LOW = '(minimum_quantity IS NOT NULL AND quantity < minimum_quantity)'
 
@@ -125,12 +131,24 @@ def build_search(filters):
         if value:
             clauses.append(f'{column} LIKE ? COLLATE NOCASE')
             values.append(f'%{value}%')
+    # One storage location exactly, as a label of it says, where location also finds Drawer A10 for Drawer A1.
+    if place := filters.get('place', '').strip():
+        clauses.append('TRIM(location) = ? COLLATE NOCASE')
+        values.append(place)
     for word in split_search(filters.get('q', '')):
         clause, word_values = search_word(word)
         clauses.append(clause)
         values.extend(word_values)
     if filters.get('stock') == 'low':
         clauses.append(IS_LOW)
+    if filters.get('favorite') == 'yes':
+        clauses.append('is_favorite = 1')
+    if filters.get('review') == 'yes':
+        clauses.append('needs_review = 1')
+    tag = filters.get('tag', '').strip()
+    if tag:
+        clauses.append('EXISTS (SELECT 1 FROM part_tags WHERE component_id = components.id AND tag = ?)')
+        values.append(tag)
     for column, (label, suffixes) in NUMBER_FILTERS.items():
         must_equal(column, decimal_input(filters, column, label, errors, suffixes=suffixes))
     # The unit is only checked when a value was given, because the form always sends one.
@@ -174,11 +192,11 @@ def search_word(word):
         unknown = ' AND '.join(f'{column} IS NULL' for column in meanings)
         # A place can look like a value too, such as "box 2A".
         place = "instr(lower(coalesce(location, '')), lower(?))"
-        return f'({equal} OR {place} OR ({unknown} AND {SEARCH_WORD}))', (*meanings.values(), word, word, word)
+        return f'({equal} OR {place} OR ({unknown} AND {SEARCH_WORD}))', (*meanings.values(), word, word, word, word)
     if re.fullmatch(r'[1-9]\d*(\.\d+)?|0?\.\d+', word):
         # A plain number can be a resistance, but also a piece of a part number or a size.
-        return f'(resistance_ohm = ? OR {SEARCH_WORD})', (decimal_text(Decimal(word)), word, word)
-    return SEARCH_WORD, (word, word)
+        return f'(resistance_ohm = ? OR {SEARCH_WORD})', (decimal_text(Decimal(word)), word, word, word)
+    return SEARCH_WORD, (word, word, word)
 
 
 def add_related_data(components):
@@ -195,6 +213,10 @@ def add_related_data(components):
     in_refill = {row[0] for row in db.execute('SELECT component_id FROM refill_items')}
     on_order = {row['component_id']: dict(row) for row in db.execute('SELECT * FROM order_marks')}
     in_library = {row[0] for row in db.execute('SELECT component_id FROM library_items')}
+    tags = {component['id']: [] for component in components}
+    for row in db.execute('SELECT component_id, tag FROM part_tags ORDER BY tag COLLATE NOCASE'):
+        if row['component_id'] in tags:
+            tags[row['component_id']].append(row['tag'])
     for component in components:
         component_id = component['id']
         component.update(
@@ -203,6 +225,9 @@ def add_related_data(components):
             # What counts for the part are the files of the source in use.
             cad=next((source['files'] for source in cad_sources[component_id] if source['is_used']), {}),
             is_low=is_low(component),
+            tags=tags[component_id],
+            is_favorite=bool(component.get('is_favorite')),
+            needs_review=bool(component.get('needs_review')),
             in_library=component_id in in_library,
             in_refill=component_id in in_refill,
             on_order=on_order.get(component_id),

@@ -5,6 +5,57 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Sketch looks more hand-drawn:** cards, fields and buttons with a line get rough frames drawn twice, like in Excalidraw, the
+  main buttons are filled with strokes, page titles and the open tab are underlined with a scribble, and the chosen page in
+  the menu is marked as with a highlighter.
+- **Circuit board looks more like a board:** its grid is much fainter, traces with vias run behind the pages and the menu,
+  and cards get plated mounting holes in their corners and a printed outline.
+
+### Added
+
+- **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
+  each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
+  active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new
+  tool `get_power_flow`.
+- **Parts in a file:** save the parts you tick, those the list shows, or all of them under Settings, to a file with every detail,
+  and optionally their datasheets, KiCad files and stock history. **Parts from a file** in the menu adds such a file to another
+  inventory. It first shows which parts are new, which you have already and how those differ, field by field. For each one you
+  choose to keep yours, take the one of the file or add it under a new ID, and whether to add the stock together. The rails
+  of your projects follow the values that come with a part. A backup is
+  made just before, and the added stock can be undone in the part's history. Agents can read parts in this format with
+  `export_parts`.
+- **Tags, favorites and reviews:** give a part tags such as "audio" or "robot arm", star your favorites, and mark parts whose
+  details you want to check again. The list shows them, finds parts by their tags, and filters by any of them. Tick parts in
+  the list to tag or mark many at once. Agents see the marks and can search by them. With the new tool `tag_part` they can
+  also tag parts and ask you to review one, but only you can star a part or say that it was reviewed.
+- **Statistics:** a new page in the menu counts parts and pieces by type, shows what parts still lack, such as a location, a
+  datasheet or a footprint, the parts used in most projects, the largest stocks and fullest drawers, and how many pieces came
+  and went each month. Below, the latest changes of the stock of all parts are in one list, where each can be undone. Agents get
+  the same with `get_statistics` and `list_stock_changes`.
+- **Labels with a code:** print labels for the parts you tick, or for all storage locations, on A4 sheets of 65 or 21 labels,
+  laid out like Avery L7651 and L7160, or on a roll. Each has a square code. **Scan a label** in the parts list opens the part or the location from a photo of it, and also
+  finds a part from the label of a DigiKey, Mouser or LCSC bag.
+- **Photos and files of a part:** add a photo of a part or its bag, an application note or any other file under **Files and
+  history**. The first photo shows in the part's panel in the list. They go with a deleted part, come back with it, and travel
+  in a file of parts. Only pictures and PDFs open in the browser; anything else is downloaded.
+- **Plan several projects:** choose projects and how many of each to build, and see what they need together. They share the
+  stock, as when you build all of them, and a part that each project alone has enough of but not all of them together is
+  marked. Put what is missing on the refill list in one go, or look up what the missing parts that are not on
+  order yet, or all of them, cost at DigiKey and Mouser. Agents can do the same with `get_project_plan` and `refill_for_plan`.
+- **Copy a project:** start a new version of a board from an old one, with its parts, power, companions, notes and files. Its
+  builds stay with the old one. Agents can do it with `copy_project`.
+
+### Fixed
+
+- A battery or other rail can change its voltage, such as from 5 V to 3.7 V, while a load switch or a pin passes it on. The
+  rail after it follows, also with its name, unless you typed a voltage of its own for it.
+- Unused rails that parts made before you could choose their outputs are cleaned up only once, after a backup, and no longer
+  at every start.
+- An upgraded inventory keeps the index that makes the power pages of large projects fast, right from the first start.
+- A value of a part far beyond any real one, such as `1e999999999`, is refused, because it could break the parts list.
+
 ## [2.0.0] - 2026-12-30
 
 ### Added

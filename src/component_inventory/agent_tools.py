@@ -14,15 +14,17 @@ from typing import NamedTuple
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
-from .api.common import ApiError, read_form
-from .api.parts import adjust
+from .api.common import ApiError, is_yes, read_form
+from .api.parts import adjust, list_attachments, read_tags, save_tags
 from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
 from .api.profiles import cover, read_place, skip
+from .api.projects import MAX_NAME as MAX_PROJECT_NAME
 from .api.projects import (
     add_lines,
     add_project,
     change_line,
     change_project,
+    copy_name,
     read_units,
     refill_for,
     remove_part,
@@ -35,6 +37,7 @@ from .calculators import CALCULATORS
 from .calculators import calculate as run_calculator
 from .categories import show_category
 from .database import get_db
+from .exchange import export_parts as save_parts
 from .forms import whole_number
 from .import_history import list_orders as find_orders
 from .part_data import (
@@ -62,10 +65,13 @@ from .part_data import (
 from .part_list import category_path
 from .part_profiles import part_profile, project_profile, save_line_params, save_part_profile, save_project_profile
 from .parts import add_related_data, find_by_part_number, find_components, get_component, suggest_search
+from .plan import PlanError, plan_projects, refill_plan
+from .power_flow import power_flow
 from .power_sources import SUPPLY_FIELDS, change_project_values, load_project_values, sync_projects_with, sync_rails
 from .profile_templates import TEMPLATES, find_template
 from .profiles import OUTPUT_KINDS, ProfileError, derive_profile, describe_profile, evaluate, read_profile
 from .project_companions import add_project_companion, load_project_companions, needed_companions
+from .project_copy import copy_project as copy_rows
 from .project_power import list_lines as project_lines
 from .project_power import profile_of
 from .projects import MAX_LINES, STATUSES, all_parts, list_builds, list_lines, list_projects_with, touch
@@ -74,6 +80,7 @@ from .projects import match_parts as find_matches
 from .projects import read_list as read_parts_list
 from .refill import MAX_QUANTITY, list_refill_items, price_summary
 from .specs import COMPONENT_TYPES
+from .statistics import inventory_statistics, list_activity
 from .stock_history import MAX_NOTE, list_changes
 from .substitutes import find_substitutes
 from .suppliers import SUPPLIERS
@@ -262,6 +269,10 @@ def describe(component):
             if order and order['supplier'] in SUPPLIERS
             else None,
             'is_on_refill_list': component['in_refill'] or None,
+            'tags': component.get('tags'),
+            'is_favorite': component.get('is_favorite') or None,
+            # The user doubts its details, so check them before relying on them.
+            'needs_review': component.get('needs_review') or None,
         }
     )
 
@@ -288,6 +299,41 @@ def inventory_overview(_form, _agent):
     }
 
 
+@tool('Statistics of the inventory', is_reading=True)
+def get_statistics(_form, _agent):
+    """Get figures about the whole inventory: parts and pieces by type, how many lack a location, a category, a
+    datasheet, a footprint or a minimum stock, the parts used in most projects, the largest stocks, the fullest storage
+    locations, and how many pieces were added and taken in each of the last twelve months."""
+    return inventory_statistics()
+
+
+@tool(
+    'List the latest changes of the stock',
+    is_reading=True,
+    limit=number('How many, 50 if left out', minimum=1, maximum=200),
+    offset=number('How many to skip, to get older ones', minimum=0),
+)
+def list_stock_changes(form, _agent):
+    """Get the latest changes of the stock of all parts, newest first: when, which part, by how much, the stock after
+    it, why (step, change, edit, order, build, agent, import, undo, added) and its note."""
+    found = list_activity(read_number(form, 'limit', DEFAULT_RESULTS, 200), read_number(form, 'offset', 0, 10**9))
+    found['changes'] = [
+        without_empty(
+            {
+                'at': row['changed_at'],
+                'part': row['component_id'],
+                'change': row['delta'],
+                'stock_after': row['quantity'],
+                'reason': row['reason'],
+                'note': row['note'],
+                'is_undone': row['is_undone'] or None,
+            }
+        )
+        for row in found['changes']
+    ]
+    return found
+
+
 @tool(
     'Search parts',
     is_reading=True,
@@ -296,6 +342,9 @@ def inventory_overview(_form, _agent):
     category=text('Only categories with this text'),
     location=text('Only storage locations with this text'),
     only_low={'type': 'boolean', 'description': 'Only parts below their minimum stock'},
+    tag=text('Only parts with this tag, such as "audio"'),
+    only_favorites={'type': 'boolean', 'description': 'Only the parts the user marked as favorites'},
+    only_to_review={'type': 'boolean', 'description': 'Only parts whose details the user marked as needing a review'},
     only_in_stock={'type': 'boolean', 'description': 'Leave out parts with none in stock'},
     limit=number(f'How many parts to return, {DEFAULT_RESULTS} if left out', minimum=1, maximum=MAX_RESULTS),
     offset=number('How many parts to skip, to get the next ones', minimum=0),
@@ -310,6 +359,9 @@ def search_parts(form, _agent):
         'category': field(form, 'category'),
         'location': field(form, 'location'),
         'stock': 'low' if form.get('only_low') == 'True' else '',
+        'tag': field(form, 'tag'),
+        'favorite': 'yes' if form.get('only_favorites') == 'True' else '',
+        'review': 'yes' if form.get('only_to_review') == 'True' else '',
     }
     if filters['component_type'] and filters['component_type'] not in COMPONENT_TYPES:
         raise ToolError(f'type must be one of {", ".join(COMPONENT_TYPES)}.')
@@ -358,6 +410,8 @@ def get_part(form, _agent):
                 'needs_companion_parts': len(load_companions(component['id'])),
                 'kicad_files': sorted(component['cad']),
                 'projects': list_projects_with(component['id']),
+                # Photos and files that the user added. Agents cannot read them.
+                'files': [row['filename'] for row in list_attachments(component['id'])],
                 'substitutes': [
                     {**describe(other), **without_empty({'check_these': other['unchecked']})}
                     for other in find_substitutes(component)
@@ -577,6 +631,43 @@ def set_companion_parts(form, agent):
 
 
 @tool(
+    'Tag a part',
+    ['part'],
+    is_repeatable=True,
+    part=PART,
+    add_tags={'type': 'array', 'items': {'type': 'string'}, 'description': 'Tags to give it, such as power or sot-23'},
+    remove_tags={'type': 'array', 'items': {'type': 'string'}, 'description': 'Tags to take off it'},
+    needs_review={
+        'type': 'boolean',
+        'description': 'True to mark that the user should check its details, as when they differ from its datasheet',
+    },
+)
+def tag_part(form, _agent):
+    """Give a part tags, take tags off it, or mark that its details need a review. Tags group parts across categories,
+    and search_parts can filter by them. Only the user can mark a part as a favorite, or say that it was reviewed."""
+    component = find_part(field(form, 'part'))
+    added = form.get('add_tags', [])
+    removed = form.get('remove_tags', [])
+    if not isinstance(added, list) or not isinstance(removed, list):
+        raise ToolError('add_tags and remove_tags must be lists of texts.')
+    if 'needs_review' in form and not is_yes(form['needs_review']):
+        raise ToolError('Only the user can say that a part was reviewed. Leave needs_review out, or set it to true.')
+    db = get_db()
+    gone = {' '.join(str(tag).split()).casefold() for tag in removed}
+    tags = [row['tag'] for row in db.execute('SELECT tag FROM part_tags WHERE component_id = ?', (component['id'],))]
+    tags = read_tags([tag for tag in [*tags, *added] if ' '.join(str(tag).split()).casefold() not in gone])
+    with one_change(db):
+        save_tags(db, component['id'], tags)
+        if 'needs_review' in form:
+            db.execute('UPDATE components SET needs_review = 1 WHERE id = ?', (component['id'],))
+    return {
+        'part': component['id'],
+        'tags': tags,
+        'needs_review': bool('needs_review' in form or component.get('needs_review')),
+    }
+
+
+@tool(
     'Show companion parts',
     ['part'],
     is_reading=True,
@@ -627,6 +718,69 @@ def match_parts_list(form, _agent):
     if len(lines) > MAX_LINES:
         raise ToolError(f'This list has more than {MAX_LINES} parts. Send it in pieces.')
     return {'parts': [without_empty(row) | {'matches': row['matches']} for row in find_matches(lines)]}
+
+
+@tool(
+    'Save parts in the file format of the app',
+    is_reading=True,
+    parts={'type': 'array', 'items': {'type': 'string'}, 'description': 'IDs or part numbers. Leave it out for all'},
+)
+def export_parts(form, _agent):
+    """Get parts as the app saves them in a file of parts, with every detail: custom fields, datasheet values,
+    companions, power profile and tags, without datasheets, KiCad files and stock history. The user can add such a
+    file to another inventory under Parts from a file, where they choose what happens to parts it has already. Agents
+    cannot add parts themselves."""
+    wanted = form.get('parts')
+    if wanted is not None and not (isinstance(wanted, list) and all(isinstance(part, str) for part in wanted)):
+        raise ToolError('parts must be a list of part IDs.')
+    ids = None if wanted is None else [find_part(part)['id'] for part in wanted]
+    return save_parts(ids)
+
+
+PLAN = rows('The projects and how many units of each', ('id',), id=number('The number of the project'), units=UNITS)
+
+
+@tool('Plan several projects at once', ['projects'], is_reading=True, projects=PLAN)
+def get_project_plan(form, _agent):
+    """Get what several projects need together from the stock, as when all of them are built: each part with needed,
+    stock and missing. is_shared marks a part that each project alone has enough of, but not all of them together.
+    buildable_alone is how many units of a project the stock allows by itself."""
+    try:
+        return plan_projects(read_rows(form, 'projects'))
+    except PlanError as error:
+        raise ToolError(str(error)) from None
+
+
+@tool('Put what a plan lacks on the refill list', ['projects'], is_repeatable=True, projects=PLAN)
+def refill_for_plan(form, _agent):
+    """Put on the refill list what several projects together lack and is not on order yet."""
+    db = get_db()
+    try:
+        count = refill_plan(read_rows(form, 'projects'))
+    except PlanError as error:
+        raise ToolError(str(error)) from None
+    db.commit()
+    return {'added_or_raised': count}
+
+
+@tool(
+    'Copy a project',
+    ['project_id'],
+    project_id=PROJECT,
+    name=text('The name of the copy. Without one, it is the old name with (copy)'),
+)
+def copy_project(form, _agent):
+    """Make a copy of a project, such as for a new version of a board: its parts, power, companions, notes, links and
+    files, as an idea. Its builds stay with the old project."""
+    project = require_project(project_id(form))
+    name = field(form, 'name') or copy_name(project['name'])
+    if len(name) > MAX_PROJECT_NAME:
+        raise ToolError(f'The name can have at most {MAX_PROJECT_NAME} characters.')
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    new_id = copy_rows(db, project['id'], name)
+    db.commit()
+    return {'project_id': new_id, 'name': name}
 
 
 @tool('List projects', is_reading=True)
@@ -1048,6 +1202,28 @@ def get_power_budget(form, _agent):
     shown['rails'] = [without_empty(rail) for rail in shown['rails']]
     shown['loads'] = [without_empty(load) for load in shown['loads']]
     return shown
+
+
+@tool(
+    'Show where the power goes',
+    ['project_id'],
+    is_reading=True,
+    project_id=PROJECT,
+    mode=text(
+        'active: everything draws at once, as for the limits. average: as for the battery life',
+        enum=['active', 'average'],
+    ),
+)
+def get_power_flow(form, _agent):
+    """Get the power of a project as a flow, as the app draws it: nodes are the sources, the rails, the parts that
+    draw and the heat in the regulators, and each link carries watts (power_w) and amperes (current_a) from one node to
+    the next. total_w is what the sources give, delivered_w what the parts get, heat_w what the regulators lose, and
+    efficiency_percent the share that arrives. Good to explain where the power of a design goes or where it is lost."""
+    require_project(project_id(form))
+    mode = field(form, 'mode') or 'active'
+    if mode not in ('active', 'average'):
+        raise ToolError('The mode is active or average.')
+    return power_flow(project_id(form), mode)
 
 
 @tool('Connect the power', ['project_id'], is_repeatable=True, project_id=PROJECT)

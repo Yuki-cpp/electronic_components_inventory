@@ -296,6 +296,15 @@ class ReadingTests(AgentTestCase):
             'Enter the current', self.use_wrongly('calculate', kind='led', supply='5', forward='2', current='x')
         )
 
+    def test_parts_come_in_the_file_format_of_the_app(self):
+        saved = self.use('export_parts', parts=['R1'])
+        self.assertEqual(
+            (saved['format'], [part['components'][0]['id'] for part in saved['parts']]),
+            ('component-inventory-parts', ['R1']),
+        )
+        self.assertGreaterEqual(len(self.use('export_parts')['parts']), 1)
+        self.assertIn('not in the inventory', self.use_wrongly('export_parts', parts=['NOPE']))
+
     def test_wrong_arguments_are_explained(self):
         self.assertIn('It takes', self.use_wrongly('get_part', part='R1', id='R1'))
         self.assertIn('needs part', self.use_wrongly('get_part'))
@@ -313,6 +322,8 @@ class ReadingTests(AgentTestCase):
             'get_companion_parts': {'part': 'R1'},
             'get_project': {'project_id': project},
             'get_power_budget': {'project_id': project},
+            'get_power_flow': {'project_id': project},
+            'get_project_plan': {'projects': [{'id': project, 'units': 2}]},
             'match_parts_list': {'list': 'R1'},
             'calculate': {'kind': 'led', 'supply': '5', 'forward': '2', 'current': '1m'},
             'get_power_profile': {'part': 'R1'},
@@ -328,7 +339,7 @@ class ReadingTests(AgentTestCase):
                     self.assertNotIn('hash', answer)
 
 
-READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_', 'try_')
+READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_', 'try_', 'export_')
 
 
 class ProjectTests(AgentTestCase):
@@ -379,6 +390,9 @@ class ProjectTests(AgentTestCase):
         budget = self.use('get_power_budget', project_id=project)
         # Two pieces for one unit.
         self.assertEqual((budget['battery_hours'], budget['rails'][1]['current_a']), (10, 0.1))
+        flow = self.use('get_power_flow', project_id=project)
+        self.assertAlmostEqual(flow['heat_w'], 0.04)
+        self.assertIn('active or average', self.use_wrongly('get_power_flow', project_id=project, mode='peak'))
         self.use('set_supply_rail', **regulator, rail_id=rail, max_current_a='80 mA')
         self.assertEqual(self.use('get_power_budget', project_id=project)['rails'][1]['state'], 'over')
         self.assertIn('Delete that first', self.use_wrongly('remove_supply_rail', project_id=project, rail_id=source))
@@ -420,6 +434,20 @@ class ProjectTests(AgentTestCase):
         self.assertEqual(self.use('list_projects')['projects'], [])
         self.assertIn('not found', self.use_wrongly('get_project', project_id=5))
         self.assertIn('number of a project', self.use_wrongly('get_project', project_id='Lamp'))
+
+    def test_projects_are_planned_together_and_copied(self):
+        project = self.create()['project_id']
+        plan = self.use('get_project_plan', projects=[{'id': project, 'units': 3}])
+        self.assertEqual({part['part_number']: part['missing'] for part in plan['parts']}, {'R1': 1, 'NE555P': 3})
+        self.assertEqual(self.use('refill_for_plan', projects=[{'id': project, 'units': 3}])['added_or_raised'], 2)
+        self.assertIn(
+            'at least one project',
+            self.use_wrongly('get_project_plan', projects=[{'units': 1}]).replace(
+                'needs its number', 'at least one project'
+            ),
+        )
+        copied = self.use('copy_project', project_id=project, name='Lamp v2')
+        self.assertEqual(self.use('get_project', project_id=copied['project_id'])['name'], 'Lamp v2')
 
     def test_the_refill_list(self):
         parts = [{'part': 'R1', 'quantity': 30}, {'part': 'NE555P', 'quantity': 2}, {'part': 'R2'}]

@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
 import { AddParts } from '@/components/project-add'
+import { PowerFlowSection } from '@/components/power-flow'
 import { ProjectNav } from '@/components/project-nav'
 import { RailForm } from '@/components/rail-form'
 import { PartValuesForm } from '@/components/values-form'
@@ -94,6 +95,7 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
           {sources.map((source) => (
             <Figures key={source.id} source={source} isOnly={sources.length === 1} />
           ))}
+          <PowerFlowSection project={project} targets={{ rail: railId, part: partId }} />
           <Rails project={project} rails={rails} loads={loads} onEdit={setEditing} />
         </>
       ) : (

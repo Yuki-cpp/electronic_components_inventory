@@ -13,6 +13,7 @@ from ..forms import whole_number
 from ..part_data import FIELDS, KIND_OF, DataError, describe_kinds, value_input, value_text
 from ..part_profiles import line_params
 from ..parts import find_by_part_number, find_components, get_component
+from ..photos import photo_type
 from ..power import LOAD_COLUMNS, get_load, list_rails
 from ..power_sources import (
     SUPPLY_FIELDS,
@@ -27,6 +28,7 @@ from ..power_sources import (
     take_over_rail,
 )
 from ..project_companions import load_covered, load_skipped, set_covered, set_skipped
+from ..project_copy import copy_project
 from ..projects import (
     MAX_DELETED,
     MAX_LINES,
@@ -64,12 +66,6 @@ MAX_UPLOAD = 50 * 1024 * 1024
 NOT_FOUND = 'Project not found.'
 NO_LINE = 'That part is no longer in the project.'
 # How the pictures start that every browser can show.
-PHOTOS = (
-    (re.compile(rb'\xff\xd8\xff'), 'image/jpeg'),
-    (re.compile(rb'\x89PNG\r\n\x1a\n'), 'image/png'),
-    (re.compile(rb'RIFF....WEBP', re.DOTALL), 'image/webp'),
-    (re.compile(rb'GIF8[79]a'), 'image/gif'),
-)
 
 
 def require_project(project_id):
@@ -148,6 +144,25 @@ def read_details(form):
     if errors:
         raise ApiError(*errors)
     return {**values, 'links': json.dumps(rows)}
+
+
+def copy_name(name):
+    """The name of a copy, which still fits when the name of the project is as long as it may be."""
+    return f'{name[: MAX_NAME - len(" (copy)")].rstrip()} (copy)'
+
+
+@bp.post('/<int:project_id>/copy')
+def copy(project_id):
+    """Make a copy of a project, such as for a new version of a board."""
+    project = require_project(project_id)
+    name = text_field(body(), 'name') or copy_name(project['name'])
+    if len(name) > MAX_NAME:
+        raise ApiError(f'The name has more than {MAX_NAME:,} characters.')
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    new_id = copy_project(db, project_id, name)
+    db.commit()
+    return {'id': new_id, 'message': f'{name} was made from {project["name"]}.'}, 201
 
 
 @bp.get('/<int:project_id>')
@@ -589,10 +604,6 @@ def add_files(project_id):
     touch(db, project_id)
     db.commit()
     return {'message': f'Added {len(uploads)} file{"" if len(uploads) == 1 else "s"}.'}, 201
-
-
-def photo_type(content):
-    return next((kind for start, kind in PHOTOS if start.match(content)), '')
 
 
 @bp.get('/<int:project_id>/files/<int:file_id>')

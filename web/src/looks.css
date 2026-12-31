@@ -8,6 +8,8 @@
   --app-font: 'Virgil', 'Segoe Print', 'Bradley Hand', cursive;
   --radius: 0.75rem;
   --frame: url('./assets/sketch-light.svg');
+  --frame-small: url('./assets/sketch-small-light.svg');
+  --scribble: url('./assets/sketch-line-light.svg');
   --dots: oklch(0.88 0.01 280);
 }
 [data-look='sketch']:not(.dark) {
@@ -37,6 +39,8 @@
 }
 [data-look='sketch'].dark {
   --frame: url('./assets/sketch-dark.svg');
+  --frame-small: url('./assets/sketch-small-dark.svg');
+  --scribble: url('./assets/sketch-line-dark.svg');
   --dots: oklch(0.32 0.01 280);
   --background: #121212;
   --foreground: #e9e9ee;
@@ -65,17 +69,50 @@
   background-image: radial-gradient(var(--dots) 1px, transparent 1.2px);
   background-size: 20px 20px;
 }
-:root[data-look='sketch'] :is(section, li, dl > div, ul, table, form, fieldset, div):is(.rounded-xl, .rounded-lg).border,
+:root[data-look='sketch'] :is(section, li, dl > div, dl > a, ul, table, form, fieldset, div):is(.rounded-xl, .rounded-lg).border,
 :root[data-look='sketch'] [data-slot='card'],
 :root[data-look='sketch'] :is([data-slot='dialog-content'], [data-slot='popover-content'], [data-slot='dropdown-menu-content']),
 .look-preview[data-look='sketch'] .look-card {
   border: 8px solid transparent;
-  border-image: var(--frame) 24 / 11px / 1px stretch;
+  border-image: var(--frame) 24 / 12px / 1px stretch;
   border-radius: 14px;
-  box-shadow: none;
+  /* A second line drawn a little off, as a pen leaves it. */
+  box-shadow: 3px 4px 0 -1px color-mix(in oklab, var(--foreground) 12%, transparent);
   background-clip: padding-box;
 }
-:root[data-look='sketch'] :is([data-slot='button'][data-variant='default'], [data-slot='button'][data-variant='outline'], [data-slot='button'][data-variant='secondary'], [data-slot='input'], [data-slot='textarea'], [data-slot='native-select'], [data-slot='badge']),
+/* Fields, the buttons with a line and the tabs of a page get the same rough frame, smaller. */
+:root[data-look='sketch'] :is([data-slot='button'][data-variant='outline'], [data-slot='input'], [data-slot='textarea'], [data-slot='native-select'], [data-slot='select-trigger']),
+.look-preview[data-look='sketch'] .look-field {
+  border: 3px solid transparent;
+  border-image: var(--frame-small) 14 / 7px / 1px stretch;
+  border-radius: 9px;
+  background-clip: padding-box;
+}
+/* A scribble under the title of each page, and under the tab that is open. */
+:root[data-look='sketch'] main h1 {
+  padding-bottom: 0.3rem;
+  background: var(--scribble) no-repeat left bottom / min(100%, 18rem) 0.6rem;
+}
+:root[data-look='sketch'] [aria-current='page'][data-slot='tab'],
+:root[data-look='sketch'] nav [aria-current='page']:not([data-sidebar]) {
+  background: var(--scribble) no-repeat center bottom / 90% 0.5rem;
+  border-color: transparent;
+}
+/* What is chosen in the menu is marked as with a highlighter. */
+:root[data-look='sketch'] [data-sidebar='menu-button'][data-active='true'] {
+  background: linear-gradient(100deg, transparent 2%, var(--secondary) 4% 94%, transparent 97%);
+  border-radius: 3px 12px 4px 10px / 10px 4px 12px 3px;
+  color: var(--secondary-foreground);
+}
+/* Lines between rows are drawn by hand too. */
+:root[data-look='sketch'] :is(tbody tr, .divide-y > *) {
+  border-style: dashed;
+}
+:root[data-look='sketch'] [data-slot='checkbox'] {
+  border-width: 1.5px;
+  border-radius: 3px 5px 2px 6px / 5px 2px 6px 3px;
+}
+:root[data-look='sketch'] :is([data-slot='button'][data-variant='default'], [data-slot='button'][data-variant='secondary'], [data-slot='badge']),
 .look-preview[data-look='sketch'] .look-button {
   border-width: 1.5px;
   border-radius: 14px 6px 15px 7px / 7px 14px 6px 13px;
@@ -84,7 +121,22 @@
 :root[data-look='sketch'] [data-slot='button'][data-variant='default'],
 .look-preview[data-look='sketch'] .look-button {
   border-style: solid;
+  border-width: 2px;
   border-color: var(--foreground);
+  /* Filled like in Excalidraw, with strokes across. */
+  background-image: repeating-linear-gradient(-50deg, transparent 0 5px, color-mix(in oklab, var(--primary-foreground) 16%, transparent) 5px 6.5px);
+  box-shadow: 2px 2px 0 -0.5px var(--foreground);
+}
+:root[data-look='sketch'] [data-slot='button'][data-variant='default']:active {
+  box-shadow: none;
+  translate: 1px 1px;
+}
+/* The shadows above would hide the ring that shows where the keyboard is. */
+:root[data-look='sketch'] :is([data-slot='button'], [data-slot='badge']):focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+:root[data-look='sketch'] [data-slot='button'][data-variant='default']:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent), 2px 2px 0 -0.5px var(--foreground);
 }
 :root[data-look='sketch'] :is(h1, h2) {
   letter-spacing: 0;
@@ -95,7 +147,8 @@
   --app-font: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --radius: 0.375rem;
   --pad: #c9a227;
-  --trace: oklch(0.45 0.09 155 / 9%);
+  --trace: oklch(0.45 0.09 155 / 3.5%);
+  --copper: oklch(0.45 0.09 155 / 10%);
 }
 [data-look='board']:not(.dark) {
   --background: #eef5ef;
@@ -125,7 +178,8 @@
   --sidebar-ring: #e7c44d;
 }
 [data-look='board'].dark {
-  --trace: oklch(0.8 0.12 155 / 8%);
+  --trace: oklch(0.8 0.12 155 / 3%);
+  --copper: oklch(0.8 0.12 155 / 9%);
   --background: #06251a;
   --foreground: #eaf6ee;
   --card: #0a3324;
@@ -157,8 +211,38 @@
 :root[data-look='board'] [data-slot='sidebar-inset'],
 .look-preview[data-look='board'] {
   background-image:
-    linear-gradient(var(--trace) 2px, transparent 2px), linear-gradient(90deg, var(--trace) 2px, transparent 2px);
-  background-size: 28px 28px;
+    linear-gradient(var(--trace) 1px, transparent 1px), linear-gradient(90deg, var(--trace) 1px, transparent 1px);
+  background-size: 24px 24px;
+  isolation: isolate;
+  position: relative;
+}
+/* Traces with vias run across the board, behind everything. */
+:root[data-look='board'] [data-slot='sidebar-inset']::before,
+:root[data-look='board'] [data-sidebar='sidebar']::before,
+.look-preview[data-look='board']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--copper);
+  mask: url('./assets/board-traces.svg') repeat 0 0 / 360px 360px;
+}
+/* On a phone the menu is a sheet that is fixed over the page, so its position must stay as it is. */
+:root[data-look='board'] [data-sidebar='sidebar'] {
+  isolation: isolate;
+}
+:root[data-look='board'] [data-slot='sidebar-inner'] {
+  position: relative;
+}
+:root[data-look='board'] [data-sidebar='sidebar']::before {
+  background-color: oklch(1 0 0 / 7%);
+}
+/* A line between parts of a page is a trace that ends in a via at each side. */
+:root[data-look='board'] [data-slot='separator'] {
+  background: var(--pad);
+  opacity: 0.6;
+  border-radius: 999px;
 }
 :root[data-look='board']:not(.dark) [data-slot='sidebar'] .text-muted-foreground {
   color: #b9d8c5;
@@ -167,14 +251,16 @@
 :root[data-look='board'] :is(ul, table, div, li, form):is(.rounded-xl, .rounded-lg).border:not([class*='bg-'], .border-dashed) {
   background-color: var(--card);
 }
-/* A gold pad in each corner. */
+/* A plated mounting hole in each corner, and the white print of the board's outline just inside the edge. */
 :root[data-look='board'] :is(section, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border,
 .look-preview[data-look='board'] .look-card {
-  background-image:
-    radial-gradient(circle at 7px 7px, var(--card) 1.4px, var(--pad) 1.9px 3.6px, transparent 4.1px),
-    radial-gradient(circle at calc(100% - 7px) 7px, var(--card) 1.4px, var(--pad) 1.9px 3.6px, transparent 4.1px),
-    radial-gradient(circle at 7px calc(100% - 7px), var(--card) 1.4px, var(--pad) 1.9px 3.6px, transparent 4.1px),
-    radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), var(--card) 1.4px, var(--pad) 1.9px 3.6px, transparent 4.1px);
+  --hole: radial-gradient(circle, var(--background) 2.2px, var(--pad) 2.7px 4.6px, color-mix(in oklab, var(--pad) 35%, transparent) 4.9px 5.6px, transparent 6px);
+  background-image: var(--hole), var(--hole), var(--hole), var(--hole);
+  background-size: 14px 14px;
+  background-position: 3px 3px, calc(100% - 3px) 3px, 3px calc(100% - 3px), calc(100% - 3px) calc(100% - 3px);
+  background-repeat: no-repeat;
+  outline: 1px dashed color-mix(in oklab, var(--foreground) 14%, transparent);
+  outline-offset: -4px;
 }
 :root[data-look='board'] :is(h1, h2) {
   letter-spacing: 0;
@@ -182,6 +268,14 @@
 :root[data-look='board'] [data-slot='button'][data-variant='default'],
 .look-preview[data-look='board'] .look-button {
   box-shadow: inset 0 0 0 1.5px var(--pad);
+}
+:root[data-look='board'] [data-slot='button'][data-variant='default']:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--pad), 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+/* A card that is a link keeps the outline that shows where the keyboard is, not the print of the board. */
+:root[data-look='board'] :is(section, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* Datasheet: ink on paper, with rules instead of boxes. */
@@ -508,12 +602,12 @@
 :root[data-look='cloud'] [data-slot='sidebar-inset'] {
   background-attachment: fixed;
 }
-:root[data-look='cloud'] :is(section, li, dl > div, ul, form, table, div, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:not(.border-dashed),
+:root[data-look='cloud'] :is(section, li, dl > div, dl > a, ul, form, table, div, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:not(.border-dashed),
 .look-preview[data-look='cloud'] .look-card {
   border-color: transparent;
   box-shadow: var(--shade);
 }
-:root[data-look='cloud'] :is(section, li, dl > div, ul, form, div):is(.rounded-xl, .rounded-lg).border:is(.bg-muted\/30, .bg-muted\/40, :not([class*='bg-'])):not(.border-dashed) {
+:root[data-look='cloud'] :is(section, li, dl > div, dl > a, ul, form, div):is(.rounded-xl, .rounded-lg).border:is(.bg-muted\/30, .bg-muted\/40, :not([class*='bg-'])):not(.border-dashed) {
   background-color: var(--card);
 }
 /* A card in a card lies flat. */

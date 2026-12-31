@@ -9,10 +9,12 @@ from werkzeug.exceptions import HTTPException
 from . import auth, frontend, mcp_server
 from .api import (
     agents,
+    attachments,
     calculators,
     catalog,
     choices,
     compare,
+    exchange,
     files,
     find,
     library,
@@ -21,12 +23,14 @@ from .api import (
     overview,
     part_data,
     parts,
+    plan,
     power,
     profiles,
     projects,
     refill,
     session,
     settings,
+    statistics,
 )
 from .api import backups as backups_api
 from .api.common import ApiError
@@ -88,6 +92,8 @@ def create_app(config=None):
         session,
         overview,
         parts,
+        attachments,
+        exchange,
         files,
         orders,
         refill,
@@ -96,12 +102,14 @@ def create_app(config=None):
         library,
         matrix,
         projects,
+        plan,
         power,
         profiles,
         part_data,
         calculators,
         choices,
         find,
+        statistics,
         settings,
         backups_api,
         agents,
@@ -177,6 +185,9 @@ def explain_http_error(error):
             'orders.upload_order': orders.MAX_UPLOAD,
             'projects.add_files': projects.MAX_UPLOAD,
             'backups.restore_upload': backups_api.MAX_BACKUP,
+            'attachments.add_attachments': attachments.MAX_UPLOAD,
+            'exchange.review_file': exchange.MAX_FILE,
+            'exchange.import_file': exchange.MAX_FILE,
         }.get(request.endpoint, orders.MAX_ORDER_PDF)
         what = 'PDFs' if request.endpoint == 'orders.upload_order' else 'files'
         return ApiError(f'The {what} must be smaller than {limit // (1024 * 1024)} MB in total.', status=413).reply()

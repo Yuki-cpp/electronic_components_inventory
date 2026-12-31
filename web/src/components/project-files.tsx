@@ -1,4 +1,4 @@
-/** The photos and other files of a project. */
+/** The photos and other files of a project or a part. */
 import { FileIcon, PaperclipIcon, Trash2Icon } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -13,6 +13,11 @@ import { fileSize } from '@/lib/text'
 import type { ProjectFile } from '@/lib/types'
 
 export function ProjectFiles({ project, files }: { project: number; files: ProjectFile[] }) {
+  return <FilesSection files={files} upload={`projects/${project}/files`} url={(id) => apiUrl(`projects/${project}/files/${id}`)} empty="None yet. The first photo is shown on the project's card." />
+}
+
+/** Photos and files at an address of the API: the list is sent to upload, and each one is at url. */
+export function FilesSection({ files, upload, url: address, empty }: { files: ProjectFile[]; upload: string; url: (id: number) => string; empty: string }) {
   const picker = useRef<HTMLInputElement>(null)
   const [shown, setShown] = useState<ProjectFile | null>(null)
   const [doomed, setDoomed] = useState<ProjectFile | null>(null)
@@ -21,12 +26,12 @@ export function ProjectFiles({ project, files }: { project: number; files: Proje
       const body = new FormData()
       // One after the other, because a large photo needs a lot of memory.
       for (const file of chosen) body.append('files', await shrinkPhoto(file))
-      return request<{ message: string }>(`projects/${project}/files`, { method: 'POST', body })
+      return request<{ message: string }>(upload, { method: 'POST', body })
     },
     { onSuccess: ({ message }) => void toast.success(message) },
   )
   const remove = useChange(
-    (id: number) => request<{ message: string }>(`projects/${project}/files/${id}`, { method: 'DELETE' }),
+    (id: number) => request<{ message: string }>(address(id).replace(/^\/api\//, ''), { method: 'DELETE' }),
     {
       onSuccess: ({ message }) => {
         toast.success(message)
@@ -37,7 +42,7 @@ export function ProjectFiles({ project, files }: { project: number; files: Proje
   )
   const photos = files.filter(({ is_photo }) => is_photo)
   const others = files.filter(({ is_photo }) => !is_photo)
-  const url = (file: ProjectFile) => apiUrl(`projects/${project}/files/${file.id}`)
+  const url = (file: ProjectFile) => address(file.id)
   return (
     <section aria-label="Photos and files" className="space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -56,10 +61,10 @@ export function ProjectFiles({ project, files }: { project: number; files: Proje
           }}
         />
         <BusyButton variant="outline" size="sm" className="pointer-coarse:h-10" busy={add.isPending} onClick={() => picker.current?.click()}>
-          <PaperclipIcon /> Add
+          <PaperclipIcon /> Attach
         </BusyButton>
       </div>
-      {!files.length && <p className="text-sm text-muted-foreground">None yet. The first photo is shown on the project's card.</p>}
+      {!files.length && <p className="text-sm text-muted-foreground">{empty}</p>}
       {photos.length > 0 && (
         <ul className="grid grid-cols-3 gap-2">
           {photos.map((photo) => (

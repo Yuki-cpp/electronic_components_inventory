@@ -22,6 +22,8 @@ from ..part_list import (
 )
 from ..parts import (
     MAX_DELETED_PARTS,
+    MAX_TAG,
+    MAX_TAGS,
     add_related_data,
     find_by_part_number,
     find_components,
@@ -88,6 +90,15 @@ def describe_part(component):
     return {**component, 'category_text': show_category(component['category']), 'path': category_path(component)}
 
 
+def list_attachments(component_id):
+    rows = get_db().execute(
+        'SELECT id, filename, size, photo_type FROM part_files WHERE component_id = ? ORDER BY id', (component_id,)
+    )
+    return [
+        {**{key: row[key] for key in ('id', 'filename', 'size')}, 'is_photo': bool(row['photo_type'])} for row in rows
+    ]
+
+
 def require_part():
     """Return the part whose ID is in the address. IDs can hold slashes, so they are not part of the path."""
     component = get_component(request.args.get('id', ''))
@@ -107,6 +118,7 @@ def show_part():
         'changes': list_changes(component['id']),
         'substitutes': [describe_part(other) for other in find_substitutes(component)],
         'projects': list_projects_with(component['id']),
+        'files': list_attachments(component['id']),
     }
 
 
@@ -235,6 +247,52 @@ def undo_stock_change():
     return {'message': 'The change was undone.', 'quantity': quantity}
 
 
+def read_tags(values):
+    """Return the tags of a list without repeats, or raise ApiError."""
+    if not isinstance(values, list):
+        raise ApiError('The tags must be a list.')
+    tags = {}
+    for value in values:
+        tag = ' '.join(str(value).split())
+        if not tag:
+            continue
+        if len(tag) > MAX_TAG:
+            raise ApiError(f'A tag can have at most {MAX_TAG} characters.')
+        tags.setdefault(tag.casefold(), tag)
+    if len(tags) > MAX_TAGS:
+        raise ApiError(f'A part can have at most {MAX_TAGS} tags.')
+    return list(tags.values())
+
+
+def save_tags(db, component_id, tags):
+    db.execute('DELETE FROM part_tags WHERE component_id = ?', (component_id,))
+    db.executemany('INSERT INTO part_tags (component_id, tag) VALUES (?, ?)', [(component_id, tag) for tag in tags])
+
+
+@bp.put('/part/marks')
+def change_marks():
+    """Mark a part as a favorite or as needing a review, or give it tags. What is left out stays as it is."""
+    component_id = require_part()['id']
+    form = body()
+    db = get_db()
+    for name in ('is_favorite', 'needs_review'):
+        if name in form:
+            db.execute(f'UPDATE components SET {name} = ? WHERE id = ?', (int(is_yes(form[name])), component_id))
+    if 'tags' in form:
+        save_tags(db, component_id, read_tags(form['tags']))
+    db.commit()
+    return {
+        'message': f'{component_id} was changed.',
+        'part': describe_part(add_related_data([get_component(component_id)])[0]),
+    }
+
+
+@bp.get('/tags')
+def list_tags():
+    rows = get_db().execute('SELECT MIN(tag) AS tag, COUNT(*) AS parts FROM part_tags GROUP BY tag ORDER BY tag')
+    return {'tags': [dict(row) for row in rows]}
+
+
 @bp.delete('/part/order')
 def remove_order_mark():
     """Forget that a part is on order, such as when the order was never placed."""
@@ -277,6 +335,21 @@ def change_components():
         db.commit()
         text = f'{count} {"was" if len(components) == 1 else "were"} deleted.'
         return {'message': text, 'deleted': [deleted_id for deleted_id in deleted if deleted_id]}
+    if action in ('tag', 'untag'):
+        [tag] = read_tags([text_field(form, 'value')]) or ['']
+        if not tag:
+            raise ApiError('Enter the tag.')
+        for component in components:
+            others = [old for old in component['tags'] if old.casefold() != tag.casefold()]
+            save_tags(db, component['id'], read_tags([*others, tag] if action == 'tag' else others))
+        db.commit()
+        return {'message': f'{count} {"got" if action == "tag" else "lost"} the tag {tag}.'}
+    if action in ('favorite', 'review', 'reviewed'):
+        column, value = ('is_favorite', 1) if action == 'favorite' else ('needs_review', int(action == 'review'))
+        db.executemany(f'UPDATE components SET {column} = ? WHERE id = ?', [(value, part['id']) for part in components])
+        db.commit()
+        texts = {'favorite': 'marked as favorites', 'review': 'marked to review', 'reviewed': 'marked as reviewed'}
+        return {'message': f'{count} {"was" if len(components) == 1 else "were"} {texts[action]}.'}
     if action in ('refill', 'library'):
         if action == 'refill':
             for component in components:

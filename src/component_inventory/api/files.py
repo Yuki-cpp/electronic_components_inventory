@@ -2,7 +2,6 @@
 
 import io
 import json
-import math
 
 from flask import Blueprint, current_app, request, send_file
 
@@ -226,21 +225,10 @@ def reset_placement():
 
 
 def read_placement(form):
-    placement = {}
-    for tag, low, high, problem in (
-        ('offset', -1000, 1000, 'The position must be between -1000 and 1000 mm.'),
-        ('scale', 0.0001, 10_000, 'The scale must be between 0.0001 and 10,000.'),
-        ('rotate', -360, 360, 'The rotation must be between -360 and 360 degrees.'),
-    ):
-        values = form.get(tag)
-        is_valid = isinstance(values, list) and len(values) == 3
-        # Python counts True as a number.
-        if not is_valid or not all(
-            type(value) in (int, float) and math.isfinite(value) and low <= value <= high for value in values
-        ):
-            raise ApiError(problem)
-        placement[tag] = [float(value) for value in values]
-    return placement
+    try:
+        return kicad.check_placement(form)
+    except kicad.KicadError as error:
+        raise ApiError(str(error)) from None
 
 
 def require_cad_file(kind):

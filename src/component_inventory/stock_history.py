@@ -11,9 +11,10 @@ SHOWN = 50
 # Pressing the button for one piece several times in a row is one change.
 STEP_TIME = timedelta(minutes=1)
 # "step" is one piece at a time, "change" any other number, "edit" a new number in the form, "order" an import, and
-# "agent" a change by an AI agent, whose name starts the note.
+# "agent" a change by an AI agent, whose name starts the note, "import" the stock of a part from a file of parts, and
+# "earlier" a change that the part had in the inventory that file came from.
 # A "build" of a project is undone as a whole, on the project's page.
-CAN_UNDO = ('step', 'change', 'edit', 'order', 'agent')
+CAN_UNDO = ('step', 'change', 'edit', 'order', 'agent', 'import')
 
 
 def write_time(moment):

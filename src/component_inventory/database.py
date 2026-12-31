@@ -16,6 +16,9 @@ from .specs import LED_COLORS
 DATABASE_FORMAT = 1
 # Which version of the app used the inventory last.
 VERSION_SETTING = 'app_version'
+# Set once the rails that parts made before the user could choose them were cleaned up. Until then, an upgrade is due,
+# so that a backup is made before anything is deleted.
+RAILS_CLEANED_SETTING = 'unchosen_rails_dropped'
 # The source of files that the user added without saying where they are from.
 MY_FILES = 'My files'
 CAD_TABLES = {
@@ -90,6 +93,8 @@ def needs_upgrade(db):
     if 'components' not in tables:
         return False
     if any(columns - tables.get(table, set()) for table, columns in current_tables().items()):
+        return True
+    if db.execute('SELECT 1 FROM settings WHERE name = ?', (RAILS_CLEANED_SETTING,)).fetchone() is None:
         return True
     row = db.execute('SELECT value FROM settings WHERE name = ?', (VERSION_SETTING,)).fetchone()
     return row is None or row['value'] != __version__
@@ -390,6 +395,21 @@ def init_db(db):
             covered_by INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
             PRIMARY KEY (line_id, companion_key)
         );
+        -- Words that group parts across categories, such as "audio" or "for the robot".
+        CREATE TABLE IF NOT EXISTS part_tags (
+            component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            tag TEXT NOT NULL COLLATE NOCASE,
+            PRIMARY KEY (component_id, tag)
+        );
+        -- Photos and other files of a part, such as a picture of its bag or an application note.
+        CREATE TABLE IF NOT EXISTS part_files (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            filename TEXT NOT NULL,
+            photo_type TEXT NOT NULL DEFAULT '',
+            size INTEGER NOT NULL,
+            content BLOB NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             renewed_at REAL NOT NULL,
@@ -420,6 +440,8 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_build_parts_component ON build_parts(component_id);
         CREATE INDEX IF NOT EXISTS idx_project_inputs_rail ON project_inputs(rail_id);
         CREATE INDEX IF NOT EXISTS idx_project_companions_project ON project_companions(project_id);
+        CREATE INDEX IF NOT EXISTS idx_part_tags_tag ON part_tags(tag);
+        CREATE INDEX IF NOT EXISTS idx_part_files_component ON part_files(component_id);
         """
     )
     for statement in CAD_TABLES.values():
@@ -468,6 +490,10 @@ def init_db(db):
     if 'minimum_quantity' not in columns:
         # Added after v1.0.0.
         db.execute('ALTER TABLE components ADD COLUMN minimum_quantity INTEGER')
+    for column in ('is_favorite', 'needs_review'):
+        # Added after v2.0.0.
+        if column not in columns:
+            db.execute(f'ALTER TABLE components ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0')
     refill_columns = {row['name'] for row in db.execute('PRAGMA table_info(refill_items)')}
     for column in ('mouser_number', 'supplier'):
         # Added after v1.0.0.
@@ -542,6 +568,8 @@ def allow_other_rails(db):
         db.execute('INSERT INTO project_rails_new SELECT * FROM project_rails')
         db.execute('DROP TABLE project_rails')
         db.execute('ALTER TABLE project_rails_new RENAME TO project_rails')
+        # Dropping the old table took its index with it.
+        db.execute('CREATE INDEX IF NOT EXISTS idx_project_rails_project ON project_rails(project_id)')
         if db.execute('PRAGMA foreign_key_check').fetchone():
             raise sqlite3.IntegrityError('The inventory could not be upgraded.')
         db.commit()
@@ -554,7 +582,12 @@ def allow_other_rails(db):
 
 def drop_unchosen_rails(db):
     """Delete the rails that a part with several outputs made before the user had a choice, unless they are in use or
-    were changed. power_sources.py does the same whenever a project changes, so nothing else is lost here."""
+    were changed. power_sources.py does the same whenever a project changes, so nothing else is lost here.
+
+    It runs once, when needs_upgrade has made a backup first.
+    """
+    if db.execute('SELECT 1 FROM settings WHERE name = ?', (RAILS_CLEANED_SETTING,)).fetchone():
+        return
     db.execute(
         """DELETE FROM project_rails WHERE line_id IS NOT NULL AND kind != 'source' AND typed = ''
         AND (SELECT COUNT(*) FROM project_rails AS others
@@ -565,6 +598,7 @@ def drop_unchosen_rails(db):
         AND NOT EXISTS (SELECT 1 FROM project_loads WHERE rail_id = project_rails.id)
         AND NOT EXISTS (SELECT 1 FROM project_inputs WHERE rail_id = project_rails.id)"""
     )
+    db.execute("INSERT OR REPLACE INTO settings (name, value) VALUES (?, '1')", (RAILS_CLEANED_SETTING,))
     db.commit()
 
 

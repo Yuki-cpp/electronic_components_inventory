@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, LoadingRows, OutLink, Page, PageHeader, Problem, Segmented } from '@/components/common'
+import { ExportDialog } from '@/components/export-parts'
 import { LabeledField } from '@/components/part-fields'
 import { ProviderLogo, type Provider } from '@/components/provider-logo'
 import { showTime } from '@/components/stock-history'
@@ -80,7 +81,7 @@ export function SettingsPage() {
       <PageHeader title="Settings" />
       {!can_manage && (
         <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
-          The supplier keys, the password, the network access, the agents and the reset are only on the computer that runs the app.
+          The supplier keys, the password, the network access, the agents, the Find button, backups, files of parts and the reset are only on the computer that runs the app.
         </p>
       )}
       <Problem error={error} />
@@ -125,6 +126,7 @@ export function SettingsPage() {
           {data && (
             <>
               <Backups />
+              <PartsFile />
               <DataFolder folder={data.data_folder} copiedFrom={data.copied_from} />
               <Reset word={data.reset_word} />
             </>
@@ -1438,7 +1440,33 @@ function Deleted() {
   )
 }
 
-const REASONS = { 'before-upgrade': 'Before an upgrade', 'before-restore': 'Before a backup was restored' }
+const REASONS = {
+  'before-upgrade': 'Before an upgrade',
+  'before-restore': 'Before a backup was restored',
+  'before-import': 'Before parts were added from a file',
+}
+
+/** Some or all parts in a file, which another inventory can add to its own parts. */
+function PartsFile() {
+  const [isSaving, setIsSaving] = useState(false)
+  return (
+    <Setting
+      id="parts-file"
+      title="Parts in a file"
+      text="Unlike a backup, a file of parts is added to another inventory instead of replacing it, so that you can share parts or merge two inventories. To save only some parts, tick them in the parts list or filter it."
+    >
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => setIsSaving(true)}>
+          Save all parts to a file…
+        </Button>
+        <Button asChild variant="outline">
+          <Link to="/parts/from-file">Add parts from a file…</Link>
+        </Button>
+      </div>
+      {isSaving && <ExportDialog scope="all" onClose={() => setIsSaving(false)} />}
+    </Setting>
+  )
+}
 
 function Backups() {
   const client = useQueryClient()
@@ -1507,7 +1535,7 @@ function Backups() {
         <div className="space-y-3 border-t pt-5">
           <h3 className="font-medium">Automatic backups</h3>
           <p className="text-muted-foreground">
-            The app makes one before a new version upgrades your inventory, and before you restore a backup. It keeps the last{' '}
+            The app makes one before a new version upgrades your inventory, before you restore a backup, and before you add the parts of a file. It keeps the last{' '}
             {data.max_kept} of each, in the folder below. {!data.backups.length && 'There are none yet.'}
           </p>
           {!!data.backups.length && (

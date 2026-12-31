@@ -3,7 +3,9 @@ import {
   BoxesIcon,
   CalculatorIcon,
   CircuitBoardIcon,
+  ChartColumnIcon,
   FileDownIcon,
+  FileJsonIcon,
   FolderKanbanIcon,
   Grid3x3Icon,
   HammerIcon,
@@ -129,6 +131,7 @@ function Navigation() {
         { to: '/locations', label: 'Storage locations', icon: ArchiveIcon },
         { to: '/matrix', label: 'Stock matrix', icon: Grid3x3Icon },
         { to: '/library', label: 'KiCad library', icon: CircuitBoardIcon, badge: counts.library },
+        { to: '/statistics', label: 'Statistics', icon: ChartColumnIcon },
       ],
     },
     {
@@ -151,6 +154,7 @@ function Navigation() {
       items: [
         { to: '/parts/new', label: 'Add one part', icon: PlusIcon },
         { to: '/import', label: 'Import an order', icon: FileDownIcon },
+        { to: '/parts/from-file', label: 'Parts from a file', icon: FileJsonIcon },
         { to: '/refill', label: 'Refill list', icon: ShoppingCartIcon, badge: counts.refill },
       ],
     },

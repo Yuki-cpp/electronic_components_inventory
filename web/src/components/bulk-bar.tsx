@@ -1,12 +1,14 @@
 import { ColumnsIcon } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { Combobox } from '@/components/combobox'
 import { BusyButton, ConfirmDialog } from '@/components/common'
 import { CompanionOffer, useAddParts, type Offer } from '@/components/companion-offer'
+import { ExportDialog } from '@/components/export-parts'
 import { CategoryInput } from '@/components/part-fields'
+import { useTags } from '@/components/part-tags'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -19,10 +21,17 @@ const ACTIONS = {
   location: 'Change storage location',
   category: 'Change category',
   minimum_quantity: 'Change minimum stock',
+  tag: 'Add a tag',
+  untag: 'Remove a tag',
+  favorite: 'Add to favorites',
+  review: 'Mark that they need a review',
+  reviewed: 'Mark as reviewed',
   project: 'Add to a project',
   refill: 'Add to refill list',
   library: 'Add to KiCad library',
   fetch: 'Fetch KiCad files',
+  export: 'Save to a file',
+  labels: 'Print labels',
   delete: 'Delete',
 }
 
@@ -32,6 +41,8 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
   const [action, setAction] = useState<keyof typeof ACTIONS>('location')
   const [value, setValue] = useState('')
   const [isAsking, setIsAsking] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const navigate = useNavigate()
   const restore = useRestore()
   // It takes a while, so it goes on in the background, and every page shows how far it is.
   const fetchFiles = useChange(() => request<{ message: string }>('cad-files', { method: 'POST', body: { ids } }), {
@@ -41,6 +52,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
     },
   })
   const projects = useProjects(action === 'project')
+  const tags = useTags()
   // Which quantity each part needs is set on the project's page.
   const [offer, setOffer] = useState<Offer | null>(null)
   const addToProject = useAddParts({ canOpen: true, onDone: (found) => (found ? setOffer(found) : onDone()) })
@@ -66,6 +78,8 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
         event.preventDefault()
         if (action === 'delete') setIsAsking(true)
         else if (action === 'fetch') fetchFiles.mutate()
+        else if (action === 'export') setIsSaving(true)
+        else if (action === 'labels') void navigate(`/labels?${new URLSearchParams(ids.map((id) => ['ids', id]))}`)
         else if (action === 'project') addToProject.mutate({ project: value, parts: ids.map((id) => ({ component_id: id, quantity: 1 })) })
         else apply.mutate()
       }}
@@ -112,6 +126,16 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
           </NativeSelect>
         </div>
       )}
+      {(action === 'tag' || action === 'untag') && (
+        <Combobox
+          className="min-w-52 flex-1"
+          aria-label="Tag"
+          placeholder="Tag, such as audio"
+          value={value}
+          onChange={setValue}
+          options={tags.data?.tags.map(({ tag }) => tag) ?? []}
+        />
+      )}
       {action === 'category' && (
         <div className="min-w-52 flex-1">
           <CategoryInput label="New category" value={value} onChange={setValue} />
@@ -144,6 +168,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
           Clear selection
         </Button>
       </div>
+      {isSaving && <ExportDialog scope={{ ids }} onClose={() => setIsSaving(false)} />}
       <ConfirmDialog
         open={isAsking}
         title={`Delete ${count(ids.length, 'part')}?`}

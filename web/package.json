@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build && node scripts/licenses.mjs",
     "lint": "oxlint --deny-warnings src e2e",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "screenshots": "playwright test -c playwright.screenshots.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

@@ -16,12 +16,15 @@ import { CatalogPage } from '@/pages/catalog'
 import { HomePage } from '@/pages/home'
 import { ChoicesPage } from '@/pages/choices'
 import { ImportPage } from '@/pages/import'
+import { ImportPartsPage } from '@/pages/import-parts'
+import { LabelsPage } from '@/pages/labels'
 import { LibraryPage } from '@/pages/library'
 import { LocationsPage } from '@/pages/locations'
 import { MatrixPage } from '@/pages/matrix'
 import { EditPartPage, NewPartPage } from '@/pages/part-form'
 import { PartPage } from '@/pages/part'
 import { PartsPage } from '@/pages/parts'
+import { PlanPage } from '@/pages/plan'
 import { PowerPage } from '@/pages/power'
 import { PartProfilePage, ProjectProfilePage } from '@/pages/profile'
 import { ProjectCalculatorsPage } from '@/pages/project-calculators'
@@ -30,6 +33,7 @@ import { ProjectPage } from '@/pages/project'
 import { ProjectsPage } from '@/pages/projects'
 import { RefillPage } from '@/pages/refill'
 import { SettingsPage } from '@/pages/settings'
+import { StatisticsPage } from '@/pages/statistics'
 import { SetupPage, SignInPage } from '@/pages/sign-in'
 
 // With the previews, which no other page needs at once.
@@ -110,6 +114,7 @@ function SignedIn() {
         <Route path="/locations" element={<LocationsPage />} />
         <Route path="/matrix" element={<MatrixPage />} />
         <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/projects/plan" element={<PlanPage />} />
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/build" element={<BuildPage />} />
         <Route path="/projects/:id/power" element={<PowerPage />} />
@@ -119,7 +124,10 @@ function SignedIn() {
         <Route path="/calculators" element={<CalculatorsPage />} />
         <Route path="/refill" element={<RefillPage />} />
         <Route path="/library" element={<LibraryPage />} />
+        <Route path="/statistics" element={<StatisticsPage />} />
+        <Route path="/labels" element={<LabelsPage />} />
         <Route path="/import" element={<ImportPage />} />
+        <Route path="/parts/from-file" element={<ImportPartsPage />} />
         <Route path="/supplier-search" element={<CatalogPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/lists" element={<ChoicesPage />} />

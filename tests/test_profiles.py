@@ -457,10 +457,21 @@ class PassthroughTests(ProfileTestCase):
 
     def test_unused_rails_from_before_the_choice_go_when_the_app_starts(self):
         self.make_rails_without_a_choice()
+        with closing(sqlite3.connect(self.database)) as db:
+            # As in an inventory from before that was cleaned up.
+            db.execute("DELETE FROM settings WHERE name = 'unchosen_rails_dropped'")
+            db.commit()
         self.restart()
+        backups = list((self.folder / 'backups').glob('before-upgrade-*'))
+        self.assertEqual(len(backups), 1)
         self.assertEqual(set(self.rails()), {'5 V', '3.3 V', 'Pin 4', 'Pin 5'})
-        # Nothing that was chosen goes.
+        # Nothing that was chosen goes, and it happens only once.
         self.choose('PIN1', 'PIN4', 'PIN5')
+        self.restart()
+        self.assertEqual(len(self.rails()), 5)
+        with closing(sqlite3.connect(self.database)) as db:
+            db.execute('DELETE FROM project_rails_on')
+            db.commit()
         self.restart()
         self.assertEqual(len(self.rails()), 5)
 
@@ -504,6 +515,9 @@ class PassthroughTests(ProfileTestCase):
         with closing(sqlite3.connect(self.database)) as db:
             self.assertEqual(db.execute('SELECT * FROM project_rails').fetchall(), rows)
             self.assertEqual(db.execute('SELECT * FROM project_loads').fetchall(), loads)
+            # The copy has its index right away, not only after the next start.
+            index = "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_project_rails_project'"
+            self.assertIsNotNone(db.execute(index).fetchone())
         self.choose('PIN4')
         self.assertIn('Pin 4', self.rails())
 
@@ -803,3 +817,48 @@ class CompanionTests(ProfileTestCase):
         _usb, line = self.add('USB', {'module_id': module, 'quantity': 3})
         self.call('PATCH', f'projects/{self.project}/power/loads/{line}', data={'rail_id': self.rails()['5 V']['id']})
         self.assertAlmostEqual(self.rails()['5 V']['current_a'], 0.036)
+
+
+class FollowingTests(ProfileTestCase):
+    """A rail that only passes on the voltage of the one before it follows when that one changes."""
+
+    def setUp(self):
+        super().setUp()
+        self.path = f'projects/{self.project}/power/rails'
+        battery = {'name': 'Battery', 'kind': 'source', 'voltage_v': '5'}
+        self.battery = self.post(self.path, battery)['id']
+
+    def change_battery(self, voltage, status=None):
+        form = {'name': 'Battery', 'kind': 'source', 'voltage_v': voltage}
+        return self.call('PUT', f'{self.path}/{self.battery}', status, form)
+
+    def test_a_load_switch_follows_its_feeder(self):
+        self.add_part('SWITCH')
+        self.set_profile('SWITCH', {**PINS, 'inputs': [{'key': 'VDD', 'label': 'In'}], 'outputs': PINS['outputs'][:1]})
+        [switch] = self.add('SWITCH')
+        self.call('PATCH', f'projects/{self.project}/power/loads/{switch}', data={'rail_id': self.battery})
+        made = next(rail for rail in self.rails().values() if rail['line_id'] == switch)
+        self.assertEqual(made['voltage_v'], '5')
+        self.change_battery('3.7')
+        made = next(rail for rail in self.rails().values() if rail['line_id'] == switch)
+        self.assertEqual(made['voltage_v'], '3.7')
+        self.assertEqual(self.power()['checks'], [])
+
+    def test_a_rail_made_by_hand_follows_with_its_name(self):
+        self.post(self.path, {'name': '5 V', 'kind': 'passthrough', 'fed_by': str(self.battery)})
+        self.post(self.path, {'name': 'Lower', 'kind': 'passthrough', 'fed_by': str(self.battery), 'voltage_v': '3'})
+        self.change_battery('3.7')
+        rails = self.rails()
+        self.assertEqual(rails['3.7 V']['voltage_v'], '3.7')
+        # What was typed stays, unless it no longer works.
+        self.assertEqual(rails['Lower']['voltage_v'], '3')
+        self.assertIn('only passes on the 2.5 V', self.change_battery('2.5', status=400)['error'])
+        self.assertEqual(self.rails()['3.7 V']['voltage_v'], '3.7')
+
+    def test_a_regulator_behind_a_following_rail_must_still_work(self):
+        through = self.post(self.path, {'name': '5 V', 'kind': 'passthrough', 'fed_by': str(self.battery)})['id']
+        self.post(self.path, {'name': 'Four', 'kind': 'linear', 'fed_by': str(through), 'voltage_v': '4'})
+        refused = self.change_battery('3.3', status=400)['error']
+        # With the name that the rail still has.
+        self.assertIn('cannot make 4 V from the 3.3 V of 5 V', refused)
+        self.assertEqual(self.rails()['5 V']['voltage_v'], '5')

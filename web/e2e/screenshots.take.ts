@@ -1,0 +1,251 @@
+import type { Locator, Page } from '@playwright/test'
+import { fileURLToPath } from 'node:url'
+
+import { expect, test } from './fixtures'
+
+// Takes the screenshots of the documentation, with the made-up inventory of the browser tests.
+// Run it with `npm run screenshots`. It writes them to docs/screenshots.
+const FOLDER = fileURLToPath(new URL('../../docs/screenshots/', import.meta.url))
+
+test.describe.configure({ mode: 'serial' })
+test.setTimeout(120_000)
+
+type Api = (method: string, path: string, data?: unknown) => Promise<any>
+
+function makeApi(page: Page): Api {
+  return async (method, path, data) => {
+    const reply = await page.request.fetch(new URL(`/api/${path}`, page.url()).href, {
+      method,
+      headers: { 'X-Inventory': '1' },
+      ...(data instanceof FormData ? { multipart: data } : { data }),
+    })
+    expect(reply.ok(), `${method} ${path}: ${await reply.text()}`).toBe(true)
+    const text = await reply.text()
+    return text ? JSON.parse(text) : null
+  }
+}
+
+async function shot(target: Page | Locator, name: string, options: { full?: boolean } = {}) {
+  const page = 'page' in target ? target.page() : target
+  await page.waitForLoadState('networkidle')
+  // Fonts and pictures settle a little after the requests.
+  await page.waitForTimeout(400)
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  const path = `${FOLDER}${name}.png`
+  if ('page' in target) return void (await target.screenshot({ path, animations: 'disabled' }))
+  const size = page.viewportSize()!
+  // A taller window rather than a full-page screenshot, so that the menu reaches the bottom too.
+  const tall = options.full ? Math.min(await page.evaluate(() => document.documentElement.scrollHeight), 2400) : size.height
+  if (tall > size.height) {
+    await page.setViewportSize({ width: size.width, height: tall })
+    await page.waitForTimeout(300)
+  }
+  await page.screenshot({ path, animations: 'disabled' })
+  await page.setViewportSize(size)
+}
+
+async function look(page: Page, name: string, dark: boolean) {
+  await page.evaluate(
+    ([look, theme]) => {
+      localStorage.setItem('look', look)
+      localStorage.setItem('theme', theme)
+    },
+    [name, dark ? 'dark' : 'light'],
+  )
+}
+
+test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+
+test('the documentation screenshots', async ({ page, open }) => {
+  await open('/')
+  const api = makeApi(page)
+  await look(page, 'classic', false)
+  await setUp(api)
+  await open('/parts/details?selected=STM32F103C8T6')
+  await page.getByRole('main').getByRole('button', { name: '3D model', exact: true }).click()
+  const model = page.getByRole('img', { name: '3D model of STM32F103C8T6' })
+  await expect(model).toBeVisible({ timeout: 30_000 })
+  await page.waitForTimeout(1500)
+  const photo = new FormData()
+  photo.append('files', new Blob([new Uint8Array(await model.screenshot())], { type: 'image/png' }), 'on-the-bench.png')
+  photo.append('files', new Blob(['Keep the 8 MHz crystal with these.'], { type: 'text/plain' }), 'notes.txt')
+  await api('POST', 'part/attachments?id=STM32F103C8T6', photo)
+
+  // Home and the parts list
+  await open('/')
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible()
+  await shot(page, 'home')
+  await open('/parts?selected=STM32F103C8T6')
+  await expect(page.getByRole('complementary').getByRole('heading', { name: 'STM32F103C8T6' })).toBeVisible()
+  await shot(page, 'parts')
+  await open('/parts/details?selected=STM32F103C8T6')
+  await expect(page.getByRole('img', { name: 'Symbol of STM32F103C8T6' })).toBeVisible()
+  await shot(page, 'part-details')
+  await page.getByRole('main').getByRole('button', { name: '3D model', exact: true }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Enlarge the preview' }).click()
+  await expect(page.getByRole('dialog').getByRole('img', { name: '3D model of STM32F103C8T6' })).toBeVisible({ timeout: 30_000 })
+  await shot(page, '3d-viewer')
+  await page.keyboard.press('Escape')
+  await open('/parts/details?selected=STM32F103C8T6&tab=specs')
+  await shot(page, 'part-specifications', { full: true })
+  await open('/parts/details?selected=ATMEGA328P-AU&tab=files')
+  const kicad = page.getByRole('main').getByRole('region', { name: 'KiCad files' })
+  await kicad.getByRole('button', { name: 'Fetch from PartReel and EasyEDA' }).click()
+  await expect(kicad.getByText('EasyEDA: added EasyEDA.')).toBeVisible({ timeout: 30_000 })
+  await shot(page, 'kicad-files', { full: true })
+  await open('/parts/details?selected=STM32F103C8T6&tab=files')
+  await shot(page.getByRole('region', { name: 'Photos and files' }).locator('..'), 'part-files')
+  await open('/parts/new')
+  await shot(page, 'new-part', { full: true })
+  await open('/parts?tag=power')
+  await shot(page, 'tags')
+  await open('/locations')
+  await shot(page, 'locations', { full: true })
+  await open('/matrix')
+  await shot(page, 'matrix')
+  await open('/supplier-search?supplier=digikey&component_type=Resistors&resistance_ohm=10000&size_code=0402')
+  await shot(page, 'supplier-search')
+  await open('/parts/compare?id=STM32F103C8T6&id=ATMEGA328P-AU&id=AMS1117-3.3')
+  await expect(page.getByRole('img', { name: '3D model of ATMEGA328P-AU' })).toBeVisible({ timeout: 30_000 })
+  await shot(page, 'compare')
+  await open('/statistics')
+  await shot(page, 'statistics')
+  await open('/settings/lists')
+  await shot(page, 'lists')
+
+  // Labels
+  await open('/labels?ids=STM32F103C8T6&ids=AMS1117-3.3&ids=RC0603FR-0710KL&ids=GRM155R71H104KE14D')
+  await expect(page.getByRole('img').first()).toBeVisible()
+  await shot(page, 'labels')
+
+  // Orders and files of parts
+  await open('/import')
+  await shot(page, 'import', { full: true })
+  await open('/parts')
+  await page.getByRole('button', { name: 'Save to a file' }).click()
+  await shot(page.getByRole('dialog'), 'export')
+  await page.keyboard.press('Escape')
+  await open('/parts/from-file')
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'from-the-workshop.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(await exported(api))),
+  })
+  await expect(page.getByText('RC0603FR-0710KL').first()).toBeVisible()
+  await shot(page, 'parts-from-file', { full: true })
+
+  // Projects
+  await open('/projects')
+  await shot(page, 'projects')
+  await open('/projects/2')
+  await shot(page, 'project', { full: true })
+  await open('/projects/2/build')
+  await shot(page, 'build', { full: true })
+  await open('/projects/2/power')
+  await expect(page.getByRole('region', { name: 'Where the power goes' })).toBeVisible()
+  await shot(page, 'power-budget', { full: true })
+  await shot(page.getByRole('region', { name: 'Where the power goes' }), 'power-flow')
+  await open('/parts/profile?id=AMS1117-3.3')
+  await shot(page, 'power-profile', { full: true })
+  await open('/projects/2/companions')
+  await shot(page, 'project-companions', { full: true })
+  await open('/projects/plan')
+  await page.getByLabel('Plan CAN bus logger').check()
+  await page.getByLabel('Plan Desk lamp').check()
+  await page.getByLabel('Units of CAN bus logger').fill('2')
+  await page.getByLabel('Units of CAN bus logger').press('Enter')
+  await expect(page.getByRole('region', { name: 'What the plan needs' })).toContainText('short')
+  await shot(page, 'plan', { full: true })
+
+  // Calculators and refill
+  await open('/calculators')
+  await page.getByLabel('Output voltage').fill('3.3')
+  await shot(page, 'calculators', { full: true })
+  await open('/calculators?type=companions&part=STM32F103C8T6')
+  await shot(page, 'companions', { full: true })
+  await open('/refill')
+  await shot(page, 'refill', { full: true })
+  await open('/library')
+  await shot(page, 'kicad-library')
+
+  // Settings
+  await open('/settings')
+  await shot(page, 'settings', { full: true })
+  await page.getByRole('tab', { name: 'Data', exact: true }).click()
+  await shot(page, 'settings-data', { full: true })
+  await open('/settings#agents')
+  await shot(page.getByRole('region', { name: 'Agents' }), 'agents')
+
+  // The looks
+  for (const [name, dark] of [
+    ['sketch', false],
+    ['sketch', true],
+    ['board', false],
+    ['board', true],
+  ] as const) {
+    await look(page, name, dark)
+    await open('/projects/2')
+    await shot(page, `look-${name}-${dark ? 'dark' : 'light'}`)
+  }
+  await look(page, 'classic', false)
+
+  // On a phone
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open('/parts')
+  await shot(page, 'phone')
+})
+
+/** The power of the CAN bus logger, marks on parts, a photo and stock changes. */
+async function setUp(api: Api) {
+  const project = 2
+  let power = await api('GET', `projects/${project}/power`)
+  const lines = Object.fromEntries(power.loads.map((load: any) => [load.part_number, load.line_id]))
+  const car = await api('POST', `projects/${project}/power/rails`, { name: 'Car 12 V', kind: 'source', voltage_v: '12', max_current_a: '2 A' })
+  const five = await api('POST', `projects/${project}/power/rails`, {
+    name: '5 V',
+    kind: 'switching',
+    voltage_v: '5',
+    fed_by: String(car.id),
+    efficiency_percent: '88',
+    own_current_a: '2 mA',
+  })
+  await api('PATCH', `projects/${project}/power/loads/${lines['AMS1117-3.3']}`, { rail_id: five.id })
+  power = await api('GET', `projects/${project}/power`)
+  const three = power.rails.find((rail: any) => rail.name === '3.3 V').id
+  const load = (part: string, data: object) => api('PATCH', `projects/${project}/power/loads/${lines[part]}`, data)
+  await load('STM32F103C8T6', { rail_id: three, current_a: '36 mA', sleep_current_a: '20 uA', active_percent: '20' })
+  await load('MCP2551-I/SN', { rail_id: five.id, current_a: '75 mA', sleep_current_a: '10 uA', active_percent: '30' })
+  await load('SD card socket', { rail_id: three, current_a: '100 mA', sleep_current_a: '0.1 mA', active_percent: '5' })
+
+  const marks = (id: string, data: object) => api('PUT', `part/marks?id=${encodeURIComponent(id)}`, data)
+  await marks('AMS1117-3.3', { tags: ['power', 'sot-223'], is_favorite: true })
+  await marks('SS14', { tags: ['power'], is_favorite: false })
+  await marks('USB4105-GF-A', { tags: ['power', 'usb'], needs_review: true })
+  await marks('STM32F103C8T6', { tags: ['mcu', 'arm'], is_favorite: true })
+  await marks('RC0603FR-0710KL', { is_favorite: true })
+
+  await api('POST', 'agents', { name: 'Claude Code', can_change_stock: true })
+  await api('POST', 'agents', { name: 'A local model' })
+
+  const take = (id: string, delta: number, note: string) => api('POST', `part/stock?id=${encodeURIComponent(id)}`, { delta, note })
+  await take('RC0603FR-0710KL', -24, 'Test board for the logger')
+  await take('GRM155R71H104KE14D', -12, 'Test board for the logger')
+  await take('LTST-C191KGKT', -4, 'Desk lamp')
+  await take('SS14', 20, 'Found a reel in the drawer')
+}
+
+/** Two parts as another inventory would save them: one that is new, one that differs from this one. */
+async function exported(api: Api) {
+  const file = await api('POST', 'exchange/export', { ids: ['RC0603FR-0710KL', 'SS14'] })
+  for (const part of file.parts) {
+    const [component] = part.components
+    if (component.id === 'SS14') {
+      for (const rows of Object.values(part) as { component_id?: string }[][]) for (const row of rows) row.component_id = 'SS34'
+      Object.assign(component, { id: 'SS34', description: 'DIODE SCHOTTKY 40V 3A SMA', quantity: 50 })
+    } else {
+      Object.assign(component, { quantity: 500, location: 'Drawer B2' })
+    }
+  }
+  return file
+}
+

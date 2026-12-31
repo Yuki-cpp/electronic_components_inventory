@@ -142,6 +142,9 @@ export interface Part {
   specs: [string, string][]
   custom_fields: CustomField[]
   search_urls: Record<SupplierKey | 'componentsearch', string>
+  tags: string[]
+  is_favorite: boolean
+  needs_review: boolean
 }
 
 export interface ListedPart extends Part {
@@ -175,7 +178,7 @@ export interface StockChange {
   changed_at: string
   delta: number
   quantity: number
-  reason: 'added' | 'step' | 'change' | 'edit' | 'order' | 'build' | 'agent' | 'undo'
+  reason: 'added' | 'step' | 'change' | 'edit' | 'order' | 'build' | 'agent' | 'undo' | 'import' | 'earlier'
   note: string
   is_undone: boolean
   can_undo: boolean
@@ -194,6 +197,8 @@ export interface PartDetails {
   substitutes: Substitute[]
   projects: PartProject[]
   form: RawForm
+  /** Photos and other files of the part. */
+  files: ProjectFile[]
 }
 
 export type ProjectStatus = 'idea' | 'building' | 'done'
@@ -582,7 +587,7 @@ export interface ChoiceList {
 
 export interface Backup {
   name: string
-  reason: 'before-upgrade' | 'before-restore'
+  reason: 'before-upgrade' | 'before-restore' | 'before-import'
   saved_at: string
   size: number
 }
