@@ -347,8 +347,9 @@ def find_order_lines(order_number, client_id, token, site, account_id='', signed
     if not sales_orders and can_search:
         try:
             sales_orders = find_sales_orders(number, headers, refused)
-        except SupplierError as error:
-            raise (first_error or error) from None
+        except SupplierError:
+            # What went wrong while searching is the real problem, not that the number is no sales order.
+            raise
         if not sales_orders and first_error:
             raise first_error
     try:
@@ -398,6 +399,10 @@ def find_sales_orders(order_number, headers, refused, today=None):
                         if isinstance(sales_order, dict) and sales_order.get('SalesOrderId') == order_number:
                             return [complete_sales_order(sales_order, headers, refused)]
                     if order.get('OrderNumber') == order_number:
+                        if not order.get('SalesOrders'):
+                            raise SupplierError(
+                                f'DigiKey has no sales orders for order {order_number} yet. Try again later.'
+                            )
                         return [
                             complete_sales_order(sales_order, headers, refused)
                             for sales_order in order.get('SalesOrders') or []

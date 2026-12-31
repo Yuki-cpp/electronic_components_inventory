@@ -384,7 +384,8 @@ function Inputs({ kind, fields, sizes, isFromPart, onChange }: {
               id={`${id}-color`}
               className="pointer-coarse:h-11"
               value={fields.color}
-              onChange={({ target }) => onChange({ color: target.value, forward: LED_COLORS[target.value].voltage })}
+              // The forward voltage of your own LED stays.
+              onChange={({ target }) => onChange({ color: target.value, ...(!isFromPart && { forward: LED_COLORS[target.value].voltage }) })}
             >
               {Object.keys(LED_COLORS).map((color) => (
                 <NativeSelectOption key={color}>{color}</NativeSelectOption>

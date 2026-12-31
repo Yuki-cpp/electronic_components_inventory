@@ -11,6 +11,7 @@ from math import isfinite, pi
 
 from .calculators import (
     CRYSTAL_CAPACITORS,
+    MAX_ERROR,
     MAX_LEDS,
     NUMBER,
     STANDARD_CAPACITORS,
@@ -406,7 +407,9 @@ def find_choices(kind, model, target, values, form):
     usable = [choice for choice in choices if choice['parts']]
     if best_standard and not any(choice['value'] == best_standard for choice in usable):
         choice = describe_choice(model, target, best_standard, others, wanted, [])
-        if not usable or abs(choice['error']) < abs(usable[0]['error']) - 0.05:
+        # Beyond the ends of the series, the nearest standard value is no help.
+        is_close = abs(choice['error']) <= MAX_ERROR
+        if is_close and (not usable or abs(choice['error']) < abs(usable[0]['error']) - 0.05):
             choices.append(choice)
     return choices
 

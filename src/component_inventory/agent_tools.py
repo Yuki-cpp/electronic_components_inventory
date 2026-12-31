@@ -109,7 +109,7 @@ from .project_copy import copy_project as copy_rows
 from .project_power import list_lines as project_lines
 from .project_power import profile_of
 from .project_tray import SHAPES as TRAY_SHAPES
-from .project_tray import TrayError, judge_layout, list_tray_parts, load_layout, save_layout, size_of
+from .project_tray import TrayError, judge_layout, list_pieces, list_tray_parts, load_layout, save_layout, size_of
 from .projects import MAX_LINES, STATUSES, all_parts, list_builds, list_lines, list_projects_with, touch
 from .projects import list_projects as find_projects
 from .projects import match_parts as find_matches
@@ -1553,7 +1553,8 @@ def get_part_tray(form, _agent):
     they cover. A piece is the key of its part, a dot and its number, such as 12.0. place is x and y of its middle
     from the middle of the board, and its turn in degrees. size is width, depth and height in millimeters: from the
     KiCad footprint, typed by the user, or the usual size of its package. A part whose size is unknown counts as 10 by
-    10 mm until it gets one with set_part_tray."""
+    10 mm until it gets one with set_part_tray. Like the page, it has at most 400 pieces, fewer of each part when the
+    project needs more."""
     found = project_id(form)
     require_project(found)
     return describe_tray(found, load_layout(found))
@@ -1561,9 +1562,11 @@ def get_part_tray(form, _agent):
 
 def describe_tray(project, layout):
     parts, sizes = [], {}
-    for part in list_tray_parts(project):
+    found = list_tray_parts(project)
+    shown = list_pieces({part['key']: part['quantity'] for part in found})
+    for part in found:
         size, source = size_of(part, layout['sizes'].get(part['key']))
-        pieces = [f'{part["key"]}.{number}' for number in range(part['quantity'])]
+        pieces = shown[part['key']]
         sizes |= dict.fromkeys(pieces, size)
         parts.append(
             without_empty(
@@ -1645,7 +1648,7 @@ def set_part_tray(form, _agent):
     found = project_id(form)
     require_project(found)
     known = {part['key']: part['quantity'] for part in list_tray_parts(found)}
-    pieces = {f'{key}.{number}' for key, quantity in known.items() for number in range(quantity)}
+    pieces = {piece for keys in list_pieces(known).values() for piece in keys}
     layout = load_layout(found)
     # Parts that have left the project, or pieces of which it needs fewer now, are no longer in the way.
     layout['pieces'] = {key: place for key, place in layout['pieces'].items() if key in pieces}

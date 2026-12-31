@@ -178,6 +178,20 @@ class DigiKeyOrderTests(AppTestCase):
             fake.orders = []
             self.assertIn('DigiKey says: Not a sales order.', self.review('5551234', 400)['error'])
 
+    def test_a_problem_while_searching_is_not_hidden_by_the_refusal(self):
+        fake = self.online(product=(404, {}), salesorder=(403, {}))
+        fake.replies['orders'] = (429, {})
+        self.connect()
+        self.sign_in()
+        self.assertIn('request limit', self.review('5551234', 400)['error'])
+
+    def test_an_order_without_sales_orders_yet(self):
+        fake = FakeDigiKey(orders=[{'OrderNumber': 98765432999, 'SalesOrders': []}], product=(404, {}))
+        with patch.object(web, 'urlopen', fake):
+            self.connect()
+            self.sign_in()
+            self.assertIn('no sales orders for order 98765432999 yet', self.review('98765432999', 400)['error'])
+
     def test_a_missing_sales_order_is_not_left_out_quietly(self):
         fake = self.online(product=(404, {}))
         answer = fake.reply_salesorder

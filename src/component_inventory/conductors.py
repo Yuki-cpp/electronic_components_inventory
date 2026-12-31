@@ -228,7 +228,8 @@ def calculate_currents(form):
         errors.append('Enter the voltage, such as 3.3, or leave it empty.')
     trace = read_length(form.get('trace', ''), 'mm', 'The length of the trace', errors)
     cable = read_length(form.get('cable', ''), 'cm', 'The length of the cable', errors)
-    options = read_options(form, errors)
+    # The most voltage loss does not count here, so a wrong one, hidden on the page, must not stop it.
+    options = read_options({key: value for key, value in form.items() if key != 'max_loss_percent'}, errors)
     if errors:
         return {'errors': errors, 'sizes': None, 'currents': None}
     return {

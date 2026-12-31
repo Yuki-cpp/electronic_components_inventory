@@ -121,6 +121,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   while your order history shows the number of the whole order. It now uses the sign-in to your DigiKey account when there is
   one, sends your account ID, and finds the number of a whole order in your order history, with all of its sales orders.
   When DigiKey refuses, it says why, and when it finds nothing, it says to sign in, or that the sign-in has ended.
+- Choosing an LED color in the LED calculator no longer replaces the forward voltage that came from your own LED.
 - On a phone, the tab you opened on a project or a part is always in view.
 - A battery or other rail can change its voltage, such as from 5 V to 3.7 V, while a load switch or a pin passes it on. The
   rail after it follows, also with its name, unless you typed a voltage of its own for it.

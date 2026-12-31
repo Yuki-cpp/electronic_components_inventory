@@ -76,6 +76,11 @@ class SolverTests(AppTestCase):
             [(choice['text'], choice['search']['resistance_ohm']) for choice in bought], [('20 kΩ', '20000')]
         )
 
+    def test_no_standard_value_far_off(self):
+        self.add_resistors('10M')
+        found = self.solve('divider', 'r1', vin='100', vout='0.01', r2='10M')
+        self.assertEqual([choice['is_stock'] for choice in found['choices']], [True])
+
     def test_without_stock_it_says_so(self):
         found = self.solve('filter', 'c', frequency='1k', r='10k')
         self.assertEqual(found['solved']['text'], '15.92 nF')

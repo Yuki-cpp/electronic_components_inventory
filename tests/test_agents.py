@@ -501,6 +501,20 @@ class TrayTests(AgentTestCase):
             with self.subTest(arguments=arguments):
                 self.assertIn(message, self.use_wrongly('set_part_tray', project_id=project, **arguments))
 
+    def test_the_tray_has_no_more_pieces_than_the_page(self):
+        self.add_part('R1', **RESISTOR)
+        self.add_part('R2', **RESISTOR)
+        parts = [{'part': 'R1', 'quantity': 500}, {'part': 'R2', 'quantity': 10}]
+        project = self.use('create_project', name='Matrix', parts=parts)['project_id']
+        tray = self.use('get_part_tray', project_id=project)
+        self.assertEqual([len(part['pieces']) for part in tray['parts']], [320, 10])
+        self.assertEqual(tray['fit']['pieces'], 330)
+        last = f'{tray["parts"][0]["key"]}.400'
+        self.assertIn(
+            'has no piece',
+            self.use_wrongly('set_part_tray', project_id=project, pieces=[{'piece': last, 'x': 0, 'y': 0}]),
+        )
+
     def test_pieces_that_left_the_project_are_not_in_the_way(self):
         self.add_part('R1', **RESISTOR)
         project = self.use('create_project', name='Lamp', parts=[{'part': 'R1', 'quantity': 3}])['project_id']

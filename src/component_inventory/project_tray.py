@@ -149,6 +149,18 @@ def read_numbers(values, count, low, high):
     return [round(float(value), 2) for value in values]
 
 
+# The page shows at most this many pieces, fewer of each part when there are more.
+MOST_PIECES = 400
+
+
+def list_pieces(parts, most=MOST_PIECES):
+    """Return the pieces of {key: quantity} that the page shows, as listPieces in lib/tray.ts does."""
+    limit = most
+    while limit > 1 and sum(min(quantity, limit) for quantity in parts.values()) > most:
+        limit = math.floor(limit * 0.8)
+    return {key: [f'{key}.{number}' for number in range(min(quantity, limit))] for key, quantity in parts.items()}
+
+
 # What the page assumes for a part of unknown size, and for the height of one with only a footprint.
 UNKNOWN_SIZE = (10.0, 10.0, 3.0)
 USUAL_HEIGHT = 1.5

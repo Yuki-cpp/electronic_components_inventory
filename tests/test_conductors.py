@@ -54,6 +54,8 @@ class SizeTests(AppTestCase):
         self.assertEqual((cable['awg'], round(cable['rated_a'], 2), cable['loss_v']), (22, 0.92, None))
         self.assertTrue(self.get('calculators/width', solve='current', width='0.1')['currents']['outer']['is_thinner'])
         self.assertIsNone(self.get('calculators/width', solve='current', width='1')['currents']['cable'])
+        # The most voltage loss does not count for it, so a wrong one is no problem.
+        self.assertEqual(self.get('calculators/width', solve='current', width='1', max_loss_percent='x')['errors'], [])
         for values, message in (
             ({}, 'width of the trace'),
             ({'width': 'wide'}, 'width of the trace'),
