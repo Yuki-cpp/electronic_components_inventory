@@ -15,6 +15,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Compare two versions of a project:** see a project and its copy side by side, or any two projects: what all parts cost, the
+  battery life, the heat in the regulators, and which parts were replaced, added or removed. The supply rails and what each part
+  draws show where a difference comes from. The new button on a project's page finds the other version by itself. Agents get the
+  same with the new tool `compare_projects`.
 - **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
   each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
   active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new

@@ -25,6 +25,7 @@ import { EditPartPage, NewPartPage } from '@/pages/part-form'
 import { PartPage } from '@/pages/part'
 import { PartsPage } from '@/pages/parts'
 import { PlanPage } from '@/pages/plan'
+import { ProjectComparePage } from '@/pages/project-compare'
 import { PowerPage } from '@/pages/power'
 import { PartProfilePage, ProjectProfilePage } from '@/pages/profile'
 import { ProjectCalculatorsPage } from '@/pages/project-calculators'
@@ -115,6 +116,7 @@ function SignedIn() {
         <Route path="/matrix" element={<MatrixPage />} />
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/projects/plan" element={<PlanPage />} />
+        <Route path="/projects/compare" element={<ProjectComparePage />} />
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/build" element={<BuildPage />} />
         <Route path="/projects/:id/power" element={<PowerPage />} />

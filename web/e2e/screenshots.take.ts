@@ -195,6 +195,70 @@ test('the documentation screenshots', async ({ page, open }) => {
   await shot(page, 'phone')
 })
 
+// After the others, because its projects would show in their menu.
+test('the screenshot of two versions', async ({ page, open }) => {
+  await open('/projects')
+  const api = makeApi(page)
+  const [first, second] = await makeVersions(api)
+  await open(`/projects/compare?first=${first}&second=${second}`)
+  await expect(page.getByRole('region', { name: 'Cost of all parts' })).toContainText('$')
+  await shot(page, 'compare-projects', { full: true })
+})
+
+/** A soil sensor that runs from a battery, and its next version with a switching regulator that sleeps longer. */
+async function makeVersions(api: Api) {
+  const { id: first } = await api('POST', 'projects', { name: 'Soil sensor', description: 'Measures the soil and sends it by radio' })
+  await api('POST', `projects/${first}/parts`, {
+    parts: [
+      { component_id: 'ATMEGA328P-AU', quantity: 1, note: 'U1' },
+      { component_id: 'AMS1117-3.3', quantity: 1, note: 'U2' },
+      { component_id: 'RC0603FR-0710KL', quantity: 6, note: 'R1–R6' },
+      { component_id: 'GRM155R71H104KE14D', quantity: 4, note: 'C1–C4' },
+      { component_id: 'LTST-C191KRKT', quantity: 2, note: 'D1, D2' },
+    ],
+  })
+  const { id: battery } = await api('POST', `projects/${first}/power/rails`, { name: 'Battery', kind: 'source', voltage_v: '7.4', battery_mah: '2600', max_current_a: '1 A' })
+  const { id: logic } = await api('POST', `projects/${first}/power/rails`, { name: '3.3 V', kind: 'linear', voltage_v: '3.3', fed_by: String(battery), max_current_a: '800 mA', own_current_a: '5 mA' })
+  const setLoads = async (project: number, rail: number, loads: Record<string, object>) => {
+    const power = await api('GET', `projects/${project}/power`)
+    for (const [part, data] of Object.entries(loads)) {
+      const { line_id } = power.loads.find((load: any) => load.part_number === part)
+      await api('PATCH', `projects/${project}/power/loads/${line_id}`, { rail_id: rail, ...data })
+    }
+    return Object.fromEntries(power.loads.map((load: any) => [load.part_number, load.line_id]))
+  }
+  await setLoads(first, logic, {
+    'ATMEGA328P-AU': { current_a: '12 mA', sleep_current_a: '1 mA', active_percent: '10' },
+    'LTST-C191KRKT': { current_a: '10 mA', sleep_current_a: '0', active_percent: '20' },
+  })
+  const { id: second } = await api('POST', `projects/${first}/copy`, { name: 'Soil sensor v2' })
+  const { rails } = await api('GET', `projects/${second}/power`)
+  const [source, output] = ['Battery', '3.3 V'].map((name) => rails.find((rail: any) => rail.name === name).id)
+  await api('PUT', `projects/${second}/power/rails/${output}`, {
+    name: '3.3 V',
+    kind: 'switching',
+    voltage_v: '3.3',
+    fed_by: String(source),
+    max_current_a: '1 A',
+    efficiency_percent: '90',
+    own_current_a: '17 uA',
+  })
+  const lines = await setLoads(second, output, {
+    'ATMEGA328P-AU': { current_a: '12 mA', sleep_current_a: '10 uA', active_percent: '5' },
+    'LTST-C191KRKT': { current_a: '10 mA', sleep_current_a: '0', active_percent: '2' },
+  })
+  await api('DELETE', `projects/${second}/parts/${lines['AMS1117-3.3']}`)
+  await api('PATCH', `projects/${second}/parts/${lines['LTST-C191KRKT']}`, { quantity: 1 })
+  await api('POST', `projects/${second}/parts`, {
+    parts: [
+      { part_number: 'TPS62162DSGR', description: 'IC REG BUCK 3.3V 1A 8WSON', quantity: 1, note: 'U2' },
+      { component_id: 'NRS5020T100MMGJ', quantity: 1, note: 'L1' },
+      { component_id: 'CL21A106KAYNNNE', quantity: 2, note: 'C5, C6' },
+    ],
+  })
+  return [first, second]
+}
+
 /** The power of the CAN bus logger, marks on parts, a photo and stock changes. */
 async function setUp(api: Api) {
   const project = 2

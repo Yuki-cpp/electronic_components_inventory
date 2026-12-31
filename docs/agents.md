@@ -80,6 +80,7 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `create_project` | Create a project, also with its parts list. |
 | `update_project` | Change a project's name, description or status, or add to its notes and links. |
 | `copy_project` | Make a copy of a project, such as for a new version of a board: its parts, power, companions, notes, links and files, as an idea. |
+| `compare_projects` | Compare two projects, such as two versions of a board: which parts were replaced, added, removed or changed in quantity, the projects they use, the power and heat with everything active, the battery life, the load of each rail and what each part draws. |
 | `match_parts_list` | Check a whole parts list or bill of materials against the inventory at once. |
 | `add_project_parts` | Add parts to the parts list of a project. |
 | `change_project_part` | Change the quantity or the note of a part in a project, or replace it by another part of the inventory. |

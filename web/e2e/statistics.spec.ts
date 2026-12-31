@@ -6,6 +6,7 @@ test('the new pages fit on a phone', async ({ page, open }) => {
     ['/statistics', 'Used in most projects'],
     ['/labels', 'Labels for parts'],
     ['/projects/plan', 'Plan several projects'],
+    ['/projects/compare?first=1&second=2', 'Parts for one unit'],
     ['/parts/from-file', 'Parts from a file'],
   ]) {
     await open(path)
