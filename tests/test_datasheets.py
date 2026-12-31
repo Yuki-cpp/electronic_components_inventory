@@ -86,7 +86,9 @@ class DatasheetTests(AppTestCase):
                 self.online(product={'Product': {'DatasheetUrl': 'https://example.com/a.pdf'}}, pdf=reply)
                 self.connect()
                 self.add_part()
-                self.assertEqual(self.fetch(400)['files']['datasheet_url'], 'https://example.com/a.pdf')
+                reply = self.fetch(400)
+                self.assertEqual(reply['files']['datasheet_url'], 'https://example.com/a.pdf')
+                self.assertIn('upload it to the part', reply['error'])
                 self.delete('part', id='P/1')
 
     def import_order(self, count=1, options=None, **changes):

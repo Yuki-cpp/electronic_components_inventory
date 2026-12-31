@@ -15,6 +15,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Upload a datasheet:** a part without a saved datasheet has an **Upload datasheet** button, in its panel beside the list and on
+  its page, for when a website does not let the app download the PDF. **Files and history** has it too, and can replace a saved PDF.
+  You can also drop the PDF anywhere on the part, and files on **Photos and files**.
 - **Help for the planning features:** the power budget, trace width, supply designer, connections, pins, diagram, 3D tray, project
   comparison and the calculators have a **How it works** button. It explains the feature step by step, lists what it needs and
   marks what your project already has. On the pages that cannot work yet, a notice says what is still missing and for which

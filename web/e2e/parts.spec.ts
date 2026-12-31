@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { expect, signIn, startApp, test } from './fixtures'
 
@@ -260,7 +260,7 @@ test('KiCad files are added from a zip, asked about when several fit, and remove
   await addPart(page, open, 'FILES-1')
   await openPage(page, 'FILES-1')
   await openTab(page, 'Files and history')
-  const input = page.getByRole('main').locator('input[type=file]').first()
+  const input = page.getByLabel('Add KiCad files or a datasheet')
   await input.setInputFiles(`${app.folder}/samples/two.zip`)
   const choice = page.getByRole('main').getByRole('combobox', { name: /Choose the one/ })
   await expect(choice).toBeVisible()
@@ -274,6 +274,52 @@ test('KiCad files are added from a zip, asked about when several fit, and remove
   await expect(page.getByRole('main').getByRole('link', { name: 'Open datasheet' })).toBeVisible()
   await page.getByRole('main').getByRole('button', { name: 'Remove saved PDF' }).click()
   await expect(page.getByRole('main').getByRole('link', { name: 'Open datasheet' })).toHaveCount(0)
+})
+
+/** Drops a file on an element, the way the browser reports it. */
+async function dropFile(target: Locator, name: string, content: string) {
+  const transfer = await target.page().evaluateHandle(
+    ([filename, text]: string[]) => {
+      const data = new DataTransfer()
+      data.items.add(new File([text], filename))
+      return data
+    },
+    [name, content],
+  )
+  await target.dispatchEvent('dragover', { dataTransfer: transfer })
+  await target.dispatchEvent('drop', { dataTransfer: transfer })
+}
+
+test('a datasheet PDF is uploaded with a button, replaced and dropped', async ({ page, open, app }) => {
+  await addPart(page, open, 'SHEET-1')
+  await open('/parts?selected=SHEET-1')
+  const panel = details(page)
+  const chooser = page.waitForEvent('filechooser')
+  await panel.getByRole('button', { name: 'Upload datasheet' }).click()
+  await (await chooser).setFiles(`${app.folder}/samples/datasheet.pdf`)
+  await expect(panel.getByRole('link', { name: 'Datasheet' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Upload datasheet' })).toHaveCount(0)
+
+  const saved = async () => (await page.request.get(`${app.url}/api/part/datasheet?id=SHEET-1`)).text()
+  // Another PDF does not replace the first one unasked.
+  await dropFile(panel.getByRole('heading', { name: 'SHEET-1' }), 'new.pdf', '%PDF-1.4 second')
+  await page.getByRole('button', { name: 'Replace it' }).click()
+  await expect.poll(saved).toBe('%PDF-1.4 second')
+
+  await openPage(page, 'SHEET-1')
+  await openTab(page, 'Files and history')
+  const section = page.getByRole('region', { name: 'Datasheet', exact: true })
+  await section.getByRole('button', { name: 'Remove saved PDF' }).click()
+  await expect(section.getByRole('button', { name: 'Upload PDF' })).toBeVisible()
+  // Text is no datasheet, and a photo box keeps what is dropped on it.
+  await dropFile(section, 'notes.txt', 'notes')
+  await expect(page.getByText('Only a datasheet PDF can be dropped here.')).toBeVisible()
+  await dropFile(page.getByRole('region', { name: 'Photos and files' }), 'app-note.pdf', '%PDF-1.4 note')
+  await expect(page.getByRole('link', { name: /app-note\.pdf/ })).toBeVisible()
+  await expect(section.getByRole('button', { name: 'Upload PDF' })).toBeVisible()
+  await dropFile(section, 'third.pdf', '%PDF-1.4 third')
+  await expect(section.getByRole('link', { name: 'Open datasheet' })).toBeVisible()
+  expect(await saved()).toBe('%PDF-1.4 third')
 })
 
 test('a KiCad download is spotted and added with one click', async ({ page, open, app, context }) => {

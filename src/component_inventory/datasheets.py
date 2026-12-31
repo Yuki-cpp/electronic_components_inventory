@@ -38,7 +38,7 @@ def download_datasheet(component, supplier_key=''):
         content = shared['content'] if shared else download_pdf(url)
     except SupplierError as error:
         raise SupplierError(
-            f'The link is saved, but the PDF was not: {error} Open the link, then drop the PDF on the part.'
+            f'The link is saved, but the PDF was not: {error} Open the link, save the PDF, then upload it to the part.'
         ) from None
     try:
         save_datasheet(db, component['id'], content, from_link=True)

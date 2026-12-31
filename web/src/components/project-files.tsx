@@ -44,7 +44,16 @@ export function FilesSection({ files, upload, url: address, empty }: { files: Pr
   const others = files.filter(({ is_photo }) => !is_photo)
   const url = (file: ProjectFile) => address(file.id)
   return (
-    <section aria-label="Photos and files" className="space-y-3">
+    <section
+      aria-label="Photos and files"
+      className="space-y-3"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => {
+        event.preventDefault()
+        const dropped = [...event.dataTransfer.files]
+        if (dropped.length) add.mutate(dropped)
+      }}
+    >
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">Photos and files</h2>
         <input

@@ -34,7 +34,7 @@ test('files are fetched from several sources, and one is chosen as a whole', asy
 
   // The user's own files stand beside them.
   await kicad(page).getByRole('combobox', { name: 'Where your files are from' }).fill('A friend')
-  await details(page).locator('input[type=file]').first().setInputFiles(`${app.folder}/samples/demo.kicad_sym`)
+  await page.getByLabel('Add KiCad files or a datasheet').setInputFiles(`${app.folder}/samples/demo.kicad_sym`)
   await expect(sources).toHaveValue('A friend')
   await tab('Overview')
   await expect(symbol).toContainText('Demo')
