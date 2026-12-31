@@ -118,8 +118,12 @@ def add_blocks(project_id, form):
 
 @bp.patch('/<int:block_id>')
 def change_block(project_id, block_id):
+    return edit_block(project_id, block_id, body())
+
+
+def edit_block(project_id, block_id, form):
     block = require_block(project_id, block_id)
-    values = read_details(body())
+    values = read_details(form)
     if not values:
         raise ApiError('Choose what to change.')
     db = get_db()
@@ -134,6 +138,10 @@ def change_block(project_id, block_id):
 
 @bp.delete('/<int:block_id>')
 def delete_block(project_id, block_id):
+    return remove_block(project_id, block_id)
+
+
+def remove_block(project_id, block_id):
     """Delete a block. Its parts stay in the project. The block is sent along, so that Undo can add it again."""
     block = require_block(project_id, block_id)
     restore = next(row for row in list_blocks(project_id) if row['id'] == block_id)
@@ -207,6 +215,10 @@ def change_quantity(project_id, block_id, line_id):
 
 @bp.delete('/<int:block_id>/lines/<int:line_id>')
 def take_out(project_id, block_id, line_id):
+    return take_part_out(project_id, block_id, line_id)
+
+
+def take_part_out(project_id, block_id, line_id):
     """Take a part out of a block. It stays in the project."""
     block = require_block(project_id, block_id)
     line = require_line(project_id, line_id)
@@ -263,7 +275,11 @@ def require_link(project_id, link_id):
 
 @bp.patch('/links/<int:link_id>')
 def change_link(project_id, link_id):
-    values = read_link({**require_link(project_id, link_id), **body()})
+    return edit_link(project_id, link_id, body())
+
+
+def edit_link(project_id, link_id, form):
+    values = read_link({**require_link(project_id, link_id), **form})
     db = get_db()
     db.execute('UPDATE block_links SET kind = ?, label = ? WHERE id = ?', (values['kind'], values['label'], link_id))
     touch(db, project_id)
@@ -273,6 +289,10 @@ def change_link(project_id, link_id):
 
 @bp.delete('/links/<int:link_id>')
 def delete_link(project_id, link_id):
+    return remove_link(project_id, link_id)
+
+
+def remove_link(project_id, link_id):
     link = require_link(project_id, link_id)
     db = get_db()
     db.execute('DELETE FROM block_links WHERE id = ?', (link_id,))

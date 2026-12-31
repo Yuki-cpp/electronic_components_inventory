@@ -1096,17 +1096,19 @@ function DigikeyLists({ digikey }: { digikey: Settings['digikey'] }) {
   const developer = <OutLink href="https://developer.digikey.com">developer.digikey.com</OutLink>
   return (
     <div id="digikey-lists" className="scroll-mt-20 space-y-4 border-t pt-5">
-      <h3 className="font-medium">DigiKey lists</h3>
+      <h3 className="font-medium">DigiKey account</h3>
       {!digikey.client_id ? (
         <p className="text-muted-foreground">
-          Connect to DigiKey above first. Then you can create DigiKey lists from the refill list.
+          Connect to DigiKey above first. Then you can sign in to your account, to import orders by their number and create
+          DigiKey lists from the refill list.
         </p>
       ) : digikey.is_signed_in ? (
         <>
           <Connected>Signed in</Connected>
           <p className="text-muted-foreground">
-            The <Link to="/refill">refill list</Link> can create lists in your DigiKey account. If DigiKey refuses, add the{' '}
-            <b>MyLists</b> API to your app on {developer}, then sign out and in again.
+            The app reads your orders with this sign-in when you <Link to="/import">import an order</Link> by its number, and
+            the <Link to="/refill">refill list</Link> can create lists in your DigiKey account. If DigiKey refuses, add the{' '}
+            <b>Order Status</b> or <b>MyLists</b> API to your app on {developer}, then sign out and in again.
           </p>
           <BusyButton variant="outline" busy={signOut.isPending} onClick={() => signOut.mutate()}>
             Sign out of DigiKey
@@ -1114,11 +1116,14 @@ function DigikeyLists({ digikey }: { digikey: Settings['digikey'] }) {
         </>
       ) : (
         <>
-          <p className="text-muted-foreground">Lists belong to your DigiKey account, so DigiKey asks you to sign in once.</p>
+          <p className="text-muted-foreground">
+            Orders and lists belong to your DigiKey account, so DigiKey asks you to sign in once. Without it, the app asks with its
+            own key, and DigiKey may not show it your orders. Their PDFs always work.
+          </p>
           <Steps>
             <li>
-              On {developer}, open your production app. Add the <b>MyLists</b> API, and copy its <b>OAuth Callback</b> into the
-              field below.
+              On {developer}, open your production app. Add the <b>Order Status</b> and <b>MyLists</b> APIs, and copy its{' '}
+              <b>OAuth Callback</b> into the field below.
             </li>
             <li>
               Click <b>Sign in on DigiKey</b> and allow access.
@@ -1528,7 +1533,7 @@ function Backups() {
         />
       </div>
       <Note>
-        A backup holds your supplier keys, so keep it private. It does not hold your password or your DigiKey sign-in for lists.
+        A backup holds your supplier keys, so keep it private. It does not hold your password or your DigiKey account sign-in.
       </Note>
       <Problem error={error} />
       {data && (

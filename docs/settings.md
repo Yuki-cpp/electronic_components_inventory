@@ -59,9 +59,10 @@ the reset can only be changed on the computer that runs the app. The app refuses
 **Suppliers** connects the app to DigiKey, Mouser and LCSC, each of which you can turn on or off. Each section explains how to
 get its keys. [Adding parts](adding-parts.md#digikey) says what each one is used for.
 
-- **DigiKey** needs the client ID and secret of an app of your own in DigiKey's API portal. To create lists in your DigiKey
-  account from the [refill list](refill.md), its app also needs the **MyLists** API, and you sign in to DigiKey once. **Your
-  country on DigiKey, for prices** sets the country, and so the currency, of its prices.
+- **DigiKey** needs the client ID and secret of an app of your own in DigiKey's API portal. Under **DigiKey account**, you
+  sign in to your DigiKey account once: the app then reads your orders when you import one by its number, and creates lists
+  in your account from the [refill list](refill.md). For that, its app needs the **Order Status** and **MyLists** APIs.
+  **Your country on DigiKey, for prices** sets the country, and so the currency, of its prices.
 - **Mouser** needs its Search API key, and optionally its key for carts and orders.
 - **LCSC** needs no key.
 - **PartReel and EasyEDA** are where the app looks for [KiCad files](kicad.md). Neither needs a key. **Fetch missing KiCad
@@ -98,8 +99,8 @@ Everything is in one folder, also shown under **Settings**.
 **Restore a backup** replaces the inventory with such a file, also on another computer or from an older version of the app.
 Your password, the devices that are signed in, the AI agents and the network access stay as they are.
 
-A backup is not encrypted and holds your supplier keys, so keep it private. It does not hold your password or the DigiKey
-sign-in for lists.
+A backup is not encrypted and holds your supplier keys, so keep it private. It does not hold your password or the sign-in to
+your DigiKey account.
 
 The app also makes backups itself, in the folder `backups` in the data folder: before a new version upgrades your
 inventory, before you restore a backup, and before you add the parts of a file. It keeps the last three of each, and
@@ -113,7 +114,7 @@ backup from before the upgrade.
 
 The inventory is in the file `inventory-v2.sqlite3`. Builds from before there was a password used `inventory.sqlite3`. If
 that file is there at the first start, the app copies it and leaves the old file as it was. From then on the two are
-separate: a change in one does not appear in the other. You sign in to DigiKey again to create lists, because only one of them can use that sign-in.
+separate: a change in one does not appear in the other. You sign in to your DigiKey account again, because only one of them can use that sign-in.
 
 ## AI agents
 
@@ -129,18 +130,32 @@ of each look. Each one has a light and a dark mode, and the choice is kept on th
   their colors, corners and font.
 - **Sketch**, drawn by hand like in Excalidraw, **Circuit board**, **Datasheet**, **Retro desktop**, **Pop** and **Cloud** also
   change the shape of buttons, fields and cards.
+- **Board panels** turns each card into a small circuit board, with white print, gold pads and a mounting hole in each corner,
+  on a plain page without the traces and the grid of Circuit board.
+- **Breadboard** has white panels with rows of holes and a red and a blue rail, and round buttons like the ends of jumper wires.
+- **Schematic** draws each card like a schematic sheet: thin red lines, square corners, marks along the top and a title block in
+  the corner.
+- **Neon** has glowing outlines over a grid, like a synthwave poster, and is best in the dark.
+- **Bench instrument** has brushed metal panels held by four screws, and buttons like the keys of a lab power supply.
 
-Phosphor and all looks in the second group come in several colors, such as Sketch in orange or a Circuit board in blue, red,
-purple or black. Click a color under the preview of the look. Each look remembers its own.
+Phosphor, Neon, Board panels and the looks of the second group come in several colors, such as Sketch in orange or Board
+panels in blue, red, purple or black. Click a color under the preview of the look. Each look remembers its own.
 
 ![The Sketch look in light mode](screenshots/look-sketch-light.png)
 
 ![The Circuit board look in dark mode](screenshots/look-board-dark.png)
 
+![The Board panels look in light mode](screenshots/look-panels-light.png)
+
 | Look | Light | Dark |
 |---|---|---|
 | Sketch | [light](screenshots/look-sketch-light.png) | [dark](screenshots/look-sketch-dark.png) |
 | Circuit board | [light](screenshots/look-board-light.png) | [dark](screenshots/look-board-dark.png) |
+| Board panels | [light](screenshots/look-panels-light.png) | [dark](screenshots/look-panels-dark.png) |
+| Breadboard | [light](screenshots/look-breadboard-light.png) | [dark](screenshots/look-breadboard-dark.png) |
+| Schematic | [light](screenshots/look-schematic-light.png) | [dark](screenshots/look-schematic-dark.png) |
+| Neon | [light](screenshots/look-neon-light.png) | [dark](screenshots/look-neon-dark.png) |
+| Bench instrument | [light](screenshots/look-bench-light.png) | [dark](screenshots/look-bench-dark.png) |
 
 ## Find button
 

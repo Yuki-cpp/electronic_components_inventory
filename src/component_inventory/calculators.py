@@ -140,7 +140,14 @@ class Circuit:
 
 
 def calculate(kind, form):
-    """Return the best choices from the stock for what was entered, and what is wrong with it."""
+    """Return the best choices from the stock for what was entered, and what is wrong with it.
+
+    With `solve`, it works out that value from the others instead, as solvers.solve does.
+    """
+    if form.get('solve', 'parts') not in ('', 'parts'):
+        from .solvers import solve
+
+        return {'target': None, 'results': [], 'better': None, **solve(kind, form)}
     errors = []
     size = form.get('size', '').strip()
     is_crystal = kind == 'crystal'

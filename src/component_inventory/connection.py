@@ -8,7 +8,7 @@ from .database import get_db, get_setting, save_settings
 from .digikey import DEFAULT_SITE, SITES, refresh_user_token, request_token
 from .web import SupplierError
 
-SIGN_IN_FIRST = 'Sign in to DigiKey for lists in Settings first.'
+SIGN_IN_FIRST = 'Sign in to your DigiKey account in Settings first.'
 
 
 def digikey_site():

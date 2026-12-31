@@ -96,7 +96,12 @@ def read_options(form, errors, saved=DEFAULTS):
 
 
 def calculate(form):
-    """Return the sizes for what was typed into the calculator, and what is wrong with it."""
+    """Return the sizes for what was typed into the calculator, and what is wrong with it.
+
+    With `solve` set to current, it works the other way: what current a trace of a width, or a wire, can carry.
+    """
+    if form.get('solve') == 'current':
+        return calculate_currents(form)
     errors = []
     current = read_amount(form.get('current', ''), 'A')
     if current is None:
@@ -207,3 +212,64 @@ def losses(current, voltage, ohms):
         'loss_percent': lost / voltage * 100 if lost and voltage else None,
         'loss_w': lost * current if lost else None,
     }
+
+
+def calculate_currents(form):
+    """Return what current a trace of a width can carry on an outer and an inner layer, and a wire of a gauge."""
+    errors = []
+    width = read_length(form.get('width', ''), 'mm', 'The width of the trace', errors)
+    if width is None and not errors:
+        errors.append('Enter the width of the trace, such as 0.3 mm.')
+    awg = form.get('awg', '').strip().upper().removesuffix('AWG').strip()
+    if awg and not (awg.isdecimal() and int(awg) in AIR_CURRENTS):
+        errors.append(f'Choose a wire from {max(AIR_CURRENTS)} to {min(AIR_CURRENTS)} AWG, in even steps.')
+    voltage = read_amount(form.get('voltage', ''), 'V')
+    if voltage is None and form.get('voltage', '').strip():
+        errors.append('Enter the voltage, such as 3.3, or leave it empty.')
+    trace = read_length(form.get('trace', ''), 'mm', 'The length of the trace', errors)
+    cable = read_length(form.get('cable', ''), 'cm', 'The length of the cable', errors)
+    # The most voltage loss does not count here, so a wrong one, hidden on the page, must not stop it.
+    options = read_options({key: value for key, value in form.items() if key != 'max_loss_percent'}, errors)
+    if errors:
+        return {'errors': errors, 'sizes': None, 'currents': None}
+    return {
+        'errors': [],
+        'sizes': None,
+        'currents': find_currents(width, int(awg or 0), voltage, trace, cable, options),
+    }
+
+
+def find_currents(width_mm, awg, voltage, trace_mm, cable_mm, options):
+    width_mm = float(width_mm)
+    voltage = float(voltage) if voltage else None
+    trace_mm, cable_mm = (float(length) if length else None for length in (trace_mm, cable_mm))
+    copper, standard, rise = options['copper_oz'], options['standard'], float(options['rise_c'])
+    thickness = float(copper) * OUNCE_MM
+    traces = {}
+    for layer in ('outer', 'inner'):
+        current = heat_current(layer, width_mm, rise, copper, standard)
+        ohms = trace_mm and resistance(trace_mm, width_mm * thickness, ROOM + rise)
+        traces[layer] = {
+            'current_a': current,
+            'width_mm': width_mm,
+            'rise_c': rise,
+            'is_beyond': current > MAX_CURRENT or width_mm > MAX_WIDTH,
+            'is_thinner': width_mm < THINNEST_TRACE,
+            **losses(current, voltage, ohms),
+        }
+    cable = None
+    if awg:
+        rating, area = wire_current(awg, options['cable_use']), wire_area(awg)
+        ohms = cable_mm and resistance(2 * cable_mm, area, CABLE_TEMPERATURE)
+        cable = {'awg': awg, 'area_mm2': area, 'rated_a': rating, **losses(rating, voltage, ohms)}
+    return {**traces, 'cable': cable}
+
+
+def heat_current(layer, width_mm, rise, copper, standard):
+    """Return the current at which a trace of this width gets this much warmer. It is the reverse of
+    temperature_rise."""
+    thickness, width = float(copper) * OUNCE_MM / MIL_MM, width_mm / MIL_MM
+    if standard == 'ipc-2152':
+        factor, a, b, c = IPC_2152[layer][copper]
+        return (rise / (factor * width**b * thickness**c)) ** (1 / a)
+    return IPC_2221[layer] * rise**0.44 * (width * thickness) ** 0.725

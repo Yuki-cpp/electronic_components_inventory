@@ -296,6 +296,31 @@ class ReadingTests(AgentTestCase):
             'Enter the current', self.use_wrongly('calculate', kind='led', supply='5', forward='2', current='x')
         )
 
+    def test_calculators_work_out_any_value(self):
+        found = self.use('calculate_circuit_value', kind='led', solve='current', supply='5', forward='2', r='150')
+        self.assertEqual((found['value'], found['Power in the resistor']), ('20 mA', '60 mW'))
+        found = self.use('calculate_circuit_value', kind='divider', solve='r2', vin='5', vout='2.5', r1='10k')
+        self.assertEqual(found['value'], '10 kΩ')
+        (choice,) = [choice for choice in found['choices'] if choice.get('in_stock')]
+        self.assertEqual((choice['value'], choice['use_one_of'][0]['id'], choice['error_percent']), ('10 kΩ', 'R1', 0))
+        self.assertIn(
+            'resistance of R1',
+            self.use_wrongly('calculate_circuit_value', kind='divider', solve='r2', vin='5', vout='1'),
+        )
+        self.assertIn(
+            'Choose what to work out', self.use_wrongly('calculate_circuit_value', kind='crystal', solve='r1')
+        )
+        self.add_part('LED1', component_type='LEDs', led_color='Red', size_code='0603')
+        values = {'forward_v': '2', 'current_a': '20m', 'max_current_a': '30m'}
+        self.call('PUT', 'part/values', data={'kind': 'led', 'values': values}, id='LED1')
+        found = self.use('calculate_circuit_value', kind='led', solve='current', part='LED1', supply='5', r='10')
+        self.assertEqual(found['taken_from_part'], {'forward': '2'})
+        self.assertEqual(found['warnings'], ['This LED may get at most 30 mA.'])
+        carried = self.use('calculate_trace_current', width='0.3 mm', awg='22')
+        self.assertAlmostEqual(carried['outer']['current_a'], 1, 1)
+        self.assertEqual(carried['cable']['awg'], 22)
+        self.assertIn('width of the trace', self.use_wrongly('calculate_trace_current', width='wide'))
+
     def test_parts_come_in_the_file_format_of_the_app(self):
         saved = self.use('export_parts', parts=['R1'])
         self.assertEqual(
@@ -329,7 +354,10 @@ class ReadingTests(AgentTestCase):
             'get_pin_plan': {'project_id': project},
             'get_feature_guide': {'feature': 'power', 'project_id': project},
             'calculate_trace_width': {'current': '1 A'},
+            'calculate_trace_current': {'width': '0.3 mm', 'awg': '22'},
+            'calculate_circuit_value': {'kind': 'led', 'solve': 'current', 'supply': '5', 'forward': '2', 'r': '150'},
             'get_trace_widths': {'project_id': project},
+            'get_part_tray': {'project_id': project},
             'get_project_plan': {'projects': [{'id': project, 'units': 2}]},
             'get_block_diagram': {'project_id': project},
             'match_parts_list': {'list': 'R1'},
@@ -375,11 +403,129 @@ class DiagramTests(AgentTestCase):
         self.assertEqual([block['name'] for block in shown['blocks']], ['Brain', 'Air'])
         sensor = {'line_id': lines['SENSOR'], 'part': 'SENSOR', 'quantity': 3, 'missing': 2}
         self.assertEqual(shown['blocks'][1]['parts'], [sensor])
-        self.assertEqual(shown['lines'], [{'from': 'Brain', 'to': 'Air', 'kind': 'i2c'}])
+        (line,) = shown['lines']
+        self.assertEqual(line, {'id': line['id'], 'from': 'Brain', 'to': 'Air', 'kind': 'i2c'})
         self.assertEqual([part['part'] for part in shown['not_in_a_block']], ['MCU'])
         self.assertIn(
             'no longer', self.use_wrongly('put_part_in_block', project_id=project, line_id=lines['MCU'], block_id=99)
         )
+
+    def test_a_diagram_is_changed(self):
+        self.add_part('MCU')
+        project = self.use('create_project', name='Logger', parts=[{'part': 'MCU', 'quantity': 1}])['project_id']
+        brain, other = self.use(
+            'add_diagram_blocks', project_id=project, blocks=[{'name': 'Brain'}, {'name': 'Spare'}]
+        )['ids']
+        (line,) = [part['line_id'] for part in self.use('get_project', project_id=project)['parts']]
+        self.use('put_part_in_block', project_id=project, line_id=line, block_id=brain)
+        link = self.use('link_blocks', project_id=project, from_block=brain, to_block=other)['id']
+        self.use('change_diagram_block', project_id=project, block_id=brain, name='Controller', kind='controller')
+        self.use('change_diagram_line', project_id=project, link_id=link, kind='spi', label='Display')
+        shown = self.use('get_block_diagram', project_id=project)
+        self.assertEqual((shown['blocks'][0]['name'], shown['blocks'][0]['kind']), ('Controller', 'controller'))
+        self.assertEqual((shown['lines'][0]['kind'], shown['lines'][0]['label']), ('spi', 'Display'))
+        self.use('take_part_out_of_block', project_id=project, block_id=brain, line_id=line)
+        self.assertEqual(self.use('get_block_diagram', project_id=project)['not_in_a_block'][0]['line_id'], line)
+        self.assertIn(
+            'Choose what to change', self.use_wrongly('change_diagram_line', project_id=project, link_id=link)
+        )
+        self.use('change_diagram_line', project_id=project, link_id=link, remove=True)
+        self.use('remove_diagram_block', project_id=project, block_id=other)
+        shown = self.use('get_block_diagram', project_id=project)
+        self.assertEqual(([block['name'] for block in shown['blocks']], shown['lines']), (['Controller'], []))
+        # The part stays in the project.
+        self.assertEqual(len(self.use('get_project', project_id=project)['parts']), 1)
+        self.assertIn('no longer', self.use_wrongly('remove_diagram_block', project_id=project, block_id=other))
+
+
+class TrayTests(AgentTestCase):
+    def test_parts_are_tried_out_on_a_board(self):
+        self.add_part('R1', **RESISTOR)
+        self.add_part('MODULE', description='Some module')
+        parts = [{'part': 'R1', 'quantity': 2}, {'part': 'MODULE', 'quantity': 1}]
+        project = self.use('create_project', name='Lamp', parts=parts)['project_id']
+        tray = self.use('get_part_tray', project_id=project)
+        self.assertIsNone(tray['board'])
+        resistor, module = tray['parts']
+        self.assertEqual((resistor['package'], resistor['size_from']), ('0603', 'package'))
+        self.assertEqual(
+            [piece['piece'] for piece in resistor['pieces']], [f'{resistor["key"]}.0', f'{resistor["key"]}.1']
+        )
+        # Nothing tells the size of the module, so it counts as 10 by 10 mm, as on the page, until it gets one.
+        self.assertEqual((module['size_mm'], module['size_from']), ([10, 10, 3], 'unknown'))
+        self.assertEqual(
+            tray['fit'], {'placed': 0, 'pieces': 3, 'overlapping': [], 'over_edge': [], 'covered_percent': None}
+        )
+        self.use(
+            'set_part_tray',
+            project_id=project,
+            board={'shape': 'rectangle', 'width': 30, 'height': 20.5},
+            pieces=[{'piece': f'{resistor["key"]}.0', 'x': -5.5, 'y': 2, 'turn': 90}],
+            sizes=[{'key': module['key'], 'width': 18, 'depth': 12.5, 'height': 3}],
+        )
+        tray = self.use('get_part_tray', project_id=project)
+        self.assertEqual(tray['board'], {'shape': 'rectangle', 'width': 30, 'height': 20.5})
+        self.assertEqual((tray['fit']['placed'], tray['fit']['overlapping'], tray['fit']['over_edge']), (1, [], []))
+        resistor, module = tray['parts']
+        self.assertEqual(resistor['pieces'][0]['place'], [-5.5, 2, 90])
+        self.assertEqual((module['size_mm'], module['size_from']), ([18, 12.5, 3], 'typed'))
+        # A round board has the same width and height. What was left out stays.
+        self.use('set_part_tray', project_id=project, board={'shape': 'round', 'width': 40})
+        tray = self.use('get_part_tray', project_id=project)
+        self.assertEqual(tray['board'], {'shape': 'round', 'width': 40, 'height': 40})
+        self.assertEqual(tray['parts'][0]['pieces'][0]['place'], [-5.5, 2, 90])
+        self.use('set_part_tray', project_id=project, pieces=[{'piece': f'{resistor["key"]}.0', 'off_board': True}])
+        self.assertNotIn('place', self.use('get_part_tray', project_id=project)['parts'][0]['pieces'][0])
+        # A second resistor on the first one overlaps it, and a module far out sticks out over the edge.
+        first, second = (piece['piece'] for piece in resistor['pieces'])
+        fit = self.use(
+            'set_part_tray',
+            project_id=project,
+            pieces=[
+                {'piece': first, 'x': 0, 'y': 0},
+                {'piece': second, 'x': 0.5, 'y': 0, 'turn': 90},
+                {'piece': f'{module["key"]}.0', 'x': 15, 'y': 0},
+            ],
+        )['fit']
+        self.assertEqual(fit['overlapping'], sorted([first, second]))
+        self.assertEqual(fit['over_edge'], [f'{module["key"]}.0'])
+        self.assertGreater(fit['covered_percent'], 15)
+        for arguments, message in (
+            ({'pieces': [{'piece': '999.0', 'x': 1, 'y': 1}]}, 'has no piece 999.0'),
+            ({'pieces': [{'piece': f'{resistor["key"]}.5', 'x': 1, 'y': 1}]}, 'has no piece'),
+            ({'pieces': [{'piece': f'{resistor["key"]}.x', 'x': 1, 'y': 1}]}, 'has no piece'),
+            ({'sizes': [{'key': f'{resistor["key"]}.0', 'width': 1, 'depth': 1, 'height': 1}]}, 'has no part'),
+            ({'pieces': [{'piece': f'{resistor["key"]}.1'}]}, 'needs x and y'),
+            ({'board': {'shape': 'rectangle', 'width': 2}}, 'between 5 and'),
+        ):
+            with self.subTest(arguments=arguments):
+                self.assertIn(message, self.use_wrongly('set_part_tray', project_id=project, **arguments))
+
+    def test_the_tray_has_no_more_pieces_than_the_page(self):
+        self.add_part('R1', **RESISTOR)
+        self.add_part('R2', **RESISTOR)
+        parts = [{'part': 'R1', 'quantity': 500}, {'part': 'R2', 'quantity': 10}]
+        project = self.use('create_project', name='Matrix', parts=parts)['project_id']
+        tray = self.use('get_part_tray', project_id=project)
+        self.assertEqual([len(part['pieces']) for part in tray['parts']], [320, 10])
+        self.assertEqual(tray['fit']['pieces'], 330)
+        last = f'{tray["parts"][0]["key"]}.400'
+        self.assertIn(
+            'has no piece',
+            self.use_wrongly('set_part_tray', project_id=project, pieces=[{'piece': last, 'x': 0, 'y': 0}]),
+        )
+
+    def test_pieces_that_left_the_project_are_not_in_the_way(self):
+        self.add_part('R1', **RESISTOR)
+        project = self.use('create_project', name='Lamp', parts=[{'part': 'R1', 'quantity': 3}])['project_id']
+        (part,) = self.use('get_part_tray', project_id=project)['parts']
+        last = part['pieces'][2]['piece']
+        self.use('set_part_tray', project_id=project, pieces=[{'piece': last, 'x': 0, 'y': 0}])
+        (line,) = [row['line_id'] for row in self.use('get_project', project_id=project)['parts']]
+        self.use('change_project_part', project_id=project, line_id=line, quantity=1)
+        tray = self.use('set_part_tray', project_id=project, board={'shape': 'round', 'width': 40})
+        self.assertEqual(tray['board']['shape'], 'round')
+        self.assertEqual(tray['fit']['placed'], 0)
 
 
 class ProjectTests(AgentTestCase):

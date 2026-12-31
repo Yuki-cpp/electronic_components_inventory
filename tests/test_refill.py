@@ -240,7 +240,7 @@ class DigiKeyListTests(RefillTestCase):
             self.assertIn(message, self.refused('POST', finish, {'address': address}))
         self.assertEqual(fake.sign_ins, 0)
         reply = self.post(finish, {'address': f'https://localhost/?code=CODE&state={state}'})
-        self.assertIn('Signed in. You can now create DigiKey lists', reply['message'])
+        self.assertIn('Signed in. You can now import orders', reply['message'])
         sent = parse_qs(fake.sent('token')[-1].data.decode())
         self.assertEqual(
             (sent['code'], sent['grant_type'], sent['redirect_uri']),
@@ -341,7 +341,7 @@ class DigiKeyListTests(RefillTestCase):
     def test_failures_keep_the_list_and_tell_whether_a_list_exists(self):
         self.online(product('A'))
         self.connect()
-        self.assertIn('Sign in to DigiKey for lists', self.make_list(status=400)['error'])
+        self.assertIn('Sign in to your DigiKey account', self.make_list(status=400)['error'])
         self.sign_in()
         self.assertIn('Enter a name', self.make_list(' ', 400)['error'])
         for replies, message in (

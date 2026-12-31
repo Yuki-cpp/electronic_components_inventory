@@ -45,6 +45,26 @@ export interface Sizes {
   cable: Cable | null
 }
 
+/** What a trace of a width, and a wire of a gauge, can carry. */
+export interface TraceCurrent extends Losses {
+  current_a: number
+  width_mm: number
+  rise_c: number
+  is_beyond: boolean
+  /** Thinner than every board maker can make. */
+  is_thinner: boolean
+}
+
+export interface Currents {
+  outer: TraceCurrent
+  inner: TraceCurrent
+  /** Empty when no wire was chosen. */
+  cable: (Losses & { awg: number; area_mm2: number; rated_a: number }) | null
+}
+
+/** The even gauges the app knows, thinnest first. */
+export const GAUGES = [30, 28, 26, 24, 22, 20, 18, 16, 14, 12, 10]
+
 export interface RailWidth {
   rail_id: number
   name: string

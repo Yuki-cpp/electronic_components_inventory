@@ -15,6 +15,25 @@
 
 **Add to a project** under a result puts the parts it chose on the parts list of a project.
 
+## The other way round
+
+**Work out** chooses what the calculator gives. Its first choice is the one above: the parts from your stock. The others work
+out one value from all the others, so that you can try values:
+
+- **Voltage divider:** the output voltage from R1 and R2, the input voltage for an output, or R1 from R2, or R2 from R1.
+- **LED resistor:** the current from the resistor, or the supply voltage that a current needs.
+- **RC filter:** the cutoff frequency from R and C, or R from C, or C from R. The curve of the filter follows them.
+- **Regulator feedback:** the output voltage from R1 and R2, or one resistor from the other.
+- **Crystal:** the load capacitance that C1 and C2 give, or C2 for a C1 that you have.
+
+The drawing shows the circuit with the values, and beside it what the value comes to, with what else is worth knowing, such
+as the current and the power in each resistor. When the value is a part, such as R2, **Nearest values** lists the values in your stock just below and above it, with
+what the circuit gives with each and where the part is. A closer standard value that you do not have leads to the supplier
+search. **Use** takes a value into the form and shows what the circuit gives with it. Resistors that cannot take the power are
+marked.
+
+![The voltage divider working out R2 from R1, with the nearest values in stock](screenshots/calculators-solve.png)
+
 Type values in any common way, such as `3.3`, `3V3`, `4k7` or `20m`. Click another choice to see it in the circuit, with the
 parts to use and their location. **Allow two resistors in place of one** also tries two in series or parallel, which gets
 closer when you have few values.
@@ -47,6 +66,10 @@ A cable **with other wires or in a case** gets 700 circular mils of copper for e
 in free air** can carry far more. Only the even gauges from 30 to 10 AWG are listed, with their copper in mm².
 
 It is an estimate for one trace on its own. Above about 35 A or 10 mm the curves end, and the page says so.
+
+**Work out: Current** goes the other way: enter the width of a trace, and the app shows how much current it can carry on an
+outer and on an inner layer before it gets warmer by the temperature you set, with the voltage loss at that current. Choose a
+wire to see what its gauge is rated for. A trace below 0.15 mm is marked, because not every board maker can make it.
 
 ## The curve of a filter
 

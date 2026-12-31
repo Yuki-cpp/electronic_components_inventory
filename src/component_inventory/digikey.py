@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from http.client import HTTPException
 from urllib.error import HTTPError
@@ -47,6 +48,20 @@ FULL_REEL = 1
 MAX_REFERENCE = 40
 MAX_LIST_LINES = 100
 KEY_REFUSED = 'DigiKey did not accept the Client ID and Client Secret. Check them in Settings.'
+ORDERS_REFUSED = (
+    'DigiKey did not let the app read this order. Orders belong to your DigiKey account: sign in to it in Settings, '
+    'under DigiKey account. Also check that your app on developer.digikey.com has the "Order Status" API.'
+)
+ORDERS_REFUSED_ACCOUNT = (
+    'DigiKey did not allow reading orders. Open your app on developer.digikey.com, add the "Order Status" API to it, '
+    'then sign out of DigiKey in Settings and in again.'
+)
+SIGN_IN_ENDED = 'The DigiKey account sign-in has ended. Sign in again in Settings.'
+# DigiKey stores sales order numbers in 32 bits.
+MAX_SALES_ORDER_ID = 2**31 - 1
+ORDER_PAGE_SIZE = 25
+ORDER_SEARCH_PAGES = 4
+ORDER_SEARCH_YEARS = 3
 LISTS_REFUSED = (
     'DigiKey did not allow creating lists. Add the "MyLists" API to your app on developer.digikey.com, then sign out '
     'and in again in Settings.'
@@ -224,7 +239,7 @@ def refresh_user_token(client_id, client_secret, refresh_token):
             'grant_type': 'refresh_token',
             'refresh_token': refresh_token,
         },
-        'The DigiKey sign-in for lists has ended. Sign in again in Settings.',
+        SIGN_IN_ENDED,
     )
 
 
@@ -303,14 +318,37 @@ def json_request(path, content, client_id, token, site):
     return Request(f'{API_URL}{path}', headers=headers, data=json.dumps(content).encode())
 
 
-def find_order_lines(order_number, client_id, token, site):
-    """Return the parts in one of the connected account's orders, in the same form as parse_sales_order_pdf."""
+def find_order_lines(order_number, client_id, token, site, account_id='', signed_in=False):
+    """Return the parts in one of the user's orders, in the same form as parse_sales_order_pdf.
+
+    `order_number` is a sales order number, or the number of an order on DigiKey's website, which can hold several sales
+    orders. With `signed_in`, the token is for the user's own account. Otherwise it is the app's own, and DigiKey only
+    shows the orders of `account_id`.
+    """
     headers = api_headers(client_id, token, site)
-    reply = call_api(
-        Request(f'{API_URL}/orderstatus/v4/salesorder/{int(order_number)}', headers=headers),
-        refused='DigiKey did not allow reading orders. Open your app on developer.digikey.com, add the '
-        '"Order Status" API to it, then try again.',
-    )
+    if account_id:
+        headers['X-DIGIKEY-Account-Id'] = account_id
+    refused = ORDERS_REFUSED_ACCOUNT if signed_in else ORDERS_REFUSED
+    number = int(order_number)
+    can_search = signed_in or bool(account_id)
+    sales_orders, first_error = [], None
+    # DigiKey refuses a sales order number that is too large instead of saying that it does not know it.
+    if number <= MAX_SALES_ORDER_ID:
+        try:
+            reply = call_api(
+                Request(f'{API_URL}/orderstatus/v4/salesorder/{number}', headers=headers), refused=refused, explain=True
+            )
+        except SupplierError as error:
+            # DigiKey may also refuse the number of a whole order like this, which the history can still find.
+            if not can_search:
+                raise
+            first_error, reply = error, {}
+        sales_orders = [reply] if reply else []
+    if not sales_orders and can_search:
+        # A search error is the real problem, not that the number is no sales order, so it is raised as is.
+        sales_orders = find_sales_orders(number, headers, refused)
+        if not sales_orders and first_error:
+            raise first_error
     try:
         # The reply also holds names and addresses. Only the parts are kept.
         lines = [
@@ -324,13 +362,74 @@ def find_order_lines(order_number, client_id, token, site):
                 'available_quantity': line['QuantityOrdered'] - (line.get('QuantityBackOrder') or 0),
                 'backordered_quantity': line.get('QuantityBackOrder') or 0,
             }
-            for line in reply.get('LineItems') or []
+            for sales_order in sales_orders
+            for line in sales_order.get('LineItems') or []
             if (line.get('ManufacturerProductNumber') or line.get('DigiKeyProductNumber'))
             and (line.get('QuantityOrdered') or 0) > 0
         ]
     except (AttributeError, KeyError, TypeError):
         raise SupplierError('DigiKey sent an unexpected reply.') from None
     return [{'line_number': number, **line} for number, line in enumerate(lines, 1)]
+
+
+def find_sales_orders(order_number, headers, refused, today=None):
+    """Look for a website order number in the order history, newest first, and return its sales orders.
+
+    DigiKey's website shows the number of the whole order, but only a sales order can be opened by its number.
+    """
+    today = today or date.today()
+    for year in range(ORDER_SEARCH_YEARS):
+        query = {
+            'StartDate': (today - timedelta(days=365 * (year + 1))).isoformat(),
+            'EndDate': (today - timedelta(days=365 * year)).isoformat(),
+            'PageSize': ORDER_PAGE_SIZE,
+        }
+        seen = 0
+        for page in range(1, ORDER_SEARCH_PAGES + 1):
+            url = f'{API_URL}/orderstatus/v4/orders?{urlencode({**query, "PageNumber": page})}'
+            reply = call_api(Request(url, headers=headers), refused=refused, explain=True)
+            try:
+                orders = reply.get('Orders') or []
+                total = reply.get('TotalOrders')
+                for order in orders:
+                    for sales_order in order.get('SalesOrders') or []:
+                        if isinstance(sales_order, dict) and sales_order.get('SalesOrderId') == order_number:
+                            return [complete_sales_order(sales_order, headers, refused)]
+                    if order.get('OrderNumber') == order_number:
+                        if not order.get('SalesOrders'):
+                            raise SupplierError(
+                                f'DigiKey has no sales orders for order {order_number} yet. Try again later.'
+                            )
+                        return [
+                            complete_sales_order(sales_order, headers, refused)
+                            for sales_order in order.get('SalesOrders') or []
+                        ]
+            except (AttributeError, TypeError):
+                raise SupplierError('DigiKey sent an unexpected reply.') from None
+            seen += len(orders)
+            # DigiKey may send fewer than were asked for, so the total counts when it says one.
+            if not orders or (seen >= total if isinstance(total, int) else len(orders) < ORDER_PAGE_SIZE):
+                break
+    return []
+
+
+def complete_sales_order(sales_order, headers, refused):
+    """Return a sales order with its lines, which the order history may leave out."""
+    if not isinstance(sales_order, dict):
+        raise SupplierError('DigiKey sent an unexpected reply.')
+    if sales_order.get('LineItems'):
+        return sales_order
+    number = sales_order.get('SalesOrderId')
+    if not isinstance(number, int):
+        raise SupplierError('DigiKey sent an unexpected reply.')
+    request = Request(f'{API_URL}/orderstatus/v4/salesorder/{number}', headers=headers)
+    found = call_api(request, refused=refused, explain=True)
+    if not found:
+        # Its lines would be missing from the import without a word.
+        raise SupplierError(
+            f'DigiKey did not send sales order {number} of this order. Try again later, or import its PDF.'
+        )
+    return found
 
 
 def call_api(request, refused=KEY_REFUSED, explain=False):

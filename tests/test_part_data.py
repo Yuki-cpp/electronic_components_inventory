@@ -94,6 +94,11 @@ class ValueTests(AppTestCase):
         reply = self.get('calculators/feedback', part='U1', vref='1.25', vout='15', min='1', max='1M')
         self.assertEqual(reply['warnings'], ['This regulator gives at most 12 V.'])
         self.assertEqual(self.get('calculators/feedback', part='gone', vref='1', vout='5')['warnings'], [])
+        # A worked-out value is judged too.
+        lm317 = {'part': 'U1', 'vref': '1.25', 'reference': 'output', 'r1': '240', 'r2': '3k'}
+        self.assertEqual(
+            self.get('calculators/feedback', solve='vout', **lm317)['warnings'], ['This regulator gives at most 12 V.']
+        )
 
     def test_a_deleted_part_comes_back_with_its_data(self):
         self.save('LED1', forward_v='2.1')

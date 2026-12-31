@@ -147,3 +147,101 @@ def read_numbers(values, count, low, high):
     if not all(type(value) in (int, float) and math.isfinite(value) and low <= value <= high for value in values):
         return None
     return [round(float(value), 2) for value in values]
+
+
+# The page shows at most this many pieces, fewer of each part when there are more.
+MOST_PIECES = 400
+
+
+def list_pieces(parts, most=MOST_PIECES):
+    """Return the pieces of {key: quantity} that the page shows, as listPieces in lib/tray.ts does."""
+    limit = most
+    while limit > 1 and sum(min(quantity, limit) for quantity in parts.values()) > most:
+        limit = math.floor(limit * 0.8)
+    return {key: [f'{key}.{number}' for number in range(min(quantity, limit))] for key, quantity in parts.items()}
+
+
+# What the page assumes for a part of unknown size, and for the height of one with only a footprint.
+UNKNOWN_SIZE = (10.0, 10.0, 3.0)
+USUAL_HEIGHT = 1.5
+
+
+def size_of(part, typed):
+    """Return the room a part takes, in millimeters, and where that comes from, as the page of the tray does.
+
+    The page also measures the 3D model of a part without a footprint, which only a browser can do.
+    """
+    footprint, package = part['footprint'], part['package']
+    if footprint:
+        height = typed[2] if typed else package['height'] if package else USUAL_HEIGHT
+        return [footprint['width'], footprint['height'], height], 'footprint'
+    if typed:
+        return list(typed), 'typed'
+    if package:
+        return [package['width'], package['depth'], package['height']], 'package'
+    return list(UNKNOWN_SIZE), 'unknown'
+
+
+def corners(rect):
+    x, y, width, depth, turn = rect
+    angle = math.radians(turn)
+    cosine, sine = math.cos(angle), math.sin(angle)
+    points = []
+    for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        dx, dy = a * width / 2, b * depth / 2
+        points.append((x + dx * cosine - dy * sine, y + dx * sine + dy * cosine))
+    return points
+
+
+def overlaps(first, second, gap=0.0):
+    """Tell whether two turned rectangles overlap, as lib/tray.ts does: they are apart if some direction along their
+    sides has room between them."""
+    reach = (math.hypot(first[2], first[3]) + math.hypot(second[2], second[3])) / 2 + gap
+    if math.hypot(first[0] - second[0], first[1] - second[1]) >= reach:
+        return False
+    one, other = corners(first), corners(second)
+    for turn in (first[4], first[4] + 90, second[4], second[4] + 90):
+        cosine, sine = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        along_one = [x * cosine + y * sine for x, y in one]
+        along_other = [x * cosine + y * sine for x, y in other]
+        room = max(min(along_other) - max(along_one), min(along_one) - max(along_other))
+        if room >= gap - 1e-6:
+            return False
+    return True
+
+
+def is_inside(rect, board):
+    width, height = board['width'], board['height']
+    if board['shape'] == 'round':
+        return all(math.hypot(x, y) <= width / 2 + 1e-6 for x, y in corners(rect))
+    return all(abs(x) <= width / 2 + 1e-6 and abs(y) <= height / 2 + 1e-6 for x, y in corners(rect))
+
+
+def judge_layout(sizes, places, board):
+    """Return which pieces are placed, overlap or stick out over the edge, and how much of the board they cover.
+
+    sizes is {piece: size}, places {piece: [x, y, turn]} of the pieces on the board.
+    """
+    placed = [piece for piece in sizes if piece in places]
+    rects = {piece: (*places[piece][:2], *sizes[piece][:2], places[piece][2]) for piece in placed}
+    overlapping, over_edge = set(), set()
+    for index, piece in enumerate(placed):
+        if board and not is_inside(rects[piece], board):
+            over_edge.add(piece)
+        for other in placed[index + 1 :]:
+            # Not for less than what rounding can cause.
+            if overlaps(rects[piece], rects[other], -0.02):
+                overlapping.update((piece, other))
+    area = (
+        (math.pi * board['width'] ** 2 / 4 if board['shape'] == 'round' else board['width'] * board['height'])
+        if board
+        else 0
+    )
+    covered = sum(rect[2] * rect[3] for rect in rects.values())
+    return {
+        'placed': len(placed),
+        'pieces': len(sizes),
+        'overlapping': sorted(overlapping),
+        'over_edge': sorted(over_edge),
+        'covered_percent': round(covered / area * 100, 1) if area else None,
+    }

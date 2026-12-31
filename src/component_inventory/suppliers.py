@@ -2,7 +2,7 @@
 
 from . import digikey, lcsc, mouser
 from .catalog import search_digikey, search_mouser
-from .connection import connect_digikey
+from .connection import connect_digikey, connect_digikey_account
 from .database import get_setting
 from .web import SupplierError
 
@@ -37,7 +37,39 @@ class DigiKey:
         return lambda numbers: digikey.find_first_product(numbers, *self.connection)
 
     def find_order_lines(self, order_number):
-        return digikey.find_order_lines(order_number, *self.connection)
+        """Orders belong to the user's account, so its sign-in is used if there is one, and the app's key otherwise."""
+        account_id = get_setting('digikey_account_id')
+        if get_setting('digikey_refresh_token'):
+            try:
+                account = connect_digikey_account()
+            except SupplierError as error:
+                # Only an ended sign-in is worth trying without. Anything else would happen with the app's key too.
+                if str(error) != digikey.SIGN_IN_ENDED:
+                    raise
+            else:
+                return digikey.find_order_lines(order_number, *account, account_id=account_id, signed_in=True)
+            # The app's key may still be allowed to read the order, but if not, the user must know why.
+            try:
+                lines = digikey.find_order_lines(order_number, *self.connection, account_id=account_id)
+            except SupplierError as error:
+                raise SupplierError(f'{error} {digikey.SIGN_IN_ENDED}') from None
+            if not lines:
+                raise SupplierError(f'DigiKey found no order {order_number}. {digikey.SIGN_IN_ENDED}')
+            return lines
+        return digikey.find_order_lines(order_number, *self.connection, account_id=account_id)
+
+    @staticmethod
+    def order_not_found(order_number):
+        signed_in = bool(get_setting('digikey_refresh_token'))
+        return (
+            f'DigiKey found no order {order_number}. Enter the order number or one of its sales order numbers, as '
+            "shown in your order history on DigiKey's website."
+            + (
+                ''
+                if signed_in
+                else ' Orders belong to your DigiKey account, so sign in to it in Settings, under DigiKey account.'
+            )
+        )
 
     def search(self, form, category, sort):
         return search_digikey(form, category, sort, self.connection)
@@ -81,6 +113,12 @@ class Mouser:
             return product
 
         return find
+
+    def order_not_found(self, order_number):
+        return (
+            f'Mouser found no parts for order {order_number}. It must belong to the Mouser account whose key you '
+            'connected.'
+        )
 
     def find_order_lines(self, order_number):
         if not self.order_key:

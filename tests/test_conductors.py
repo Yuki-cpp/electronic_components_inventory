@@ -36,6 +36,34 @@ class SizeTests(AppTestCase):
                         width = conductors.heat_width(layer, 3, 20, copper, standard)
                         self.assertAlmostEqual(conductors.temperature_rise(layer, 3, width, copper, standard), 20)
 
+    def test_the_current_is_the_reverse_of_the_width(self):
+        for standard in conductors.STANDARDS:
+            for layer in ('outer', 'inner'):
+                with self.subTest(standard=standard, layer=layer):
+                    width = conductors.heat_width(layer, 3, 20, '1', standard)
+                    self.assertAlmostEqual(conductors.heat_current(layer, width, 20, '1', standard), 3)
+
+    def test_a_width_gives_the_current_it_can_carry(self):
+        found = self.get('calculators/width', solve='current', width='0.3 mm', awg='22 AWG', voltage='5', trace='50')
+        self.assertIsNone(found['sizes'])
+        outer, inner, cable = (found['currents'][name] for name in ('outer', 'inner', 'cable'))
+        # The same 1 A as the other way round, from DigiKey's calculator.
+        self.assertAlmostEqual(outer['current_a'], 1, delta=0.01)
+        self.assertAlmostEqual(inner['current_a'], 0.5, delta=0.01)
+        self.assertAlmostEqual(outer['loss_v'], 0.087, delta=0.001)
+        self.assertEqual((cable['awg'], round(cable['rated_a'], 2), cable['loss_v']), (22, 0.92, None))
+        self.assertTrue(self.get('calculators/width', solve='current', width='0.1')['currents']['outer']['is_thinner'])
+        self.assertIsNone(self.get('calculators/width', solve='current', width='1')['currents']['cable'])
+        # The most voltage loss does not count for it, so a wrong one is no problem.
+        self.assertEqual(self.get('calculators/width', solve='current', width='1', max_loss_percent='x')['errors'], [])
+        for values, message in (
+            ({}, 'width of the trace'),
+            ({'width': 'wide'}, 'width of the trace'),
+            ({'width': '1', 'awg': '23'}, 'even steps'),
+        ):
+            with self.subTest(values=values):
+                self.assertIn(message, ' '.join(self.get('calculators/width', solve='current', **values)['errors']))
+
     def test_more_copper_and_more_heat_need_less_width(self):
         usual = sizes(5)['outer']['width_mm']
         self.assertLess(sizes(5, copper_oz='2')['outer']['width_mm'], usual)

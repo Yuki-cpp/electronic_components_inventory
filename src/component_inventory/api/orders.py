@@ -203,10 +203,7 @@ def find_order(supplier_key, order_number):
     supplier = connect(supplier_key, for_orders=True)
     items = supplier.find_order_lines(order_number)
     if not items:
-        raise SupplierError(
-            f'{supplier.name} found no parts for order {order_number}. '
-            f'It must belong to the {supplier.name} account you connected.'
-        )
+        raise SupplierError(supplier.order_not_found(order_number))
     if len(items) > MAX_LINES:
         raise SupplierError(f'This order has more than {MAX_LINES} lines, which is too many to import.')
     items = [{**item, 'order_number': order_number} for item in items]

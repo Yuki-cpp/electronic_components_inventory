@@ -489,6 +489,32 @@ export interface Calculation {
   sizes: string[]
   /** What the chosen part cannot take. */
   warnings: string[]
+  /** When one value is worked out from the others: which, and what it is. */
+  solve?: string
+  solved?: { label: string; text: string; value: number } | null
+  /** What the whole circuit gives, such as the output voltage, as text and in volts, amperes, hertz or farads. */
+  outcome?: string
+  outcome_value?: number | null
+  /** The value of each part in the drawing, such as R1. */
+  places?: Record<string, string>
+  details?: [string, string][]
+  /** For a part that is worked out: the nearest values in stock, best first, and a standard one to buy if closer. */
+  choices?: SolvedChoice[]
+}
+
+export interface SolvedChoice {
+  text: string
+  value: number
+  output: string
+  /** In percent of what the circuit should give. */
+  error: number
+  power: string | null
+  is_stock: boolean
+  /** Whether every piece in stock has too low a power rating. */
+  is_too_weak: boolean
+  is_unchecked: boolean
+  parts: Part[]
+  search: Record<string, string> | null
 }
 
 export interface CatalogResult {

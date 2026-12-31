@@ -15,6 +15,11 @@ export type Look =
   | 'retro'
   | 'pop'
   | 'cloud'
+  | 'panels'
+  | 'breadboard'
+  | 'schematic'
+  | 'neon'
+  | 'bench'
 
 export const THEMES: { value: Theme; label: string }[] = [
   { value: 'system', label: 'Like this device' },
@@ -97,6 +102,27 @@ export const LOOKS: { value: Look; label: string; text: string; swatches: string
       { value: 'peach', label: 'Peach', swatch: 'oklch(0.66 0.14 50)' },
     ],
   },
+  {
+    value: 'panels', label: 'Board panels', text: 'Each card is a small circuit board with white print and gold pads, on a plain page.', swatches: ['#1d6a45', '#d6ad3a', '#f4f4f2'],
+    colors: [
+      { value: 'green', label: 'Green', swatch: 'oklch(0.4 0.09 155)' },
+      { value: 'blue', label: 'Blue', swatch: 'oklch(0.4 0.11 255)' },
+      { value: 'red', label: 'Red', swatch: 'oklch(0.4 0.12 25)' },
+      { value: 'purple', label: 'Purple', swatch: 'oklch(0.4 0.11 310)' },
+      { value: 'black', label: 'Black', swatch: 'oklch(0.27 0 0)' },
+    ],
+  },
+  { value: 'breadboard', label: 'Breadboard', text: 'White plastic with rows of holes, red and blue rails, and round buttons like jumper wires.', swatches: ['#fbfbf8', '#e03131', '#1c7ed6'] },
+  { value: 'schematic', label: 'Schematic', text: 'A schematic sheet: thin red lines, square corners and a title block in the corner of each card.', swatches: ['#840000', '#009600', '#fffffb'] },
+  {
+    value: 'neon', label: 'Neon', text: 'Glowing outlines over a grid, like a synthwave poster. Best in the dark.', swatches: ['#ff2bd6', '#2de2e6', '#0d0221'],
+    colors: [
+      { value: 'magenta', label: 'Magenta', swatch: '#ff2bd6' },
+      { value: 'cyan', label: 'Cyan', swatch: '#2de2e6' },
+      { value: 'lime', label: 'Lime', swatch: '#9cff2e' },
+    ],
+  },
+  { value: 'bench', label: 'Bench instrument', text: 'Brushed metal panels held by screws, with keys like those of a lab power supply.', swatches: ['#d5d8dc', '#e8590c', '#2b2f34'] },
 ]
 
 const listeners = new Set<() => void>()
