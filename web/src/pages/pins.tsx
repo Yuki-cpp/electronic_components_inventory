@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
 import {
-  findPins, LABEL_GAP, pinArea, pinFrame, pinsToCheck, pinTitle, pitchOf, shortLabel, textBox, textsOf, withRoom, type Chip, type ChipPins, type Pin, type PinCheck, type Side,
+  findPins, LABEL_GAP, pinArea, pinFrame, pinsToCheck, pinTitle, pitchOf, shortLabel, textBox, textsOf, withRoom, type Chip, type ChipPins, type Pin, type PinCheck, type PinPlace, type Side,
 } from '@/lib/pins'
 import { useChange } from '@/lib/queries'
 import { count, partUrl } from '@/lib/text'
@@ -209,13 +209,30 @@ function SymbolWithPins({ data, unit, selected, onSelect }: SymbolProps) {
   const toCheck = pinsToCheck(data.checks)
   const marks = useRef<SVGGElement>(null)
   const lengths = useTextLengths(marks)
-  const texts = view.texts
+  const shapeOf = (pin: Pin, place: PinPlace, key: string) => {
+    const labelSize = Math.min(1.6, pitch * 0.75)
+    const boxes = textsOf(place, view.texts).map((at) => textBox(view.texts[at], lengths.symbol[at] ?? 0))
+    const label = pin.functions.length ? (lengths.labels[key] ?? 0) : 0
+    return { boxes, labelSize, frame: pinFrame(place, boxes, label, labelSize, pitch) }
+  }
+  const chosen = data.pins.find(({ number }) => number === selected)
   return (
     <Drawing
       view={view}
       kind="symbol"
       label={`Symbol of ${data.part_number}. Its pins are in the list beside it.`}
       isLarge
+      behindTexts={
+        chosen && (
+          <g className={cn('plan-pin', toCheck.has(chosen.number) && 'has-warning')}>
+            {chosen.places
+              .filter((place) => place.view === unit)
+              .map((place, index) => (
+                <rect key={index} className="plan-chosen" rx={0.4} {...shapeOf(chosen, place, `${chosen.number} ${index}`).frame} />
+              ))}
+          </g>
+        )
+      }
       onTap={(target) => {
         const number = target.closest('[data-pin]')?.getAttribute('data-pin')
         if (number) onSelect(number)
@@ -231,13 +248,12 @@ function SymbolWithPins({ data, unit, selected, onSelect }: SymbolProps) {
             const hasWarning = toCheck.has(pin.number)
             const gap = side === 'left' || side === 'bottom' ? -LABEL_GAP : LABEL_GAP
             const key = `${pin.number} ${index}`
-            const labelSize = Math.min(1.6, pitch * 0.75)
-            const boxes = textsOf(place, texts).map((at) => textBox(texts[at], lengths.symbol[at] ?? 0))
+            const { boxes, frame, labelSize } = shapeOf(pin, place, key)
             return (
               <g key={key} data-pin={pin.number} className={cn('plan-pin', pin.number === selected && 'is-selected', hasWarning && 'has-warning')}>
                 <title>{pin.functions.length ? `${pinTitle(pin)}: ${pin.functions.join(', ')}` : pinTitle(pin)}</title>
                 <rect className="plan-area" {...pinArea(place, pitch, boxes)} />
-                <rect className="plan-frame" rx={0.4} {...pinFrame(place, boxes, pin.functions.length ? (lengths.labels[key] ?? 0) : 0, labelSize, pitch)} />
+                <rect className="plan-frame" rx={0.4} {...frame} />
                 {pin.functions.length > 0 && (
                   <>
                     <circle className="plan-dot" cx={tip[0]} cy={tip[1]} r={0.45} />

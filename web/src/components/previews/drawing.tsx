@@ -37,11 +37,11 @@ const Text = ({ text }: { text: DrawingText }) => (
 )
 
 // Moving the picture only changes its frame, so its content is not made again.
-const Content = memo(({ view }: { view: DrawingView }) => (
+const Shapes = memo(({ view }: { view: DrawingView }) =>
+  view.shapes.map((shape, index) => <path key={index} className={`${shape.style} fill-with-${shape.fill}`} d={shape.d} strokeWidth={shape.width} />),
+)
+const Texts = memo(({ view }: { view: DrawingView }) => (
   <>
-    {view.shapes.map((shape, index) => (
-      <path key={index} className={`${shape.style} fill-with-${shape.fill}`} d={shape.d} strokeWidth={shape.width} />
-    ))}
     {view.texts.map((text, index) => (
       <Text key={index} text={text} />
     ))}
@@ -54,6 +54,8 @@ interface Props {
   label: string
   /** More to draw on top, in the same millimeters. */
   children?: ReactNode
+  /** The same, but below the texts, so that it covers no letters. */
+  behindTexts?: ReactNode
   /** What was clicked or tapped, rather than dragged. Only when it is large. */
   onTap?: (target: Element) => void
 }
@@ -66,10 +68,12 @@ export default function Drawing({ isLarge = false, ...props }: Props & { isLarge
   return isLarge ? <MovableDrawing {...picture} onTap={onTap} /> : <Picture {...picture} box={props.view.box} />
 }
 
-function Picture({ view, kind, label, box, children, ...others }: Omit<Props, 'onTap'> & { box: Box } & React.ComponentProps<'svg'>) {
+function Picture({ view, kind, label, box, children, behindTexts, ...others }: Omit<Props, 'onTap'> & { box: Box } & React.ComponentProps<'svg'>) {
   return (
     <svg {...others} role="img" aria-label={label} viewBox={box.join(' ')} className={cn('drawing size-full', kind, others.className)}>
-      <Content view={view} />
+      <Shapes view={view} />
+      {behindTexts}
+      <Texts view={view} />
       {children}
     </svg>
   )

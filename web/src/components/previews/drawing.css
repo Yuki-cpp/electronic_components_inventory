@@ -100,11 +100,11 @@
 .drawing .plan-pin:hover .plan-frame {
   fill: color-mix(in oklab, var(--color) 10%, transparent);
 }
-.drawing .plan-pin.is-selected .plan-frame {
+.drawing .plan-chosen {
   fill: color-mix(in oklab, var(--color) 16%, transparent);
   stroke: var(--color);
-  stroke-width: 1.5px;
-  vector-effect: non-scaling-stroke;
+  /* In millimeters, so that it stays thin beside the letters on a phone. */
+  stroke-width: 0.15px;
 }
 .drawing .plan-dot {
   fill: var(--color);

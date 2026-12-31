@@ -46,6 +46,9 @@ test('the pins of a chip are planned on its symbol, and one that is used twice i
   }
   await frameFits(number, [symbol.locator('text.name', { hasText: new RegExp(`^${name}$`) }), pinOf(number).locator('text')])
 
+  // It is drawn before the texts, so that it covers no letters.
+  expect(await symbol.locator('.plan-chosen').evaluate((frame) => !!(frame.compareDocumentPosition(frame.closest('svg')!.querySelector('text.name')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true)
+
   // Typed, for something else as well.
   await editor.getByLabel('Function of the pin').fill('Red LED')
   await editor.getByLabel('Function of the pin').press('Enter')
