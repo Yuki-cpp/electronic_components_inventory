@@ -324,6 +324,7 @@ class ReadingTests(AgentTestCase):
             'get_power_budget': {'project_id': project},
             'get_power_flow': {'project_id': project},
             'get_project_plan': {'projects': [{'id': project, 'units': 2}]},
+            'get_block_diagram': {'project_id': project},
             'match_parts_list': {'list': 'R1'},
             'calculate': {'kind': 'led', 'supply': '5', 'forward': '2', 'current': '1m'},
             'get_power_profile': {'part': 'R1'},
@@ -340,6 +341,34 @@ class ReadingTests(AgentTestCase):
 
 
 READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_', 'try_', 'export_')
+
+
+class DiagramTests(AgentTestCase):
+    def test_a_diagram_is_made_filled_linked_and_read(self):
+        self.add_part('MCU')
+        self.add_part('SENSOR', quantity=1)
+        project = self.use('create_project', name='Logger')['project_id']
+        self.use(
+            'add_project_parts',
+            project_id=project,
+            parts=[{'part': 'MCU', 'quantity': 1}, {'part': 'SENSOR', 'quantity': 3}],
+        )
+        made = self.use(
+            'add_diagram_blocks', project_id=project, blocks=[{'name': 'Brain', 'kind': 'controller'}, {'name': 'Air'}]
+        )
+        brain, air = made['ids']
+        lines = {part['part']: part['line_id'] for part in self.use('get_project', project_id=project)['parts']}
+        self.use('put_part_in_block', project_id=project, line_id=lines['SENSOR'], block_id=air)
+        self.use('link_blocks', project_id=project, from_block=brain, to_block=air, kind='i2c')
+        shown = self.use('get_block_diagram', project_id=project)
+        self.assertEqual([block['name'] for block in shown['blocks']], ['Brain', 'Air'])
+        sensor = {'line_id': lines['SENSOR'], 'part': 'SENSOR', 'quantity': 3, 'missing': 2}
+        self.assertEqual(shown['blocks'][1]['parts'], [sensor])
+        self.assertEqual(shown['lines'], [{'from': 'Brain', 'to': 'Air', 'kind': 'i2c'}])
+        self.assertEqual([part['part'] for part in shown['not_in_a_block']], ['MCU'])
+        self.assertIn(
+            'no longer', self.use_wrongly('put_part_in_block', project_id=project, line_id=lines['MCU'], block_id=99)
+        )
 
 
 class ProjectTests(AgentTestCase):

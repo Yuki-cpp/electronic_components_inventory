@@ -410,6 +410,30 @@ def init_db(db):
             size INTEGER NOT NULL,
             content BLOB NOT NULL
         );
+        -- The blocks of a project's diagram, such as its power supply or its sensors, and where they are drawn.
+        CREATE TABLE IF NOT EXISTS project_blocks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            x INTEGER NOT NULL,
+            y INTEGER NOT NULL
+        );
+        -- How many pieces of a line are in a block. The other pieces are in other blocks, or in none.
+        CREATE TABLE IF NOT EXISTS block_parts (
+            block_id INTEGER NOT NULL REFERENCES project_blocks(id) ON DELETE CASCADE,
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            PRIMARY KEY (block_id, line_id)
+        );
+        -- What the user drew between two blocks before it is known which chips it joins.
+        CREATE TABLE IF NOT EXISTS block_links (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            from_block INTEGER NOT NULL REFERENCES project_blocks(id) ON DELETE CASCADE,
+            to_block INTEGER NOT NULL REFERENCES project_blocks(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            label TEXT NOT NULL DEFAULT ''
+        );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             renewed_at REAL NOT NULL,
@@ -440,6 +464,10 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_build_parts_component ON build_parts(component_id);
         CREATE INDEX IF NOT EXISTS idx_project_inputs_rail ON project_inputs(rail_id);
         CREATE INDEX IF NOT EXISTS idx_project_companions_project ON project_companions(project_id);
+        CREATE INDEX IF NOT EXISTS idx_project_blocks_project ON project_blocks(project_id);
+        CREATE INDEX IF NOT EXISTS idx_block_parts_line ON block_parts(line_id);
+        CREATE INDEX IF NOT EXISTS idx_block_links_from ON block_links(from_block);
+        CREATE INDEX IF NOT EXISTS idx_block_links_to ON block_links(to_block);
         CREATE INDEX IF NOT EXISTS idx_part_tags_tag ON part_tags(tag);
         CREATE INDEX IF NOT EXISTS idx_part_files_component ON part_files(component_id);
         """

@@ -10,6 +10,7 @@ from . import auth, frontend, mcp_server
 from .api import (
     agents,
     attachments,
+    blocks,
     calculators,
     catalog,
     choices,
@@ -102,6 +103,7 @@ def create_app(config=None):
         library,
         matrix,
         projects,
+        blocks,
         plan,
         power,
         profiles,
