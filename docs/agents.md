@@ -22,6 +22,7 @@ example, what you can build with the parts you own, to choose parts for a circui
 | Plan several projects, put what they lack on the refill list, and copy a project | Always |
 | Try a power profile, choose the parameters of a part in a project, and add companion parts to a project that others use | Always |
 | Connect the power of a project, choose the pins it uses, plan what the pins of its chips do, and mark companion parts that it has already or does without | Always |
+| Draw and change the block diagram of a project, and try out its parts on a board in the 3D tray | Always |
 | Change the stock, also by building a project | Only with **May change the stock** |
 | See your password or supplier keys, order, create a DigiKey list or Mouser cart, delete a project, add or delete parts, star a part, say that it was reviewed, or change anything else about them | Never |
 
@@ -36,6 +37,24 @@ the internet, such as Claude on the web or on your phone, cannot reach the app. 
 that runs its AI model. A key does not end when you change the password, so remove an agent you no longer use.
 
 ![The agents in the settings, with what they may do](screenshots/agents.png)
+
+## Setting up a project
+
+An agent can set up a whole project, in the same steps as you would on its pages. Ask for example: "Make a project for a
+temperature logger with an ESP32, a BME280 and a LiPo cell, from my parts. Set up its power, its companions, the I²C bus,
+the block diagram and a 40 by 30 mm board in the 3D tray." It then:
+
+1. creates the project with its parts (`create_project`), and tells you which are not in stock;
+2. gives it a supply (`set_supply_rail`, or `get_supply_designs` and `use_supply_design`), and puts each part on its rail
+   (`connect_power`, `set_part_power`);
+3. adds what the parts need around them (`get_project_companions`, `add_project_parts`);
+4. says which chips talk to each other and puts right what the checks find (`set_project_connection`,
+   `fix_project_connection`);
+5. draws the block diagram (`add_diagram_blocks`, `put_part_in_block`, `link_blocks`), plans the pins of its chips
+   (`set_pin_functions`) and tries the parts on a board in the 3D tray (`set_part_tray`).
+
+Each step can also come later, and `get_feature_guide` tells it what a project still lacks for each feature. It never takes
+anything out of the stock unless you allowed it.
 
 ## The tools
 
@@ -76,7 +95,9 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | Tool | What it does |
 |---|---|
 | `calculate` | Find the resistors and capacitors in the user's stock that suit a voltage divider, an LED, an RC filter, the feedback of a regulator or a crystal best. |
+| `calculate_circuit_value` | Work out one value of a voltage divider, an LED resistor, an RC filter, the feedback of a regulator or a crystal from the others, such as the current through an LED from its resistor. For a part, it lists the nearest values in stock. |
 | `calculate_trace_width` | Work out how wide a copper trace must be on an outer and on an inner layer, and which AWG wire a cable needs, for a current. |
+| `calculate_trace_current` | The other way round: the current that a trace of a width can carry on an outer and on an inner layer, and what a wire of a gauge is rated for. |
 
 ### Projects
 
@@ -96,6 +117,12 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `add_diagram_blocks` | Add blocks to the block diagram of a project. |
 | `put_part_in_block` | Put a part of the project's parts list in a block of its diagram, with all pieces that are in no block yet. |
 | `link_blocks` | Draw a line between two blocks of a diagram, as a plan. |
+| `change_diagram_block` | Rename a block of a project's block diagram, or say what it is. |
+| `take_part_out_of_block` | Take a part out of a block of the diagram. It stays in the project. |
+| `change_diagram_line` | Change what a line between two blocks is, or remove it. |
+| `remove_diagram_block` | Remove a block and its lines from a block diagram. Its parts stay in the project. |
+| `get_part_tray` | Get the 3D tray of a project: the board, and its parts with their size and where each piece is on the board. |
+| `set_part_tray` | Set the board of the 3D tray, place pieces on it and give parts their size, to see whether they fit. |
 | `build_project` | Take the parts for a number of units of a project out of the stock, because the user has built it. Needs **May change the stock**. |
 | `get_project_plan` | Get what several projects need together from the stock, as when all of them are built: each part with needed, stock and missing. |
 | `refill_for_plan` | Put on the refill list what several projects together lack and is not on order yet. |

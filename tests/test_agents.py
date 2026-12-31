@@ -351,6 +351,7 @@ class ReadingTests(AgentTestCase):
             'calculate_trace_current': {'width': '0.3 mm', 'awg': '22'},
             'calculate_circuit_value': {'kind': 'led', 'solve': 'current', 'supply': '5', 'forward': '2', 'r': '150'},
             'get_trace_widths': {'project_id': project},
+            'get_part_tray': {'project_id': project},
             'get_project_plan': {'projects': [{'id': project, 'units': 2}]},
             'get_block_diagram': {'project_id': project},
             'match_parts_list': {'list': 'R1'},
@@ -396,11 +397,83 @@ class DiagramTests(AgentTestCase):
         self.assertEqual([block['name'] for block in shown['blocks']], ['Brain', 'Air'])
         sensor = {'line_id': lines['SENSOR'], 'part': 'SENSOR', 'quantity': 3, 'missing': 2}
         self.assertEqual(shown['blocks'][1]['parts'], [sensor])
-        self.assertEqual(shown['lines'], [{'from': 'Brain', 'to': 'Air', 'kind': 'i2c'}])
+        (line,) = shown['lines']
+        self.assertEqual(line, {'id': line['id'], 'from': 'Brain', 'to': 'Air', 'kind': 'i2c'})
         self.assertEqual([part['part'] for part in shown['not_in_a_block']], ['MCU'])
         self.assertIn(
             'no longer', self.use_wrongly('put_part_in_block', project_id=project, line_id=lines['MCU'], block_id=99)
         )
+
+    def test_a_diagram_is_changed(self):
+        self.add_part('MCU')
+        project = self.use('create_project', name='Logger', parts=[{'part': 'MCU', 'quantity': 1}])['project_id']
+        brain, other = self.use(
+            'add_diagram_blocks', project_id=project, blocks=[{'name': 'Brain'}, {'name': 'Spare'}]
+        )['ids']
+        (line,) = [part['line_id'] for part in self.use('get_project', project_id=project)['parts']]
+        self.use('put_part_in_block', project_id=project, line_id=line, block_id=brain)
+        link = self.use('link_blocks', project_id=project, from_block=brain, to_block=other)['id']
+        self.use('change_diagram_block', project_id=project, block_id=brain, name='Controller', kind='controller')
+        self.use('change_diagram_line', project_id=project, link_id=link, kind='spi', label='Display')
+        shown = self.use('get_block_diagram', project_id=project)
+        self.assertEqual((shown['blocks'][0]['name'], shown['blocks'][0]['kind']), ('Controller', 'controller'))
+        self.assertEqual((shown['lines'][0]['kind'], shown['lines'][0]['label']), ('spi', 'Display'))
+        self.use('take_part_out_of_block', project_id=project, block_id=brain, line_id=line)
+        self.assertEqual(self.use('get_block_diagram', project_id=project)['not_in_a_block'][0]['line_id'], line)
+        self.assertIn(
+            'Choose what to change', self.use_wrongly('change_diagram_line', project_id=project, link_id=link)
+        )
+        self.use('change_diagram_line', project_id=project, link_id=link, remove=True)
+        self.use('remove_diagram_block', project_id=project, block_id=other)
+        shown = self.use('get_block_diagram', project_id=project)
+        self.assertEqual(([block['name'] for block in shown['blocks']], shown['lines']), (['Controller'], []))
+        # The part stays in the project.
+        self.assertEqual(len(self.use('get_project', project_id=project)['parts']), 1)
+        self.assertIn('no longer', self.use_wrongly('remove_diagram_block', project_id=project, block_id=other))
+
+
+class TrayTests(AgentTestCase):
+    def test_parts_are_tried_out_on_a_board(self):
+        self.add_part('R1', **RESISTOR)
+        self.add_part('MODULE', description='Some module')
+        parts = [{'part': 'R1', 'quantity': 2}, {'part': 'MODULE', 'quantity': 1}]
+        project = self.use('create_project', name='Lamp', parts=parts)['project_id']
+        tray = self.use('get_part_tray', project_id=project)
+        self.assertIsNone(tray['board'])
+        resistor, module = tray['parts']
+        self.assertEqual((resistor['package'], resistor['size_from']), ('0603', 'package'))
+        self.assertEqual(
+            [piece['piece'] for piece in resistor['pieces']], [f'{resistor["key"]}.0', f'{resistor["key"]}.1']
+        )
+        # Nothing tells the size of the module, so it needs one.
+        self.assertNotIn('size_mm', module)
+        self.use(
+            'set_part_tray',
+            project_id=project,
+            board={'shape': 'rectangle', 'width': 30, 'height': 20.5},
+            pieces=[{'piece': f'{resistor["key"]}.0', 'x': -5.5, 'y': 2, 'turn': 90}],
+            sizes=[{'key': module['key'], 'width': 18, 'depth': 12.5, 'height': 3}],
+        )
+        tray = self.use('get_part_tray', project_id=project)
+        self.assertEqual(tray['board'], {'shape': 'rectangle', 'width': 30, 'height': 20.5})
+        resistor, module = tray['parts']
+        self.assertEqual(resistor['pieces'][0]['place'], [-5.5, 2, 90])
+        self.assertEqual((module['size_mm'], module['size_from']), ([18, 12.5, 3], 'typed'))
+        # A round board has the same width and height. What was left out stays.
+        self.use('set_part_tray', project_id=project, board={'shape': 'round', 'width': 40})
+        tray = self.use('get_part_tray', project_id=project)
+        self.assertEqual(tray['board'], {'shape': 'round', 'width': 40, 'height': 40})
+        self.assertEqual(tray['parts'][0]['pieces'][0]['place'], [-5.5, 2, 90])
+        self.use('set_part_tray', project_id=project, pieces=[{'piece': f'{resistor["key"]}.0', 'off_board': True}])
+        self.assertNotIn('place', self.use('get_part_tray', project_id=project)['parts'][0]['pieces'][0])
+        for arguments, message in (
+            ({'pieces': [{'piece': '999.0', 'x': 1, 'y': 1}]}, 'has no 999.0'),
+            ({'pieces': [{'piece': f'{resistor["key"]}.5', 'x': 1, 'y': 1}]}, 'has no'),
+            ({'pieces': [{'piece': f'{resistor["key"]}.1'}]}, 'needs x and y'),
+            ({'board': {'shape': 'rectangle', 'width': 2}}, 'between 5 and'),
+        ):
+            with self.subTest(arguments=arguments):
+                self.assertIn(message, self.use_wrongly('set_part_tray', project_id=project, **arguments))
 
 
 class ProjectTests(AgentTestCase):
