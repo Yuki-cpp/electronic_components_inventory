@@ -407,6 +407,16 @@ test('the open tab of a project is in view on a phone', async ({ page, open }) =
   expect(await page.evaluate(() => scrollY)).toBe(0)
 })
 
+test('the last tab of a project stays in view when the tabs get wider, as when the font loads late', async ({ page, open }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open('/projects/1/calculators')
+  const tabs = page.getByRole('navigation', { name: 'Project' })
+  const tab = tabs.getByRole('link', { name: 'Calculators' })
+  await expect(tab).toBeInViewport({ ratio: 0.95 })
+  await tabs.evaluate((row) => (row.style.letterSpacing = '1px'))
+  await expect(tab).toBeInViewport({ ratio: 0.95 })
+})
+
 test('the menu opens on a phone', async ({ page, open }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open('/parts')

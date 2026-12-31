@@ -23,8 +23,16 @@ export function TabNav({ label, tabs, replace }: { label: string; tabs: TabItem[
     const row = nav.current
     const tab = row?.querySelector('[aria-current=page]')
     if (!row || !tab) return
-    const [around, inside] = [row.getBoundingClientRect(), tab.getBoundingClientRect()]
-    row.scrollLeft += inside.left + inside.width / 2 - (around.left + around.width / 2)
+    const center = () => {
+      const [around, inside] = [row.getBoundingClientRect(), tab.getBoundingClientRect()]
+      row.scrollLeft += inside.left + inside.width / 2 - (around.left + around.width / 2)
+    }
+    center()
+    // The tabs get wider when the font has loaded, or when one of them gets a number.
+    const observer = new ResizeObserver(center)
+    observer.observe(row.firstElementChild!)
+    for (const item of row.querySelectorAll('li')) observer.observe(item)
+    return () => observer.disconnect()
   }, [active])
   return (
     <nav ref={nav} aria-label={label} className="-mx-4 overflow-x-auto border-b px-4 md:mx-0 md:px-0">
