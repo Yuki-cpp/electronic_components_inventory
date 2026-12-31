@@ -60,7 +60,7 @@ function ChooseOrder() {
           <CardTitle>From the order number</CardTitle>
           {readers.length > 0 && (
             <CardDescription>
-              It's in your order history on the supplier's website. The order must belong to the account you connected.
+              It's in your order history on the supplier's website: the order number, or one of its sales order numbers. The order must belong to the account you connected.
               {readers.some(({ key }) => key === 'mouser') && ' For Mouser, the web order number works too.'}
             </CardDescription>
           )}

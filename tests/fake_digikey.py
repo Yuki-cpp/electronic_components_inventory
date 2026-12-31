@@ -3,7 +3,7 @@
 import io
 import json
 from urllib.error import HTTPError
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 ENDPOINTS = {
     '/token': 'token',
@@ -11,6 +11,7 @@ ENDPOINTS = {
     '/lists': 'list',
     '/productdetails': 'product',
     '/keyword': 'search',
+    '/orders': 'orders',
 }
 
 
@@ -99,8 +100,10 @@ def refusal(problems):
 class FakeDigiKey:
     """Replaces urlopen. Set replies to an HTTP error code, an exception or a reply to change what happens."""
 
-    def __init__(self, *products, **replies):
+    def __init__(self, *products, orders=(), **replies):
         self.products = {item['ManufacturerProductNumber']: item for item in products}
+        # The orders of the signed-in account, as DigiKey's order history lists them, newest first.
+        self.orders = list(orders)
         self.replies = {
             **replies,
         }
@@ -112,7 +115,12 @@ class FakeDigiKey:
 
     def __call__(self, request, timeout):
         url = request.full_url
-        kind = next(kind for ending, kind in ENDPOINTS.items() if url.endswith(ending))
+        path = urlsplit(url).path
+        kind = (
+            'salesorder'
+            if '/orderstatus/v4/salesorder/' in path
+            else next(kind for ending, kind in ENDPOINTS.items() if path.endswith(ending))
+        )
         self.requests.append((kind, request))
         reply = self.replies.get(kind)
         if reply is None:
@@ -143,6 +151,27 @@ class FakeDigiKey:
         parts = json.loads(request.data)
         problems = [problem for part in parts for problem in find_problems(part, PART_FIELDS)]
         return refusal(problems) if problems else [f'U{number}' for number, _ in enumerate(parts)]
+
+    def reply_salesorder(self, request):
+        number = int(request.full_url.rsplit('/', 1)[1])
+        found = [sales for order in self.orders for sales in order['SalesOrders'] if sales['SalesOrderId'] == number]
+        return found[0] if found else (404, {})
+
+    def reply_orders(self, request):
+        """The history leaves out the lines, like DigiKey's own often does. Dates are not checked."""
+        query = parse_qs(urlsplit(request.full_url).query)
+        size, page = int(query['PageSize'][0]), int(query['PageNumber'][0])
+        shown = self.orders[(page - 1) * size : page * size]
+        return {
+            'TotalOrders': len(self.orders),
+            'Orders': [
+                {
+                    **order,
+                    'SalesOrders': [{'SalesOrderId': sales['SalesOrderId']} for sales in order['SalesOrders']],
+                }
+                for order in shown
+            ],
+        }
 
     def reply_search(self, request):
         return {}

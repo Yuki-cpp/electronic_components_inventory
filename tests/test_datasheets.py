@@ -218,7 +218,7 @@ class DatasheetTests(AppTestCase):
         for number, reply, message in (
             ('12a', None, 'only digits'),
             ('', None, 'only digits'),
-            ('123', 404, 'found no parts for order 123'),
+            ('123', 404, 'found no order 123'),
             ('123', 403, 'Order Status'),
             ('123', {'LineItems': [None]}, 'unexpected reply'),
             ('123', URLError('x'), 'Could not reach DigiKey'),
