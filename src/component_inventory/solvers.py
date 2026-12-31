@@ -34,7 +34,8 @@ CHOICES_EACH_SIDE = 3
 @dataclass
 class Variable:
     label: str
-    # V, A, Hz, Ω, F (any capacitance), pF (a small one, in picofarads without a unit) or count.
+    # V, A, Hz, Ω, F (any capacitance), pF (a small one, typed in picofarads without a unit) or count. Values are
+    # always in volts, amperes, hertz, ohms and farads.
     unit: str
     # The place in the drawing for a part, such as R1.
     place: str = ''
@@ -313,6 +314,8 @@ def solve(kind, form):
         'solve': target,
         'solved': {'label': variable.label, 'text': text_of(variable, solved), 'value': solved},
         'outcome': text_of(model.variables[model.goal], values[model.goal]),
+        # In volts, amperes, hertz or farads.
+        'outcome_value': values[model.goal],
         'places': places,
         'details': model.details(values),
         'choices': choices,
@@ -327,6 +330,7 @@ def failed(errors, sizes):
         'solve': '',
         'solved': None,
         'outcome': '',
+        'outcome_value': None,
         'places': {},
         'details': [],
         'choices': [],
