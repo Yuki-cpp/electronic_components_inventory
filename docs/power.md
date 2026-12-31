@@ -54,6 +54,56 @@ The sentence above it sums it up, such as how much of the power of the source re
 Colors follow the rails, and the heat is hatched. Parts and links of 0 W are left out, so a part without a current, or on no
 rail, does not show. An [AI agent](agents.md) gets the same figures with `get_power_flow`.
 
+## Trace and wire width
+
+![The trace width and the wire gauge that each supply rail needs](screenshots/rail-widths.png)
+
+Below the supply rails, **Trace and wire width** shows how wide the trace of each rail must be, on an outer and on an inner
+layer, and which wire a cable needs. It uses the current with everything on the rail active at once. That is the current from
+what makes the rail up to where it splits, so a branch to a single part can be thinner.
+
+Enter how long the trace or the cable is, such as `50 mm` or `1.5 m`, to see the voltage lost on the way. If the loss is too
+high, the size goes up. **For all rails** has the copper, the temperature rise, the highest loss and the curves that count. All
+of it is saved with the project, and a copy of the project keeps it. **Calculator** opens a rail in the
+[calculator](calculators.md#trace-and-wire-width), which explains the numbers, to try other values.
+
+## The supply designer
+
+![Two ways to power a CAN bus logger from 12 V, with their heat and what to buy, and one of them drawn from the source to each voltage](screenshots/supply-designer.png)
+
+The supply designer finds ways to power a project before you draw its schematic. Open it with **Design the supply** on the
+power page of a project, which fills in what its parts need, or with **Supply designer** on the **Projects** page to start from
+nothing.
+
+1. Choose **what powers it**: a usual source such as USB or a LiPo cell, one of your parts, or the source the project has. A
+   battery loses voltage while it is used, so the lowest and highest voltage matter: a regulator has to work with both.
+2. Enter **what it needs**: each voltage with the most that is drawn, and what is drawn on average if it sleeps some of the
+   time.
+
+You get up to six designs, each the best at something: recommended, least heat, longest battery life, your own parts first,
+simplest circuit and least noise. Often one design is the best at several. A design that needs a part you do not have
+marks it with **Buy**. The app knows a few common regulators for that. **Look up what they cost** asks DigiKey and Mouser, if you
+[set them up](settings.md#suppliers), and compares the designs by price.
+
+Click a design to see it drawn from the source to each voltage, with the current, the load and the heat of each regulator, and
+what to look out for. Wires are as thick as the power they carry.
+
+- **Use it in the project** adds the regulators to the parts list, makes their rails and moves the parts to them. It replaces the
+  supply the project has, and says first which parts that removes.
+- **Try it in a copy** does the same in a copy, so that you can compare the two.
+- **Start a project with it** makes a new project, when you started from nothing.
+
+What the designs are based on:
+
+- Your regulators count when their [datasheet values](calculators.md#start-from-a-part-you-own) are filled in and you have enough of them.
+  The page lists those it had to leave out. Projects that [give power](#a-project-as-a-power-source) count too.
+- The efficiency of the regulators to buy is a guess, because their datasheets only show it as curves.
+- Battery life is the capacity divided by the average current, as in the power budget. A real battery gives less when it is cold,
+  old or drained fast.
+- The cost is that of the regulators, without the inductors, capacitors and resistors around them.
+
+An [AI agent](agents.md) can do the same with `get_supply_designs` and `use_supply_design`.
+
 ## A project as a power source
 
 To use a project as a power source in other projects, choose **Make it a power source** on its page and enter what it gives.

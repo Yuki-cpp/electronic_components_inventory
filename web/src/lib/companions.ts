@@ -47,6 +47,8 @@ export interface NewLine {
   description?: string
   note?: string
   quantity: number | string
+  /** The block of the diagram that it goes in. */
+  block_id?: number
 }
 
 export const isMissing = ({ state }: NeededCompanion) => state === 'open' || state === 'short'

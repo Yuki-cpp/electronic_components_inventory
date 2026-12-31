@@ -18,6 +18,8 @@ import { count } from '@/lib/text'
 export interface Offer {
   project: number | string
   groups: CompanionGroup[]
+  /** The block of the diagram that the parts went in, so that their companions do too. */
+  block?: number
 }
 
 interface Added {
@@ -36,12 +38,12 @@ export function useAddParts({ canOpen, onDone }: { canOpen?: boolean; onDone?: (
       const { message, ids } = await send({ project, parts })
       // The parts are added already, so a problem with their companions is not one of adding them.
       const found = await request<{ parts: CompanionGroup[] }>(`projects/${project}/companions`).catch(() => null)
-      return { message, project, groups: missingFor(found?.parts ?? [], ids) }
+      return { message, project, block: parts[0]?.block_id, groups: missingFor(found?.parts ?? [], ids) }
     },
     {
-      onSuccess: ({ message, project, groups }) => {
+      onSuccess: ({ message, project, groups, block }) => {
         toast.success(message, canOpen ? { action: { label: 'Open project', onClick: () => void navigate(`/projects/${project}`) } } : undefined)
-        onDone?.(groups.length ? { project, groups } : null)
+        onDone?.(groups.length ? { project, groups, block } : null)
       },
     },
   )
@@ -49,7 +51,7 @@ export function useAddParts({ canOpen, onDone }: { canOpen?: boolean; onDone?: (
 
 const BUY = ''
 
-export function CompanionOffer({ offer: { project, groups }, onClose }: { offer: Offer; onClose: () => void }) {
+export function CompanionOffer({ offer: { project, groups, block }, onClose }: { offer: Offer; onClose: () => void }) {
   const [left, setLeft] = useState<Set<string>>(new Set())
   const [picks, setPicks] = useState<Record<string, string>>({})
   const add = useChange((parts: NewLine[]) => send({ project, parts }), {
@@ -85,7 +87,7 @@ export function CompanionOffer({ offer: { project, groups }, onClose }: { offer:
           className="flex min-h-0 flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            add.mutate(chosen.map(({ group, companion, pick }) => toAdd(group, companion, pick || undefined)))
+            add.mutate(chosen.map(({ group, companion, pick }) => ({ ...toAdd(group, companion, pick || undefined), block_id: block })))
           }}
         >
           <div className="-mx-1 min-h-0 space-y-4 overflow-y-auto px-1">

@@ -386,6 +386,10 @@
   --flow-other: oklch(0.55 0 0);
   --flow-heat: oklch(0.55 0.03 50);
 }
+/* The drawing paper of the block diagram. */
+.diagram {
+  background: radial-gradient(circle, color-mix(in oklab, var(--foreground) 14%, transparent) 1px, transparent 1.4px) 0 0 / 20px 20px var(--background);
+}
 /* Labels over the bands keep a rim of the card, so that they stay readable. */
 .power-flow .flow-label tspan {
   paint-order: stroke;
@@ -434,5 +438,20 @@
   }
   .label-sheet:last-child {
     break-after: auto;
+  }
+}
+
+/* The dots that run along the wires of the supply designer. */
+.supply-current {
+  animation: supply-current 0.9s linear infinite;
+}
+@keyframes supply-current {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .supply-current {
+    animation: none;
   }
 }

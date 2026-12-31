@@ -15,6 +15,50 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Help for the planning features:** the power budget, trace width, supply designer, connections, pins, diagram, 3D tray, project
+  comparison and the calculators have a **How it works** button. It explains the feature step by step, lists what it needs and
+  marks what your project already has. On the pages that cannot work yet, a notice says what is still missing and for which
+  parts, and opens the right form there.
+- **Datasheet values explain themselves:** each field says in plain words what it is, where the datasheet has it, and which
+  features need it or get better with it. Below the values, a part shows which features it is ready for and what the others lack.
+  Agents get the same with `get_feature_guide`, and `get_part` and `list_datasheet_values` say what is missing for what.
+- **Connection check:** on the new **Connections** tab of a project, say which chips talk to each other over I²C, SPI, a UART or
+  other signals. The app draws each bus and finds I²C addresses that clash, chips that get more voltage than they can take or
+  too little to read, and missing or unsuitable pull-up resistors. It suggests free addresses, and level shifters, multiplexers
+  and resistors from your stock, which one click adds to the project. It knows the usual addresses of many common sensors.
+  Chips have new datasheet values for this, such as their I²C addresses and the highest voltage on their signal pins. Agents can
+  do the same with `get_project_connections`, `set_project_connection`, `set_connection_part`, `fix_project_connection` and
+  `remove_project_connection`.
+- **Block diagram:** the new **Diagram** tab of a project draws it as linked blocks, such as power, microcontroller and
+  sensors. Drag parts from your inventory onto a block, or choose the block and press the plus of a part: they also go in the
+  parts list, and their companions are offered for the same block. A block turns green when the stock has everything for it. Link
+  blocks before you know their chips, and choose the chips later. I²C, SPI, UART and other connections between chips, with
+  what is wrong with them, and which block supplies which are drawn by themselves. Agents can read a diagram, add blocks,
+  put parts in them and link them with `get_block_diagram`, `add_diagram_blocks`, `put_part_in_block` and `link_blocks`.
+- **Pin planner:** the new **Pins** tab of a project shows the symbol of each chip. Click a pin and say what it does, such as
+  "I2C SCL" or "Red LED", or pick one of the functions that the symbol names for it. A pin that is used twice is marked, and so
+  is a function that the symbol only has on other pins. Several pieces of a chip each have a plan of their own. Agents can do
+  the same with `get_pin_plan` and `set_pin_functions`.
+- **Compare two versions of a project:** see a project and its copy side by side, or any two projects: what all parts cost, the
+  battery life, the heat in the regulators, and which parts were replaced, added or removed. The supply rails and what each part
+  draws show where a difference comes from. The new button on a project's page finds the other version by itself. Agents get the
+  same with the new tool `compare_projects`.
+- **3D parts tray:** the new tab **3D tray** of a project shows all of its parts in 3D, side by side at their true size, in a
+  tray in front of a board of the size you choose. Drag them onto the board to see whether they would fit, long before you
+  draw a layout, or let the app arrange them. It marks parts that overlap or stick out, and tells how much of the board they
+  cover. Parts with KiCad files show their own 3D model and footprint, others the usual size of their package, such as 0603
+  or SOIC-8. Enter the size of any other part yourself.
+- **Trace and wire width:** a new calculator works out how wide a copper trace must be on an outer and on an inner layer, and
+  which wire a cable needs, from the heat and the voltage lost on the way. The power page of a project shows the same for each
+  supply rail, with its current filled in. Enter the length of a trace or a cable there, and it is saved with the project.
+  Agents get it with `calculate_trace_width`, `get_trace_widths` and `set_trace_widths`.
+- **Live filter curves:** the RC filter calculator draws what the filter lets through at each frequency, with a band for the
+  tolerances of its parts. The curve moves as you change the values or click another choice. Point at it, or use the arrow
+  keys, to read the gain and the phase, or show it as a table.
+- **Supply designer:** say what powers a project and which voltages it needs, and the app draws several ways to make them, with
+  your own regulators first. Compare them by heat, battery life and what there is to buy, look up what they cost, and put the one
+  you like into the project or a copy of it. Open it from the power page of a project, which fills in what its parts need, or
+  from the Projects page to start from nothing. Agents can do it with `get_supply_designs` and `use_supply_design`.
 - **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
   each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
   active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new
@@ -49,6 +93,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- On a phone, the tab you opened on a project or a part is always in view.
 - A battery or other rail can change its voltage, such as from 5 V to 3.7 V, while a load switch or a pin passes it on. The
   rail after it follows, also with its name, unless you typed a voltage of its own for it.
 - Unused rails that parts made before you could choose their outputs are cleaned up only once, after a backup, and no longer

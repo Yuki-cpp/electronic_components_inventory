@@ -1,6 +1,7 @@
 /** Tabs that are links, so that each one has an address of its own. */
 import { cn } from 'cn'
 import type { LucideIcon } from 'lucide-react'
+import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 
 export interface TabItem {
@@ -15,8 +16,26 @@ export interface TabItem {
 
 /** replace: Back then leaves the page, instead of going through the tabs. */
 export function TabNav({ label, tabs, replace }: { label: string; tabs: TabItem[]; replace?: boolean }) {
+  const nav = useRef<HTMLElement>(null)
+  const active = tabs.find(({ isActive }) => isActive)?.label
+  // On a phone the open tab can be outside of the row. Only the row scrolls, not the page.
+  useLayoutEffect(() => {
+    const row = nav.current
+    const tab = row?.querySelector('[aria-current=page]')
+    if (!row || !tab) return
+    const center = () => {
+      const [around, inside] = [row.getBoundingClientRect(), tab.getBoundingClientRect()]
+      row.scrollLeft += inside.left + inside.width / 2 - (around.left + around.width / 2)
+    }
+    center()
+    // The tabs get wider when the font has loaded, or when one of them gets a number.
+    const observer = new ResizeObserver(center)
+    observer.observe(row.firstElementChild!)
+    for (const item of row.querySelectorAll('li')) observer.observe(item)
+    return () => observer.disconnect()
+  }, [active])
   return (
-    <nav aria-label={label} className="-mx-4 overflow-x-auto border-b px-4 md:mx-0 md:px-0">
+    <nav ref={nav} aria-label={label} className="-mx-4 overflow-x-auto border-b px-4 md:mx-0 md:px-0">
       <ul className="flex gap-1">
         {tabs.map(({ to, label: text, icon: Icon, isActive, count, isUrgent }) => (
           <li key={text}>

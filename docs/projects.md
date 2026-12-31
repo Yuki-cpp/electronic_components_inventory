@@ -6,7 +6,7 @@ Projects have their own group in the menu, next to the inventory. It lists up to
 away. The **Home** page shows them with what runs low. **All projects** lists every project with its first photo, its status and whether
 the stock is enough to build it. **New project** starts one.
 
-Each project has four tabs: **Parts**, **Power**, **Companions** and **Calculators**.
+Each project has these tabs: **Parts**, **Diagram**, **Power**, **Connections**, **Companions**, **Pins**, **3D tray** and **Calculators**.
 
 ![The projects, each with its status and whether the stock is enough](screenshots/projects.png)
 
@@ -22,6 +22,26 @@ line.
 
 **Paste a list** takes one part on each line, such as `4x 10k 0603`, or rows copied from a spreadsheet or CSV file. Check what
 the app found before you add it. When you later add or import a part with a listed number, the project uses it from then on.
+
+## The block diagram
+
+![A project as linked blocks, with the parts in each and the lines between them](screenshots/diagram.png)
+
+The **Diagram** tab draws the project as blocks, such as its power, its microcontroller and its sensors. **Start with the usual
+blocks**, or **Add a block** of the kind you want. Drag a block by its name to move it, or use the arrow keys.
+
+- **Fill a block:** drag a part from **Your inventory** onto it. On a phone, tap the block, then the plus of a part. The part
+  also goes in the parts list, and the companions it needs are offered for the same block. Pieces that the project lists but
+  that are in no block have a list of their own, and are used first. Taking a part out of a block leaves it in the project.
+- **Check a block:** it turns green when the stock has everything for as many units as you entered, and orange when
+  something is missing.
+- **Link two blocks:** drag the dot at the side of a block to another one, or choose a block and use **Link to…**. A dotted line
+  is only a plan. Choose a chip in both blocks, and it becomes a connection of the project, which the app checks. A line
+  with a problem is red. Click it to read what is wrong.
+- **Power** needs no lines of its own: once a regulator in one block supplies a part in another under [Power](power.md), the rail
+  is drawn between them.
+
+Deleting a block leaves its parts in the project. **Undo** brings it back with its parts and the lines you drew.
 
 ## Check the stock
 
@@ -57,15 +77,83 @@ Besides its parts, a project's page has:
   what it needs around it there.
 - buttons to copy and delete it.
 
-The **Power**, **Companions** and **Calculators** tabs are explained in [Power](power.md),
-[Companion parts](calculators.md#companion-parts) and [Calculators](calculators.md#from-a-project).
+[Plan the pins](#plan-the-pins) is about the **Pins** tab. The **Power**, **Connections**, **Companions** and **Calculators** tabs
+are explained in [Power](power.md), [Connections](connections.md), [Companion parts](calculators.md#companion-parts) and
+[Calculators](calculators.md#from-a-project).
+
+**How it works**, at the top of each of these pages, explains it step by step. It also lists what the page needs, and marks what
+your project already has. While something is missing that the page cannot do without, a notice names it with the parts it is
+about. Press a part there to fill in its datasheet values, or to go where its symbol or its power profile is added.
+
+## Plan the pins
+
+![The pins of a microcontroller, with what each does and one that is used twice](screenshots/project-pins.png)
+
+The **Pins** tab shows the KiCad symbol of each chip in the project. Choose the chip, then click a pin on the drawing or in the
+list, and say what it does. If the symbol names other functions of the pin, such as `I2C1_SCL`, they are one click away, and those
+that another pin has already are crossed out. Drag the drawing to move it, and zoom with the wheel, two fingers or the buttons.
+
+Nothing is refused, but these are marked, and counted on the tab:
+
+- a pin that is **used twice**
+- a function that the symbol has, but not on this pin
+- a pin that must not be connected
+- a pin that has another name now, or is gone, because the part or its symbol was changed. If the plan is still right, add or
+  remove a function of the pin to keep it.
+
+The same function on two pins is only mentioned, since that can be on purpose. If the project has several pieces of a chip,
+each has a plan of its own. A chip without a symbol needs one first: see [KiCad files](kicad.md). How much the app knows about
+other functions depends on the symbol: those of the KiCad library often list them, others mostly do not.
+
+## Try the parts on a board
+
+![The parts of a project in 3D, some on a board and the others in the tray in front of it](screenshots/tray.png)
+
+The **3D tray** tab shows the parts of one unit side by side at their true size, to judge whether they fit before you draw a
+layout. Choose the size of the board, as a rectangle or round, or one of the usual sizes. Then drag parts from the tray onto
+the board, or choose **Arrange on the board** to give every part that is still in the tray a place. **Does it fit?** counts
+the parts that overlap or stick out over the edge, and tells how much of the board the parts cover. Leave room for traces:
+the app does not plan any.
+
+- Drag beside the parts to turn the picture, and scroll or pinch to zoom. **Top** and **Side** look straight at it.
+- Click a part to turn it or to put it back. With the keyboard, the arrow keys move it, R turns it and Delete puts it back.
+- Drag a part off the board to put it back in the tray.
+
+The size of a part comes from the best that the app knows, and the list says which one it is:
+
+1. the room of its footprint, and its own 3D model, if it has [KiCad files](kicad.md)
+2. the size that you entered with the ruler button
+3. the typical size of its package, such as 0603, SOT-23 or 48-LQFP, read from its size or description
+4. otherwise a see-through block with a question mark, until you enter the size
+
+The app saves the board and the places by itself. With hundreds of pieces, the tray shows the first 400.
 
 ## Copy a project
 
 The copy button beside **Edit** makes a new project from this one, such as for the next version of a board. It gets the
-parts, the power budget, the companions, the notes, the links and the photos and files, and starts as an idea. The builds stay
-with the old project. Its name ends in "(copy)", which you can change with **Edit**. An [agent](agents.md) can copy a project
+parts, the diagram, the power budget, the connections, the companions, the pin plan, the 3D tray, the notes, the links and the
+photos and files, and starts as an idea. The builds stay with the old project. Then [compare the two](#compare-two-versions). Its
+name ends in "(copy)", which you can change with **Edit**. An [agent](agents.md) can copy a project
 too.
+
+## Compare two versions
+
+![A sensor and its next version side by side, with their cost, battery life, heat and parts](screenshots/compare-projects.png)
+
+The button with two columns on a project's page puts the project beside its other version, with the older one first. The app
+looks for that version by the name, such as "Lamp" and "Lamp v2", and by the parts that both have. **Compare two** on the page
+of projects compares any two.
+
+- **At the top** are the cost of all parts, the battery life, the heat in the regulators and the number of pieces, each with how
+  much better or worse the second project is. Enter for how many units to see the cost. It needs a connection to DigiKey or
+  Mouser, takes the cheaper of the two for each part, and names the parts without a price.
+- **Parts for one unit** shows what was replaced, added or removed, or has another quantity. A part counts as replaced when the
+  new one has its designators, such as `U1`, or when it is the only new part of the same type. The parts of
+  [projects inside projects](#projects-inside-projects) count too.
+- **Supply rails** and **What the parts draw** show where a different battery life or heat comes from. They follow the
+  [power budgets](power.md) of the two projects.
+
+Turn off **Only differences** to see what is the same as well. The arrows between the two names swap them.
 
 ## Plan several projects
 

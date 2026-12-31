@@ -27,6 +27,51 @@ test('a value that is not in stock leads to the supplier search and back', async
   await expect(page.getByRole('heading', { name: 'Calculators' })).toBeVisible()
 })
 
+test('the curve of a filter moves with its values', async ({ page, open }) => {
+  await open('/calculators?type=filter')
+  const chart = page.getByRole('region', { name: 'Frequency response' })
+  await expect(chart.getByRole('img', { name: /low-pass filter with its cutoff at 1\.592 kHz, from .+ to .+ with the tolerances/ })).toBeVisible()
+  const curve = chart.locator('[data-curve]')
+  // Wait until it stands still.
+  const settled = async () => {
+    let last = ''
+    await expect(async () => {
+      const now = (await curve.getAttribute('d'))!
+      const isStill = now === last
+      last = now
+      expect(isStill).toBe(true)
+    }).toPass({ intervals: [600] })
+    return last
+  }
+  const first = await settled()
+  await page.getByLabel('From', { exact: true }).fill('100')
+  await page.getByLabel(/Cutoff frequency/).fill('7k')
+  await expect(chart.getByRole('img', { name: /cutoff at 7\.234 kHz/ })).toBeVisible()
+  expect(await settled()).not.toBe(first)
+  const low = await settled()
+  await page.getByRole('button', { name: 'High-pass' }).click()
+  await expect(chart.getByRole('img', { name: /high-pass filter/ })).toBeVisible()
+  expect(await settled()).not.toBe(low)
+
+  // The curve can be read with the mouse and with the keyboard.
+  const reader = chart.getByRole('slider', { name: 'Read the curve at a frequency' })
+  await reader.hover()
+  await expect(chart.getByRole('tooltip')).toContainText(/dB.*of the input.*with tolerances.*phase/)
+  await page.mouse.move(0, 0)
+  await expect(chart.getByRole('tooltip')).toHaveCount(0)
+  await reader.focus()
+  await reader.press('Home')
+  await expect(reader).toHaveAttribute('aria-valuetext', /^100 Hz: −\d/)
+  await reader.press('End')
+  await expect(reader).toHaveAttribute('aria-valuetext', /^1 MHz: 0 dB, 100% of the input/)
+
+  await chart.getByRole('button', { name: 'Show as a table' }).click()
+  await expect(chart.getByRole('row', { name: /cutoff −3\.0 dB .* 71% 45°/ })).toBeVisible()
+  await page.getByLabel(/Cutoff frequency/).fill('fast')
+  await expect(page.getByRole('alert')).toContainText('cutoff frequency')
+  await expect(chart).toHaveCount(0)
+})
+
 test('every calculator can be used', async ({ page, open }) => {
   await open('/calculators')
   const drawing = page.getByRole('img', { name: /^Circuit/ })
@@ -42,4 +87,24 @@ test('every calculator can be used', async ({ page, open }) => {
   await expect(page.getByLabel('Reference voltage', { exact: true })).toHaveValue('1.25')
   await page.getByLabel('Allow two resistors in place of one').click()
   await expect(drawing).toHaveAccessibleName(/220 Ω \+ 220 Ω|220 Ω ∥/)
+})
+
+test('the width of a trace and the gauge of a cable follow what is typed', async ({ page, open }) => {
+  await open('/calculators')
+  await page.getByRole('button', { name: 'Trace and wire width' }).click()
+  const outer = page.getByRole('group', { name: 'Outer layer' })
+  await expect(outer).toContainText('0.3 mm')
+  await expect(outer).toContainText('Set by the heat')
+  await expect(page.getByRole('group', { name: 'Inner layer' })).toContainText('0.8 mm')
+  await page.getByLabel('Voltage (V)').fill('3V3')
+  await page.getByLabel('Length of the trace (mm)').fill('20 cm')
+  await expect(outer).toContainText('Set by the voltage loss')
+  await page.getByLabel('Copper').selectOption('2 oz (70 µm)')
+  await page.getByLabel('Curves for the heat').selectOption('IPC-2152, newer')
+  await page.getByLabel('Length of the cable (cm)').fill('30')
+  await expect(page.getByRole('group', { name: 'Cable' })).toContainText(/20 AWG[^]*mV/)
+  await page.getByLabel('Current (A)').fill('60')
+  await expect(page.getByRole('alert')).toContainText('The curves end')
+  await page.getByLabel('Current (A)').fill('much')
+  await expect(page.getByRole('alert')).toContainText('Enter the current')
 })

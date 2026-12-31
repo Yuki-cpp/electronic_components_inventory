@@ -1,7 +1,10 @@
-"""Copying a project, such as for a second version of a board, with its parts, power, companions, notes and files."""
+"""Copying a project, such as for a second version of a board, with its parts, power, companions, connections, notes and
+files."""
 
+import json
 from datetime import UTC, datetime
 
+from .project_tray import copy_layout
 from .stock_history import write_time
 
 # Tables that belong to a line of the project, by the column that names the line. Some name another line too.
@@ -12,12 +15,13 @@ LINE_TABLES = (
     ('project_rails_off', 'line_id'),
     ('skipped_companions', 'line_id'),
     ('covered_companions', 'line_id'),
+    ('project_pins', 'line_id'),
 )
-PROJECT_TABLES = ('project_values', 'project_profiles', 'project_companions', 'project_files')
+PROJECT_TABLES = ('project_values', 'project_profiles', 'project_companions', 'project_conductors', 'project_files')
 
 
 def rows_of(db, table, column, value):
-    return [dict(row) for row in db.execute(f'SELECT * FROM {table} WHERE {column} = ?', (value,))]
+    return [dict(row) for row in db.execute(f'SELECT * FROM {table} WHERE {column} = ? ORDER BY rowid', (value,))]
 
 
 def insert(db, table, row):
@@ -28,6 +32,11 @@ def insert(db, table, row):
 
 def copy_project(db, project_id, name):
     """Make a new project like this one, as an idea, and return its ID. Its builds stay with the old one."""
+    return copy_with_ids(db, project_id, name)[0]
+
+
+def copy_with_ids(db, project_id, name):
+    """Copy a project, and return its new ID and the new IDs of its lines and of its rails by the old ones."""
     project = dict(db.execute('SELECT * FROM projects WHERE id = ?', (project_id,)).fetchone())
     new_id = insert(
         db,
@@ -76,8 +85,30 @@ def copy_project(db, project_id, name):
                     if row['covered_by'] is None:
                         continue
                 insert(db, table, row)
+    for row in rows_of(db, 'project_connections', 'project_id', project_id):
+        old = row.pop('id')
+        new_connection = insert(db, 'project_connections', {**row, 'project_id': new_id})
+        for table in ('connection_parts', 'connection_pullups'):
+            for part in rows_of(db, table, 'connection_id', old):
+                part.pop('id', None)
+                part |= {'line_id': lines[part['line_id']], 'through_id': lines.get(part['through_id'])}
+                insert(db, table, {**part, 'connection_id': new_connection})
+    blocks = {}
+    for row in rows_of(db, 'project_blocks', 'project_id', project_id):
+        old = row.pop('id')
+        block = blocks[old] = insert(db, 'project_blocks', {**row, 'project_id': new_id})
+        for part in rows_of(db, 'block_parts', 'block_id', old):
+            insert(db, 'block_parts', {**part, 'block_id': block, 'line_id': lines[part['line_id']]})
+    for old in blocks:
+        for link in rows_of(db, 'block_links', 'from_block', old):
+            link.pop('id')
+            ends = {key: blocks[link[key]] for key in ('from_block', 'to_block')}
+            insert(db, 'block_links', {**link, **ends})
     for table in PROJECT_TABLES:
         for row in rows_of(db, table, 'project_id', project_id):
             row.pop('id', None)
             insert(db, table, {**row, 'project_id': new_id})
-    return new_id
+    for row in rows_of(db, 'project_trays', 'project_id', project_id):
+        layout = copy_layout(json.loads(row['layout']), lines)
+        insert(db, 'project_trays', {'project_id': new_id, 'layout': json.dumps(layout)})
+    return new_id, lines, rails

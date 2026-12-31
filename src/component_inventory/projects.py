@@ -243,18 +243,23 @@ def refill_missing(lines):
     return count
 
 
+def find_line(db, project_id, component_id, part_number, module_id):
+    """Return the line that has this part, or this other project, already."""
+    return db.execute(
+        """SELECT id, note, quantity FROM project_parts WHERE project_id = ? AND module_id IS ?
+        AND (component_id = ? OR module_id IS NOT NULL
+            OR (component_id IS NULL AND ? IS NULL AND part_number = ? COLLATE NOCASE))""",
+        (project_id, module_id, component_id, component_id, part_number),
+    ).fetchone()
+
+
 def add_line(db, project_id, component, part_number, description, note, quantity, module=None):
     """Add a part, or another project, to a project. If the project lists it already, its quantity goes up."""
     module_id = module['id'] if module else None
     if module:
         part_number, description = module['name'], module['description']
     component_id = component['id'] if component else None
-    known = db.execute(
-        """SELECT id, note, quantity FROM project_parts WHERE project_id = ? AND module_id IS ?
-        AND (component_id = ? OR module_id IS NOT NULL
-            OR (component_id IS NULL AND ? IS NULL AND part_number = ? COLLATE NOCASE))""",
-        (project_id, module_id, component_id, component_id, part_number),
-    ).fetchone()
+    known = find_line(db, project_id, component_id, part_number, module_id)
     if known:
         notes = dict.fromkeys(text for text in (known['note'], note) if text)
         db.execute(
@@ -262,12 +267,27 @@ def add_line(db, project_id, component, part_number, description, note, quantity
             (min(known['quantity'] + quantity, MAX_QUANTITY), ', '.join(notes)[:MAX_NOTE], known['id']),
         )
         return known['id']
-    if component:
+    return insert_line(db, project_id, component, part_number, description, note, quantity, module)
+
+
+def insert_line(db, project_id, component, part_number, description, note='', quantity=1, module=None):
+    """Add a line to a project, also when it lists the same part already. Each regulator needs a line of its own."""
+    if module:
+        part_number, description = module['name'], module['description']
+    elif component:
         part_number, description = component['id'], component['description']
     return db.execute(
         """INSERT INTO project_parts (project_id, component_id, module_id, part_number, description, note, quantity)
         VALUES (?, ?, ?, ?, ?, ?, ?)""",
-        (project_id, component_id, module_id, part_number, description, note, quantity),
+        (
+            project_id,
+            component['id'] if component else None,
+            module['id'] if module else None,
+            part_number,
+            description,
+            note,
+            quantity,
+        ),
     ).lastrowid
 
 

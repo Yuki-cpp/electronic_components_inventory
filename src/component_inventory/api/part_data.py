@@ -3,13 +3,13 @@
 from flask import Blueprint, request
 
 from ..database import get_db
+from ..feature_guide import explain_kinds, part_readiness
 from ..part_data import (
     MAX_COMPANIONS,
     DataError,
     add_companion,
     change_companion,
     check_type,
-    describe_kinds,
     describe_values,
     fill_calculator,
     kind_of,
@@ -21,7 +21,7 @@ from ..part_data import (
     save_own_values,
     suggest_values,
 )
-from ..parts import find_components
+from ..parts import add_related_data, find_components
 from ..power_sources import sync_projects_with
 from .common import ApiError, body, read_form, text_field
 from .parts import describe_part, require_part
@@ -47,8 +47,9 @@ def show_data():
     values = load_values(component['id'])
     return {
         'kind': kind_of(component, values),
-        'kinds': describe_kinds(),
+        'kinds': explain_kinds(),
         'values': describe_values(values),
+        'readiness': part_readiness(add_related_data([component])[0], values),
         'suggested': {} if values else suggest_values(component),
         'companions': show_companions(
             component['id'], read_units(request.args.get('units', '1')), request.args.get('size', '')

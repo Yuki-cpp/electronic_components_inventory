@@ -129,8 +129,23 @@ SYMBOL = (
 STEP = b'ISO-10303-21;\nHEADER;\nENDSEC;\nEND-ISO-10303-21;\n'
 PORTS = [f'P{port}{number}' for port in 'ABC' for number in range(16)]
 CHIP_NAMES = ['VBAT', 'PC13', 'PC14', 'PC15', 'OSC_IN', 'OSC_OUT', '~{RESET}', 'VSSA', 'VDDA', *PORTS][:48]
+CHIP_ALTERNATES = {
+    'PA2': ['USART2_TX', 'ADC1_IN2', 'TIM2_CH3'],
+    'PA3': ['USART2_RX', 'ADC1_IN3', 'TIM2_CH4'],
+    'PA5': ['SPI1_SCK', 'ADC1_IN5'],
+    'PA6': ['SPI1_MISO', 'ADC1_IN6', 'TIM3_CH1'],
+    'PA7': ['SPI1_MOSI', 'ADC1_IN7', 'TIM3_CH2'],
+    'PA9': ['USART1_TX', 'TIM1_CH2'],
+    'PA10': ['USART1_RX', 'TIM1_CH3'],
+    'PA11': ['CAN_RX', 'USB_DM', 'TIM1_CH4'],
+    'PA12': ['CAN_TX', 'USB_DP'],
+    'PB6': ['I2C1_SCL', 'USART1_TX', 'TIM4_CH1'],
+    'PB7': ['I2C1_SDA', 'USART1_RX', 'TIM4_CH2'],
+    'PB8': ['I2C1_SCL', 'CAN_RX', 'TIM4_CH3'],
+    'PB9': ['I2C1_SDA', 'CAN_TX', 'TIM4_CH4'],
+}
 CHIP_FILES = [
-    ('LQFP48.kicad_sym', chip_symbol('STM32F103C8T6', CHIP_NAMES)),
+    ('LQFP48.kicad_sym', chip_symbol('STM32F103C8T6', CHIP_NAMES, CHIP_ALTERNATES)),
     ('LQFP48.kicad_mod', chip_footprint('LQFP48')),
     ('LQFP48.step', chip_model()),
 ]

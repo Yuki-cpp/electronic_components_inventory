@@ -147,7 +147,7 @@ def calculate(kind, form):
     circuit = READERS[kind](form, errors)
     sizes = list_stock_sizes('Capacitors' if is_crystal else 'Resistors')
     if errors:
-        return {'errors': errors, 'results': [], 'problem': '', 'better': None, 'sizes': sizes}
+        return {'errors': errors, 'target': None, 'results': [], 'problem': '', 'better': None, 'sizes': sizes}
     resistors = Choices(
         {} if is_crystal else stock_values('Resistors', 'resistance_ohm', size=size), form.get('pairs') == '1'
     )
@@ -178,6 +178,7 @@ def calculate(kind, form):
             problem = 'No resistor in stock keeps the current low enough and can take the power.'
     return {
         'errors': [],
+        'target': circuit.target,
         'results': results,
         'problem': problem,
         'better': find_better(circuit, results, resistors.parts, capacitors.parts),
@@ -260,10 +261,14 @@ def choose_parts(circuit, branches, resistors, capacitors):
 
 def describe(circuit, error, branches, places):
     totals = [branch.total for branch in branches]
+    output = circuit.output(*totals)
+    limits = find_range(circuit, branches, places)
     return {
-        'output': show(circuit.output(*totals), circuit.unit),
+        'output': show(output, circuit.unit),
+        'value': output,
         'error': error,
-        'range': describe_range(circuit, branches, places),
+        'range': limits and [show(limit, circuit.unit) for limit in limits],
+        'value_range': limits,
         'details': circuit.details(*totals),
         'branches': [
             {
@@ -285,7 +290,7 @@ def describe(circuit, error, branches, places):
     }
 
 
-def describe_range(circuit, branches, places):
+def find_range(circuit, branches, places):
     """Return the lowest and highest output with the tolerances of the parts, or None if one is not known."""
     tolerances = [parts[0]['tolerance_percent'] for pieces in places for _power, parts in pieces]
     if not all(tolerances):
@@ -297,7 +302,7 @@ def describe_range(circuit, branches, places):
         outputs.append(
             circuit.output(*(combine([value * next(factors) for value in b.values], b.join) for b in branches))
         )
-    return [show(min(outputs), circuit.unit), show(max(outputs), circuit.unit)]
+    return [min(outputs), max(outputs)]
 
 
 def branch_text(name, branch):

@@ -12,21 +12,24 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
   WavesIcon,
+  WaypointsIcon,
   ZapIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
 import { AddParts } from '@/components/project-add'
+import { HelpButton, MissingNotice } from '@/components/feature-guide'
 import { PowerFlowSection } from '@/components/power-flow'
 import { ProjectNav } from '@/components/project-nav'
 import { RailForm } from '@/components/rail-form'
+import { RailWidths } from '@/components/rail-widths'
+import { SavedInput } from '@/components/saved-input'
 import { PartValuesForm } from '@/components/values-form'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { request } from '@/lib/api'
@@ -80,6 +83,12 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
   return (
     <>
       <PageHeader title={`Power of ${data.name}`} text="What one unit draws from each supply, and how long a battery lasts. Parts with a power profile fill most of it in by themselves.">
+        <HelpButton feature="power" project={project} />
+        <Button asChild variant="outline" className="pointer-coarse:h-11">
+          <Link to={`/projects/${project}/supply-designer`}>
+            <WaypointsIcon /> Design the supply
+          </Link>
+        </Button>
         {rails.length > 0 && (
           <Button className="pointer-coarse:h-11" onClick={() => setEditing('new')}>
             <PlusIcon /> Add a rail
@@ -88,6 +97,7 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
       </PageHeader>
       <ProjectNav project={project} counts={{ Power: data.checks.length }} />
       <Problem error={data.problems.length ? data.problems : null} />
+      <MissingNotice feature="power" project={project} />
       {rails.length > 0 && <Connect project={project} loads={loads} />}
       {rails.length > 0 && <Checks checks={data.checks} />}
       {rails.length ? (
@@ -97,12 +107,13 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
           ))}
           <PowerFlowSection project={project} targets={{ rail: railId, part: partId }} />
           <Rails project={project} rails={rails} loads={loads} onEdit={setEditing} />
+          <RailWidths project={project} />
         </>
       ) : (
         <Empty icon={ZapIcon} title="What powers it?">
           <p className="mb-4">
             Add a battery, a USB port or a regulator to the parts below. With its datasheet values or a power profile, it makes its supply rail by
-            itself. You can also enter a power source without a part.
+            itself. You can also enter a power source without a part, or let the app design the supply from what the parts need.
           </p>
           <Button className="pointer-coarse:h-11" onClick={() => setEditing('new')}>
             <PlusIcon /> Add the power source
@@ -743,36 +754,4 @@ function FillIn({ id, onClose }: { id: string; onClose: () => void }) {
   const { data } = usePartData(id)
   // Power sources are never LEDs.
   return data ? <PartValuesForm part={{ id, component_type: 'Others' }} data={data} onClose={onClose} /> : null
-}
-
-/** A text that is saved when the field is left or Enter is pressed. It then shows what the app made of it. */
-function SavedInput({ value, onSave, className, ...props }: Omit<ComponentProps<typeof Input>, 'value' | 'onChange'> & { value: string; onSave: (text: string) => Promise<unknown> }) {
-  const [text, setText] = useState(value)
-  const latest = useRef(value)
-  const sent = useRef(value)
-  useEffect(() => {
-    latest.current = value
-    sent.current = value
-    setText(value)
-  }, [value])
-  const save = async () => {
-    const wanted = text.trim()
-    if (wanted === sent.current) return
-    sent.current = wanted
-    // What went wrong is shown already. The field goes back to what is saved.
-    await onSave(wanted).catch(() => undefined)
-    sent.current = latest.current
-    setText((now) => (now.trim() === wanted ? latest.current : now))
-  }
-  return (
-    <Input
-      {...props}
-      autoComplete="off"
-      className={cn('pointer-coarse:h-11', className)}
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={() => void save()}
-      onKeyDown={(event) => event.key === 'Enter' && void save()}
-    />
-  )
 }

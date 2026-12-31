@@ -21,7 +21,7 @@ example, what you can build with the parts you own, to choose parts for a circui
 | Add and remove the tags of a part, and mark that its details need a review | Always |
 | Plan several projects, put what they lack on the refill list, and copy a project | Always |
 | Try a power profile, choose the parameters of a part in a project, and add companion parts to a project that others use | Always |
-| Connect the power of a project, choose the pins it uses, and mark companion parts that it has already or does without | Always |
+| Connect the power of a project, choose the pins it uses, plan what the pins of its chips do, and mark companion parts that it has already or does without | Always |
 | Change the stock, also by building a project | Only with **May change the stock** |
 | See your password or supplier keys, order, create a DigiKey list or Mouser cart, delete a project, add or delete parts, star a part, say that it was reviewed, or change anything else about them | Never |
 
@@ -65,11 +65,18 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `set_companion_parts` | List the parts that a part needs around it according to its datasheet: the capacitors, inductor and diode of a regulator, or the decoupling capacitors, pull-ups and crystal of a microcontroller. |
 | `get_companion_parts` | Get the parts that a part needs around it, such as the capacitors of a regulator, and which parts in stock suit each. |
 
+### Help
+
+| Tool | What it does |
+|---|---|
+| `get_feature_guide` | Get how the planning features work and what each needs: the power budget, trace widths, supply designer, connection check, pin planner, block diagram, 3D tray, project comparison, RC filter and the calculators for parts. For a project, it also tells what is still missing and for which parts. |
+
 ### Calculators
 
 | Tool | What it does |
 |---|---|
 | `calculate` | Find the resistors and capacitors in the user's stock that suit a voltage divider, an LED, an RC filter, the feedback of a regulator or a crystal best. |
+| `calculate_trace_width` | Work out how wide a copper trace must be on an outer and on an inner layer, and which AWG wire a cable needs, for a current. |
 
 ### Projects
 
@@ -80,10 +87,15 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `create_project` | Create a project, also with its parts list. |
 | `update_project` | Change a project's name, description or status, or add to its notes and links. |
 | `copy_project` | Make a copy of a project, such as for a new version of a board: its parts, power, companions, notes, links and files, as an idea. |
+| `compare_projects` | Compare two projects, such as two versions of a board: which parts were replaced, added, removed or changed in quantity, the projects they use, the power and heat with everything active, the battery life, the load of each rail and what each part draws. |
 | `match_parts_list` | Check a whole parts list or bill of materials against the inventory at once. |
 | `add_project_parts` | Add parts to the parts list of a project. |
 | `change_project_part` | Change the quantity or the note of a part in a project, or replace it by another part of the inventory. |
 | `remove_project_part` | Remove a part from the parts list of a project. |
+| `get_block_diagram` | Get the block diagram of a project: its blocks, such as power or sensors, with the parts in each and how many are missing for one unit, the lines that the user drew between blocks, and which block supplies which. |
+| `add_diagram_blocks` | Add blocks to the block diagram of a project. |
+| `put_part_in_block` | Put a part of the project's parts list in a block of its diagram, with all pieces that are in no block yet. |
+| `link_blocks` | Draw a line between two blocks of a diagram, as a plan. |
 | `build_project` | Take the parts for a number of units of a project out of the stock, because the user has built it. Needs **May change the stock**. |
 | `get_project_plan` | Get what several projects need together from the stock, as when all of them are built: each part with needed, stock and missing. |
 | `refill_for_plan` | Put on the refill list what several projects together lack and is not on order yet. |
@@ -94,6 +106,10 @@ An agent sees these tools, with a longer description of each and what it takes. 
 |---|---|
 | `get_power_budget` | Get the power budget of a project: its supply rails with their load, limit and heat in the regulator, what each part draws, and how many hours the battery lasts. |
 | `get_power_flow` | Get the power of a project as a flow, as the app draws it: nodes are the sources, the rails, the parts that draw and the heat in the regulators, and each link carries watts (power_w) and amperes (current_a) from one node to the next. |
+| `get_trace_widths` | Get how wide the trace of each supply rail of a project must be, on an outer and on an inner layer, and which AWG wire a cable needs, with everything on the rail active at once. |
+| `set_trace_widths` | Set how long the trace and the cable of a supply rail are, or what counts for all rails of a project, such as the weight of the copper. |
+| `get_supply_designs` | Find several ways to make the voltages that a project needs from a power source, with the regulators of the inventory first and well-known ones to buy else. |
+| `use_supply_design` | Make a design from `get_supply_designs` the supply of a project, or of a copy of it. |
 | `connect_power` | Put every input of the parts of a project that is on no rail yet on the rail whose voltage suits it, where exactly one does. |
 | `set_supply_rail` | Add a supply rail to the power budget of a project, or replace one. |
 | `remove_supply_rail` | Remove a supply rail from the power budget of a project. |
@@ -101,6 +117,16 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `set_project_supply` | Say what a project gives, such as a buck converter that makes 5 V from 7 to 24 V. |
 | `set_part_outputs` | Choose which outputs of a part a project uses, such as the one pin of a microcontroller that supplies a sensor. |
 | `set_part_parameters` | Choose what a part's profile leaves to each project, such as the output voltage of an adjustable regulator or the clock of a microcontroller. |
+
+### Connections
+
+| Tool | What it does |
+|---|---|
+| `get_project_connections` | Get which chips of a project talk to each other, over I2C, SPI, a UART or single signals, with checks: I2C address clashes, voltages that do not go together, and missing or unsuitable pull-up resistors. |
+| `set_project_connection` | Say which chips of a project talk to each other, or change the name, kind or speed of a connection. |
+| `set_connection_part` | Put one piece of a part on a connection of a project, or change its role, address, voltage or what it is behind. |
+| `fix_project_connection` | Do what a check suggests: use other I2C addresses, or add a level shifter, a multiplexer or two pull-up resistors. |
+| `remove_project_connection` | Remove a connection of a project, or only take one chip off it. |
 
 ### Power profiles
 
@@ -119,6 +145,13 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `cover_project_companion` | Say which part of a project is a companion that get_project_companions lists as open, when the app cannot tell by itself, for example because the description of a crystal has other words than the companion. |
 | `skip_project_companion` | Say that a project does without a companion part, for example because its module has it already. |
 | `add_project_companions` | Add to what a project needs around it in the projects that use it as a part, such as the input capacitor of a buck converter module. |
+
+### Pins
+
+| Tool | What it does |
+|---|---|
+| `get_pin_plan` | Get what each pin of a chip does in a project, what the symbol says it can be, and warnings such as a pin that is used twice. |
+| `set_pin_functions` | Say what pins of a chip do in a project. |
 
 ### Refill
 

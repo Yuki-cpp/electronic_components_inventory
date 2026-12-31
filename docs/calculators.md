@@ -9,6 +9,8 @@
 - **Regulator feedback:** the two resistors that set the output voltage. It works for regulators with a feedback pin and for
   those like the LM317.
 - **Crystal:** two equal capacitors for the load capacitance of a crystal.
+- **Trace and wire width:** how wide a copper trace must be for a current, and how thick a cable. See
+  [below](#trace-and-wire-width).
 - **Companion parts:** what a part needs around it, chosen from your stock. See [below](#companion-parts).
 
 **Add to a project** under a result puts the parts it chose on the parts list of a project.
@@ -26,11 +28,41 @@ capacitors lose capacitance with voltage. So check the datasheets where it matte
 
 ![The voltage divider calculator, with the circuit, the parts to use and other choices](screenshots/calculators.png)
 
+## Trace and wire width
+
+![The width of a trace on an outer and an inner layer and the gauge of a cable, drawn to scale](screenshots/trace-width.png)
+
+Enter the current, and the app shows the width of a trace on an outer and on an inner layer, and the wire for a cable. Two
+things count, and the page says which of them sets the size:
+
+- **The heat:** how much warmer than its surroundings the trace may get, 10 °C unless you change it.
+- **The voltage loss:** how much of the voltage may be lost on the way, 3% unless you change it. It needs the voltage and the
+  length. A trace counts one way, because a ground plane usually brings the current back. A cable counts there and back.
+
+Widths go up in steps of 0.05 mm, and start at 0.15 mm, which any board maker can make. The heat of a trace follows the curves
+of **IPC-2221**, as in most calculators. These are strict for inner layers. **IPC-2152** is newer, and lets inner traces be far
+thinner. The app uses the formulas that Brooks and Adam fitted to its data. If you are not sure, take the wider one.
+
+A cable **with other wires or in a case** gets 700 circular mils of copper for each ampere, a careful rule of thumb. **One wire
+in free air** can carry far more. Only the even gauges from 30 to 10 AWG are listed, with their copper in mm².
+
+It is an estimate for one trace on its own. Above about 35 A or 10 mm the curves end, and the page says so.
+
+## The curve of a filter
+
+The **RC filter** draws what it lets through at each frequency, from the parts you chose. The curve moves when you change a
+value, click another choice or switch between low-pass and high-pass. The band around it is the worst case with the tolerances
+of the parts, and the dashed line is the cutoff frequency you wanted. Point at the curve, or use the arrow keys, to read the
+gain and the phase at a frequency, or choose **Show as a table**.
+
+![The frequency response of a low-pass filter, with its tolerance band](screenshots/filter-curve.png)
+
 ## From a project
 
 The **Calculators** tab of a project lists its parts that need a calculator, such as LEDs, adjustable regulators and crystals
 whose datasheet values are filled in. Each opens its calculator with what the project knows, such as the voltage of the rail an
-LED is on. Below them, every calculator is one click away.
+LED is on. A project with supply rails also leads to the [trace and wire width of each](power.md#trace-and-wire-width). Below
+them, every calculator is one click away.
 
 ## Start from a part you own
 

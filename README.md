@@ -37,13 +37,18 @@ Linux, on a server with Docker, and on your phone while it runs on your computer
 **Planning projects**
 
 - **[Projects](docs/projects.md)** with a parts list, notes, photos and files. See what is missing, and take the parts from your
-  stock when you build. Use projects inside others, copy them, and [plan several at once](docs/projects.md#plan-several-projects)
+  stock when you build. Use projects inside others, copy them, [compare two versions](docs/projects.md#compare-two-versions),
+  and [plan several at once](docs/projects.md#plan-several-projects)
 - **[Power budget](docs/power.md)** of a project: the load on each supply, the heat in its regulators, the battery life, and a
   [flow diagram of where the power goes](docs/power.md#where-the-power-goes)
+- **[Connection check](docs/connections.md)** of a project: I²C address clashes, 3.3 V chips on 5 V signals and missing
+  pull-up resistors, with what helps from your stock.
+- **[Supply designer](docs/power.md#the-supply-designer)** that draws several ways to power a project, with your own regulators
+  first, and compares their heat, battery life and cost
 - **[Power profiles](docs/power.md#power-profiles)** of parts, with inputs, outputs, formulas and scripts, and the
   [companion parts](docs/calculators.md#companion-parts) each one needs around it
 - **[Calculators](docs/calculators.md)** for voltage dividers, LED resistors, RC filters, regulator feedback and crystals, which
-  choose from the values you own
+  choose from the values you own, and for the [width of traces and wires](docs/calculators.md#trace-and-wire-width)
 - **[Refill](docs/refill.md)** from an empty matrix cell, a project or your parts list, with the prices of DigiKey and Mouser, and
   one DigiKey list or Mouser cart for many parts
 

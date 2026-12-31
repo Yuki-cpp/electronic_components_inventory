@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ClipboardListIcon, CopyIcon, PencilIcon, Trash2Icon, Undo2Icon } from 'lucide-react'
+import { ArrowLeftIcon, ClipboardListIcon, ColumnsIcon, CopyIcon, PencilIcon, Trash2Icon, Undo2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -15,6 +15,7 @@ import { showTime } from '@/components/stock-history'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
+import { compareProjectsUrl } from '@/lib/project-compare'
 import { MAX_UNITS, STATUSES } from '@/lib/projects'
 import { useChange, useProject } from '@/lib/queries'
 import { count } from '@/lib/text'
@@ -83,6 +84,11 @@ function Details({ data, units, isLoading, onUnits }: { data: ProjectDetails; un
           <PencilIcon /> Edit
         </Button>
         <CopyProject project={project} />
+        <Button asChild variant="outline" size="icon" className="pointer-coarse:size-11">
+          <Link to={compareProjectsUrl(project.id)} aria-label="Compare with another version" title="Compare with another version">
+            <ColumnsIcon />
+          </Link>
+        </Button>
         <DeleteProject project={project} />
       </PageHeader>
       <ProjectNav project={project.id} />

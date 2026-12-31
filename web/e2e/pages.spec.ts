@@ -65,6 +65,9 @@ test('an order PDF is reviewed and imported', async ({ page, open, app }) => {
   await page.getByLabel('Same storage location for all new parts').fill('Bag 5')
   await page.getByRole('button', { name: 'Fill in on every line' }).click()
   await expect(first.getByLabel('Storage location')).toHaveValue('Bag 5')
+  // On a slow computer, this message is there before the click below and covers the button.
+  await page.getByRole('listitem').filter({ hasText: 'Filled in on 2 lines.' }).getByRole('button', { name: 'Close toast' }).click()
+  await expect(page.getByText('Filled in on 2 lines.')).toBeHidden()
   await second.getByLabel('For this line').selectOption('skip')
   await page.getByRole('button', { name: 'Import 1 line' }).click()
   await expect(page.getByRole('heading', { name: /^Parts/ })).toBeVisible()
@@ -308,10 +311,11 @@ test('a backup is saved and restored, and the inventory from before is kept', as
 
 const PATHS = [
   '/parts', '/parts?selected=STM32F103C8T6', '/parts/details?selected=STM32F103C8T6', '/parts/details?selected=STM32F103C8T6&tab=specs',
-  '/parts/details?selected=STM32F103C8T6&tab=projects', '/parts/details?selected=STM32F103C8T6&tab=files', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill', '/calculators',
+  '/parts/details?selected=STM32F103C8T6&tab=projects', '/parts/details?selected=STM32F103C8T6&tab=files', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill', '/calculators', '/calculators?type=width', '/calculators?type=filter',
   '/library', '/import', '/settings', '/settings#suppliers', '/settings#inventory', '/settings#find', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
-  '/', '/projects', '/projects/1', '/projects/1/power', '/projects/1/companions', '/projects/1/calculators', '/projects/1/profile',
+  '/', '/projects', '/projects/1', '/projects/1/power', '/projects/1/companions', '/projects/1/calculators', '/projects/2/pins', '/projects/1/diagram', '/projects/1/connections', '/projects/1/tray', '/projects/1/profile',
   '/parts/profile?id=AMS1117-3.3',
+  '/projects/supply-designer', '/projects/1/supply-designer',
 ]
 for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 768], ['large screen', 1920, 1080], ['wide screen', 2560, 1300]] as const) {
   test(`no page is wider than a ${name}`, async ({ page, open }) => {
@@ -392,6 +396,28 @@ test('the Find button calls the chosen address', async ({ page, open }) => {
   await setting.getByRole('button', { name: 'Save' }).click()
   await expect(setting.getByRole('button', { name: 'Try it' })).toHaveCount(0)
   device.close()
+})
+
+test('the open tab of a project is in view on a phone', async ({ page, open }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const tabs = page.getByRole('navigation', { name: 'Project' })
+  for (const [path, name] of [['connections', 'Connections'], ['pins', 'Pins'], ['tray', '3D tray'], ['calculators', 'Calculators']]) {
+    await open(`/projects/1/${path}`)
+    await expect(tabs.getByRole('link', { name })).toBeInViewport({ ratio: 0.95 })
+  }
+  await tabs.getByRole('link', { name: 'Pins' }).click()
+  await expect(tabs.getByRole('link', { name: 'Pins' })).toBeInViewport({ ratio: 0.95 })
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+})
+
+test('the last tab of a project stays in view when the tabs get wider, as when the font loads late', async ({ page, open }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open('/projects/1/calculators')
+  const tabs = page.getByRole('navigation', { name: 'Project' })
+  const tab = tabs.getByRole('link', { name: 'Calculators' })
+  await expect(tab).toBeInViewport({ ratio: 0.95 })
+  await tabs.evaluate((row) => (row.style.letterSpacing = '1px'))
+  await expect(tab).toBeInViewport({ ratio: 0.95 })
 })
 
 test('the menu opens on a phone', async ({ page, open }) => {

@@ -317,18 +317,30 @@ class ReadingTests(AgentTestCase):
         self.post('refill/items', {'component_id': 'R1'})
         project = self.use('create_project', name='Lamp', parts=[{'part': 'R1', 'quantity': 1}])['project_id']
         self.allow_stock()
+        other = self.use('copy_project', project_id=project)['project_id']
         arguments = {
+            'compare_projects': {'first_id': project, 'second_id': other},
             'get_part': {'part': 'R1'},
             'get_companion_parts': {'part': 'R1'},
             'get_project': {'project_id': project},
             'get_power_budget': {'project_id': project},
             'get_power_flow': {'project_id': project},
+            'get_project_connections': {'project_id': project},
+            'get_pin_plan': {'project_id': project},
+            'get_feature_guide': {'feature': 'power', 'project_id': project},
+            'calculate_trace_width': {'current': '1 A'},
+            'get_trace_widths': {'project_id': project},
             'get_project_plan': {'projects': [{'id': project, 'units': 2}]},
+            'get_block_diagram': {'project_id': project},
             'match_parts_list': {'list': 'R1'},
             'calculate': {'kind': 'led', 'supply': '5', 'forward': '2', 'current': '1m'},
             'get_power_profile': {'part': 'R1'},
             'get_profile_template': {'template': 'led'},
             'get_project_companions': {'project_id': project},
+            'get_supply_designs': {
+                'source': {'voltage': '5 V'},
+                'needs': [{'voltage': '3.3 V', 'current': '100 mA'}],
+            },
             'try_power_profile': {'profile': {'inputs': [{'key': 'A', 'current': '1 mA'}]}},
         }
         for name in self.tools():
@@ -339,7 +351,35 @@ class ReadingTests(AgentTestCase):
                     self.assertNotIn('hash', answer)
 
 
-READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_', 'try_', 'export_')
+READING = ('calculate', 'get_', 'list_', 'search_', 'read_', 'match_', 'inventory_', 'try_', 'export_', 'compare_')
+
+
+class DiagramTests(AgentTestCase):
+    def test_a_diagram_is_made_filled_linked_and_read(self):
+        self.add_part('MCU')
+        self.add_part('SENSOR', quantity=1)
+        project = self.use('create_project', name='Logger')['project_id']
+        self.use(
+            'add_project_parts',
+            project_id=project,
+            parts=[{'part': 'MCU', 'quantity': 1}, {'part': 'SENSOR', 'quantity': 3}],
+        )
+        made = self.use(
+            'add_diagram_blocks', project_id=project, blocks=[{'name': 'Brain', 'kind': 'controller'}, {'name': 'Air'}]
+        )
+        brain, air = made['ids']
+        lines = {part['part']: part['line_id'] for part in self.use('get_project', project_id=project)['parts']}
+        self.use('put_part_in_block', project_id=project, line_id=lines['SENSOR'], block_id=air)
+        self.use('link_blocks', project_id=project, from_block=brain, to_block=air, kind='i2c')
+        shown = self.use('get_block_diagram', project_id=project)
+        self.assertEqual([block['name'] for block in shown['blocks']], ['Brain', 'Air'])
+        sensor = {'line_id': lines['SENSOR'], 'part': 'SENSOR', 'quantity': 3, 'missing': 2}
+        self.assertEqual(shown['blocks'][1]['parts'], [sensor])
+        self.assertEqual(shown['lines'], [{'from': 'Brain', 'to': 'Air', 'kind': 'i2c'}])
+        self.assertEqual([part['part'] for part in shown['not_in_a_block']], ['MCU'])
+        self.assertIn(
+            'no longer', self.use_wrongly('put_part_in_block', project_id=project, line_id=lines['MCU'], block_id=99)
+        )
 
 
 class ProjectTests(AgentTestCase):
@@ -347,6 +387,38 @@ class ProjectTests(AgentTestCase):
         super().setUp()
         self.add_part('R1', quantity=5)
         self.add_part('R2', quantity=5)
+
+    def test_connections_are_set_up_and_put_right(self):
+        parts = [{'part': name, 'quantity': 1} for name in ('BME280', 'BMP280', 'ESP32')]
+        for row in parts:
+            self.add_part(row['part'])
+        project = self.use('create_project', name='Weather', parts=parts)['project_id']
+        lines = {
+            row['part_number']: row['line_id']
+            for row in self.use('get_project_connections', project_id=project)['parts']
+        }
+        chips = [
+            {'line_id': line, 'role': 'controller' if part == 'ESP32' else 'device'} for part, line in lines.items()
+        ]
+        bus = self.use('set_project_connection', project_id=project, kind='i2c', name='Sensors', parts=chips)['id']
+        place = {'project_id': project, 'connection_id': bus}
+
+        def look():
+            [found] = self.use('get_project_connections', project_id=project)['connections']
+            return found
+
+        self.assertIn('both have the address 0x76', look()['checks'][0]['text'])
+        self.use('fix_project_connection', **place, kind='addresses')
+        self.assertNotIn('0x76', str(look()['checks']))
+        self.use('set_connection_part', **place, line_id=lines['BME280'], voltage_v='3.3 V', address='')
+        self.assertEqual(next(part for part in look()['parts'] if part['line_id'] == lines['BME280'])['signal_v'], 3.3)
+        self.use('set_project_connection', **place, speed_khz=400)
+        self.assertEqual(look()['speed_khz'], 400)
+        self.assertIn('set_connection_part', self.use_wrongly('set_project_connection', **place, parts=chips))
+        self.use('remove_project_connection', **place, line_id=lines['BMP280'])
+        self.assertEqual(len(look()['parts']), 2)
+        self.use('remove_project_connection', **place)
+        self.assertEqual(self.use('get_project_connections', project_id=project)['connections'], [])
 
     def create(self, **more):
         parts = [
@@ -399,6 +471,38 @@ class ProjectTests(AgentTestCase):
         self.use('remove_supply_rail', project_id=project, rail_id=rail)
         self.assertEqual(len(self.use('get_power_budget', project_id=project)['rails']), 1)
 
+    def test_a_supply_is_designed_and_used(self):
+        cell = {'name': 'LiPo', 'voltage': '3.7 V', 'battery': '1000 mAh'}
+        needs = [{'voltage': '1.8 V', 'current': '100 mA', 'average': '10 mA'}]
+        found = self.use('get_supply_designs', source=cell, needs=needs)
+        self.assertIn('Recommended', found['designs'][0]['goals'])
+        self.assertGreater(found['designs'][0]['battery_hours'], 100)
+        self.assertIn('Give source and needs', self.use_wrongly('get_supply_designs'))
+
+        project = self.create()['project_id']
+        self.assertIn('has none yet', self.use_wrongly('get_supply_designs', project_id=project))
+        rail = {'project_id': project, 'name': 'USB', 'kind': 'source', 'voltage_v': 5, 'max_current_a': '500 mA'}
+        source = self.use('set_supply_rail', **rail)['id']
+        regulator = {'project_id': project, 'name': '3V3', 'kind': 'linear', 'voltage_v': 3.3, 'fed_by': source}
+        old = self.use('set_supply_rail', **regulator)['id']
+        line = self.use('get_project', project_id=project)['parts'][0]['line_id']
+        self.use('set_part_power', project_id=project, line_id=line, rail_id=old, current_a='50 mA')
+        # The source and the needs are those of the project.
+        design = self.use('get_supply_designs', project_id=project)['designs'][0]
+        self.assertAlmostEqual(design['rails'][0]['current_a'], 0.1)
+        wrong = self.use_wrongly('use_supply_design', project_id=project, design='nope')
+        self.assertIn('Choose one again', wrong)
+        copy = self.use('use_supply_design', project_id=project, design=design['key'], as_copy=True)['project_id']
+        self.assertNotEqual(copy, project)
+        self.assertNotIn('made_by', str(self.use('get_power_budget', project_id=project)['rails']))
+        # A part keeps its place when the agent asks for more current at its voltage.
+        more = [{'voltage': '3.3 V', 'current': '300 mA'}]
+        design = self.use('get_supply_designs', project_id=project, needs=more)['designs'][0]
+        self.use('use_supply_design', project_id=project, needs=more, design=design['key'])
+        budget = self.use('get_power_budget', project_id=project)
+        [made] = [rail for rail in budget['rails'] if rail['name'] == '3.3 V']
+        self.assertAlmostEqual(made['current_a'], 0.1)
+
     def test_parts_and_projects_make_their_rails(self):
         self.add_part('USB', description='CONN RCPT USB2.0 TYPE-C', category='Connectors - USB')
         rows = [{'name': name, 'value': value, 'source': 'Ratings'} for name, value in SOURCE.items()]
@@ -448,6 +552,17 @@ class ProjectTests(AgentTestCase):
         )
         copied = self.use('copy_project', project_id=project, name='Lamp v2')
         self.assertEqual(self.use('get_project', project_id=copied['project_id'])['name'], 'Lamp v2')
+
+    def test_two_versions_of_a_project_are_compared(self):
+        project = self.create()['project_id']
+        copied = self.use('copy_project', project_id=project)['project_id']
+        self.use('add_project_parts', project_id=copied, parts=[{'part': 'R2', 'quantity': 3}])
+        found = self.use('compare_projects', first_id=project, second_id=copied)
+        [row] = found['parts']
+        self.assertEqual((row['change'], row['second']['part_number'], row['second']['quantity']), ('added', 'R2', 3))
+        self.assertEqual((found['same_parts'], 'cost' in found), (2, False))
+        self.assertIn('two different', self.use_wrongly('compare_projects', first_id=project, second_id=project))
+        self.assertIn('numbers of projects', self.use_wrongly('compare_projects', first_id='Lamp', second_id=copied))
 
     def test_the_refill_list(self):
         parts = [{'part': 'R1', 'quantity': 30}, {'part': 'NE555P', 'quantity': 2}, {'part': 'R2'}]

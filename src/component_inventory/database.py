@@ -239,6 +239,11 @@ def init_db(db):
             size INTEGER NOT NULL,
             content BLOB NOT NULL
         );
+        -- Where the user put the parts on a board in the 3D tray, as JSON: the board, the pieces and typed sizes.
+        CREATE TABLE IF NOT EXISTS project_trays (
+            project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+            layout TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS project_builds (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -274,7 +279,19 @@ def init_db(db):
             line_id INTEGER REFERENCES project_parts(id) ON DELETE SET NULL,
             typed TEXT NOT NULL DEFAULT '',
             -- Which output of the part makes it. The first one has none.
-            output_key TEXT NOT NULL DEFAULT ''
+            output_key TEXT NOT NULL DEFAULT '',
+            -- How long its trace and its cable are, to work out their size.
+            trace_mm TEXT,
+            cable_mm TEXT
+        );
+        -- What counts for the size of all traces and cables of a project. The options are in conductors.py.
+        CREATE TABLE IF NOT EXISTS project_conductors (
+            project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+            rise_c TEXT NOT NULL,
+            copper_oz TEXT NOT NULL,
+            max_loss_percent TEXT NOT NULL,
+            standard TEXT NOT NULL,
+            cable_use TEXT NOT NULL
         );
         -- The outputs that the user chose, of parts whose outputs only make a rail when they are chosen.
         CREATE TABLE IF NOT EXISTS project_rails_on (
@@ -395,6 +412,49 @@ def init_db(db):
             covered_by INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
             PRIMARY KEY (line_id, companion_key)
         );
+        -- The parts of a project that talk to each other: an I2C or SPI bus, a UART or single signals.
+        CREATE TABLE IF NOT EXISTS project_connections (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            -- i2c, spi, uart or other
+            kind TEXT NOT NULL,
+            speed_khz INTEGER
+        );
+        -- The chips on a connection. Each piece of a line of the project is on it by itself, from 1.
+        CREATE TABLE IF NOT EXISTS connection_parts (
+            connection_id INTEGER NOT NULL REFERENCES project_connections(id) ON DELETE CASCADE,
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            piece INTEGER NOT NULL DEFAULT 1,
+            role TEXT NOT NULL,
+            -- The I2C address that the user chose, such as 0x68.
+            address TEXT NOT NULL DEFAULT '',
+            -- The voltage of its signals, if the user typed one, and otherwise the input whose rail sets it.
+            voltage_v TEXT,
+            input_key TEXT NOT NULL DEFAULT '',
+            -- The level shifter or multiplexer between it and the others, and its channel there.
+            through_id INTEGER REFERENCES project_parts(id) ON DELETE SET NULL,
+            channel INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (connection_id, line_id, piece)
+        );
+        -- The resistors that pull up an I2C bus, on the side of the controller or behind a shifter or multiplexer.
+        CREATE TABLE IF NOT EXISTS connection_pullups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            connection_id INTEGER NOT NULL REFERENCES project_connections(id) ON DELETE CASCADE,
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            through_id INTEGER REFERENCES project_parts(id) ON DELETE CASCADE,
+            channel INTEGER NOT NULL DEFAULT 0
+        );
+        -- What the pins of a chip do in a project. Each piece of a line has a plan of its own, and pin_name is what the
+        -- symbol called the pin at that time. A pin with several rows is used more than once.
+        CREATE TABLE IF NOT EXISTS project_pins (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            piece INTEGER NOT NULL,
+            pin TEXT NOT NULL,
+            pin_name TEXT NOT NULL DEFAULT '',
+            function TEXT NOT NULL COLLATE NOCASE,
+            PRIMARY KEY (line_id, piece, pin, function)
+        );
         -- Words that group parts across categories, such as "audio" or "for the robot".
         CREATE TABLE IF NOT EXISTS part_tags (
             component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -409,6 +469,30 @@ def init_db(db):
             photo_type TEXT NOT NULL DEFAULT '',
             size INTEGER NOT NULL,
             content BLOB NOT NULL
+        );
+        -- The blocks of a project's diagram, such as its power supply or its sensors, and where they are drawn.
+        CREATE TABLE IF NOT EXISTS project_blocks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            x INTEGER NOT NULL,
+            y INTEGER NOT NULL
+        );
+        -- How many pieces of a line are in a block. The other pieces are in other blocks, or in none.
+        CREATE TABLE IF NOT EXISTS block_parts (
+            block_id INTEGER NOT NULL REFERENCES project_blocks(id) ON DELETE CASCADE,
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            PRIMARY KEY (block_id, line_id)
+        );
+        -- What the user drew between two blocks before it is known which chips it joins.
+        CREATE TABLE IF NOT EXISTS block_links (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            from_block INTEGER NOT NULL REFERENCES project_blocks(id) ON DELETE CASCADE,
+            to_block INTEGER NOT NULL REFERENCES project_blocks(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            label TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
@@ -440,6 +524,13 @@ def init_db(db):
         CREATE INDEX IF NOT EXISTS idx_build_parts_component ON build_parts(component_id);
         CREATE INDEX IF NOT EXISTS idx_project_inputs_rail ON project_inputs(rail_id);
         CREATE INDEX IF NOT EXISTS idx_project_companions_project ON project_companions(project_id);
+        CREATE INDEX IF NOT EXISTS idx_project_connections_project ON project_connections(project_id);
+        CREATE INDEX IF NOT EXISTS idx_connection_parts_line ON connection_parts(line_id);
+        CREATE INDEX IF NOT EXISTS idx_connection_pullups_connection ON connection_pullups(connection_id);
+        CREATE INDEX IF NOT EXISTS idx_project_blocks_project ON project_blocks(project_id);
+        CREATE INDEX IF NOT EXISTS idx_block_parts_line ON block_parts(line_id);
+        CREATE INDEX IF NOT EXISTS idx_block_links_from ON block_links(from_block);
+        CREATE INDEX IF NOT EXISTS idx_block_links_to ON block_links(to_block);
         CREATE INDEX IF NOT EXISTS idx_part_tags_tag ON part_tags(tag);
         CREATE INDEX IF NOT EXISTS idx_part_files_component ON part_files(component_id);
         """
@@ -511,6 +602,9 @@ def init_db(db):
         ('part_companions', 'condition', "TEXT NOT NULL DEFAULT ''"),
         ('part_companions', 'formula', "TEXT NOT NULL DEFAULT ''"),
         ('part_companions', 'tolerance_percent', 'TEXT'),
+        # Added after v2.0.0.
+        ('project_rails', 'trace_mm', 'TEXT'),
+        ('project_rails', 'cable_mm', 'TEXT'),
     ):
         if column not in {row['name'] for row in db.execute(f'PRAGMA table_info({table})')}:
             db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')

@@ -63,7 +63,8 @@ edge to change the width, or double-click it for the usual width.
 The page of a part has four tabs:
 
 - **Overview:** the main values, the stock, and its symbol, footprint and 3D model.
-- **Specifications:** all of them, with your custom fields and the [datasheet values](calculators.md#start-from-a-part-you-own).
+- **Specifications:** all of them, with your custom fields and the [datasheet values](calculators.md#start-from-a-part-you-own). Below them, the
+  page lists which planning features the part is ready for, and what the others still need from it.
 - **Projects:** the projects that use it, its [power profile](power.md#power-profiles) and its
   [companion parts](calculators.md#companion-parts).
 - **Files and history:** its datasheet, its KiCad files, its photos and other files, and the history of its stock.

@@ -13,6 +13,8 @@ import type { Session } from '@/lib/types'
 import { BuildPage } from '@/pages/build'
 import { CalculatorsPage } from '@/pages/calculators'
 import { CatalogPage } from '@/pages/catalog'
+import { ConnectionsPage } from '@/pages/connections'
+import { DiagramPage } from '@/pages/diagram'
 import { HomePage } from '@/pages/home'
 import { ChoicesPage } from '@/pages/choices'
 import { ImportPage } from '@/pages/import'
@@ -25,6 +27,7 @@ import { EditPartPage, NewPartPage } from '@/pages/part-form'
 import { PartPage } from '@/pages/part'
 import { PartsPage } from '@/pages/parts'
 import { PlanPage } from '@/pages/plan'
+import { ProjectComparePage } from '@/pages/project-compare'
 import { PowerPage } from '@/pages/power'
 import { PartProfilePage, ProjectProfilePage } from '@/pages/profile'
 import { ProjectCalculatorsPage } from '@/pages/project-calculators'
@@ -35,9 +38,12 @@ import { RefillPage } from '@/pages/refill'
 import { SettingsPage } from '@/pages/settings'
 import { StatisticsPage } from '@/pages/statistics'
 import { SetupPage, SignInPage } from '@/pages/sign-in'
+import { SupplyDesignerPage } from '@/pages/supply-designer'
 
 // With the previews, which no other page needs at once.
 const AdjustModelPage = lazy(() => import('@/pages/adjust-model'))
+const PinsPage = lazy(() => import('@/pages/pins'))
+const ProjectTrayPage = lazy(() => import('@/pages/project-tray'))
 const ComparePage = lazy(() => import('@/pages/compare'))
 
 export function App() {
@@ -115,10 +121,31 @@ function SignedIn() {
         <Route path="/matrix" element={<MatrixPage />} />
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/projects/plan" element={<PlanPage />} />
+        <Route path="/projects/compare" element={<ProjectComparePage />} />
+        <Route path="/projects/supply-designer" element={<SupplyDesignerPage />} />
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/build" element={<BuildPage />} />
+        <Route path="/projects/:id/diagram" element={<DiagramPage />} />
         <Route path="/projects/:id/power" element={<PowerPage />} />
+        <Route path="/projects/:id/connections" element={<ConnectionsPage />} />
+        <Route
+          path="/projects/:id/pins"
+          element={
+            <Suspense>
+              <PinsPage />
+            </Suspense>
+          }
+        />
+        <Route path="/projects/:id/supply-designer" element={<SupplyDesignerPage />} />
         <Route path="/projects/:id/companions" element={<ProjectCompanionsPage />} />
+        <Route
+          path="/projects/:id/tray"
+          element={
+            <Suspense>
+              <ProjectTrayPage />
+            </Suspense>
+          }
+        />
         <Route path="/projects/:id/calculators" element={<ProjectCalculatorsPage />} />
         <Route path="/projects/:id/profile" element={<ProjectProfilePage />} />
         <Route path="/calculators" element={<CalculatorsPage />} />

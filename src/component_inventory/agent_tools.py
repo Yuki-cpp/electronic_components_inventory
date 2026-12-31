@@ -14,10 +14,16 @@ from typing import NamedTuple
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
+from .api.blocks import add_blocks, add_link, move_pieces
 from .api.common import ApiError, is_yes, read_form
+from .api.conductors import project_widths, save_lengths, save_options
+from .api.connections import apply_fix, change_connection, delete_connection, new_connection, save_part
+from .api.connections import remove_part as take_off_connection
 from .api.parts import adjust, list_attachments, read_tags, save_tags
+from .api.pins import read_piece, set_pins
 from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
 from .api.profiles import cover, read_place, skip
+from .api.project_compare import compare, compare_prices
 from .api.projects import MAX_NAME as MAX_PROJECT_NAME
 from .api.projects import (
     add_lines,
@@ -33,11 +39,20 @@ from .api.projects import (
     take_parts,
 )
 from .api.refill import add_item, look_up_prices
+from .api.supply_designer import find_designs, use_design
+from .api.supply_designer import start as start_design
+from .blocks import KINDS as BLOCK_KINDS
+from .blocks import LINK_KINDS, list_blocks, list_links, list_power
 from .calculators import CALCULATORS
 from .calculators import calculate as run_calculator
 from .categories import show_category
+from .conductors import CABLE_USES, COPPER_WEIGHTS, STANDARDS
+from .conductors import calculate as run_width_calculator
+from .connections import BUS_ROLES, SIGNAL_ROLES, look_at_project
+from .connections import KINDS as CONNECTIONS
 from .database import get_db
 from .exchange import export_parts as save_parts
+from .feature_guide import FEATURES, MEANINGS, guide, missing_values, part_readiness
 from .forms import whole_number
 from .import_history import list_orders as find_orders
 from .part_data import (
@@ -65,11 +80,20 @@ from .part_data import (
 from .part_list import category_path
 from .part_profiles import part_profile, project_profile, save_line_params, save_part_profile, save_project_profile
 from .parts import add_related_data, find_by_part_number, find_components, get_component, suggest_search
+from .pins import list_chips, show_chip
 from .plan import PlanError, plan_projects, refill_plan
 from .power_flow import power_flow
 from .power_sources import SUPPLY_FIELDS, change_project_values, load_project_values, sync_projects_with, sync_rails
 from .profile_templates import TEMPLATES, find_template
-from .profiles import OUTPUT_KINDS, ProfileError, derive_profile, describe_profile, evaluate, read_profile
+from .profiles import (
+    OUTPUT_KINDS,
+    ProfileError,
+    derive_profile,
+    describe_profile,
+    evaluate,
+    read_profile,
+    read_quantity,
+)
 from .project_companions import add_project_companion, load_project_companions, needed_companions
 from .project_copy import copy_project as copy_rows
 from .project_power import list_lines as project_lines
@@ -92,6 +116,8 @@ INSTRUCTIONS = (
     'and prefer what is in stock. Values can be searched the way they are written, such as 100nF, 4k7 or 10uH. '
     'Parts can have datasheet values, for the calculators, and companion parts that they need around them. When these '
     'are missing, you can fill them in from the datasheet, but never from memory. '
+    'get_feature_guide explains how each planning feature works, what it needs and what a project still lacks for it. '
+    'Look there first when something seems empty or unknown, and before you fill in values. '
     'A part or a project can also have a power profile: its inputs and what each draws, the rails its outputs make, '
     'parameters that each project sets, and a script. Its fields hold values or formulas, so a project works out its '
     'power budget and the companions of its parts by itself. '
@@ -383,7 +409,8 @@ def search_parts(form, _agent):
 @tool('Show a part', ['part'], is_reading=True, part=PART)
 def get_part(form, _agent):
     """Get everything about one part: specifications, custom fields, datasheet link and values, the projects that use
-    it, the history of its stock, and what could replace it if it runs out. needs_companion_parts is how many
+    it, the history of its stock, and what could replace it if it runs out. readiness tells for each planning feature
+    whether the part has what it needs, or what is missing. needs_companion_parts is how many
     get_companion_parts lists."""
     component = add_related_data([find_part(field(form, 'part'))])[0]
     changes = [
@@ -407,6 +434,10 @@ def get_part(form, _agent):
                 'datasheet_url': component['datasheet_url'],
                 'can_read_datasheet': component['has_datasheet'],
                 'datasheet_values': describe_data(load_values(component['id'])),
+                'readiness': {
+                    row['title']: 'ready' if row['is_ready'] else row['text']
+                    for row in part_readiness(component, load_values(component['id']))
+                },
                 'needs_companion_parts': len(load_companions(component['id'])),
                 'kicad_files': sorted(component['cad']),
                 'projects': list_projects_with(component['id']),
@@ -488,6 +519,81 @@ PAGE = number('The page of the PDF, counted from 1', minimum=1)
 
 
 @tool(
+    'Explain a feature',
+    is_reading=True,
+    feature=text('Only this feature, with every detail. Without it, all are listed in short', enum=list(FEATURES)),
+    project_id=number('A project, from list_projects, to also see what it has and lacks for the feature'),
+)
+def get_feature_guide(form, _agent):
+    """Get how the planning features work and what each needs: the power budget, trace widths, supply designer,
+    connection check, pin planner, block diagram, 3D tray, project comparison, RC filter and the calculators for
+    parts. With a feature it has the steps, each need with why, the datasheet values it uses with their meaning, and
+    the tools for it. With a project_id, each need has its status in that project (ready, missing, not_needed,
+    or unknown if the app cannot tell) and the parts that lack something. needs_first are those without which it does
+    not work."""
+    wanted, project = field(form, 'feature'), None
+    if wanted and wanted not in FEATURES:
+        raise ToolError(f'feature must be one of {", ".join(FEATURES)}.')
+    if 'project_id' in form:
+        project = project_id(form)
+        require_project(project)
+    if wanted:
+        return explain_feature(wanted, project)
+    return {'features': [sum_up_feature(key, project) for key in FEATURES]}
+
+
+def sum_up_feature(key, project):
+    found = guide(key, project)
+    lacking = [need for need in found['needs'] if need['is_required'] and need['state']]
+    return {
+        'feature': key,
+        'title': found['title'],
+        'purpose': found['purpose'],
+        'needs_first': [need['label'] for need in found['needs'] if need['is_required']],
+        **without_empty({'missing': [show_state(need) for need in lacking if need['state']['status'] == 'missing']}),
+    }
+
+
+def show_state(need):
+    parts = [
+        without_empty({'part': row['name'], 'lacks': row['text'], 'is_in_inventory': bool(row['component_id'])})
+        for row in need['state']['parts']
+    ]
+    return without_empty({'need': need['label'], 'detail': need['state']['text'], 'parts': parts})
+
+
+def explain_feature(key, project):
+    found = guide(key, project)
+    needs = [
+        {
+            'need': need['label'],
+            'is_required': need['is_required'],
+            'why': need['text'],
+            **({'status': need['state']['status'], **show_state(need)} if need['state'] else {}),
+        }
+        for need in found['needs']
+    ]
+    values = {
+        row['label']: [
+            {
+                'name': value['name'],
+                'is_required': value['is_required'],
+                'means': f'{value["label"]}. {MEANINGS[value["name"]].text}',
+                'used_for': value['text'],
+            }
+            for value in row['values']
+        ]
+        for row in found['values']
+    }
+    return {
+        'feature': key,
+        **{name: found[name] for name in ('title', 'purpose', 'steps')},
+        'needs': needs,
+        **without_empty({'datasheet_values': values, 'tools': list(FEATURES[key].tools)}),
+    }
+
+
+@tool(
     'List datasheet values',
     is_reading=True,
     kind=text('Only this kind of part', enum=list(KINDS)),
@@ -498,8 +604,10 @@ PAGE = number('The page of the PDF, counted from 1', minimum=1)
 )
 def list_datasheet_values(form, _agent):
     """List the LEDs, voltage regulators, crystals and chips of the inventory with the values that are filled in from
-    their datasheets, the names of those that are missing, and how many companion parts each lists. Use it to find what
-    set_datasheet_values and set_companion_parts could fill in. Not every part has every value."""
+    their datasheets, the names of those that are missing, and how many companion parts each lists. needed_for has the
+    missing ones that a feature cannot do without, so fill those in first. get_feature_guide tells what each value
+    means. Use it to find what set_datasheet_values and set_companion_parts could fill in. Not every part has every
+    value."""
     wanted, everything = field(form, 'kind'), load_values()
     if wanted and wanted not in KINDS:
         raise ToolError(f'kind must be one of {", ".join(KINDS)}.')
@@ -523,6 +631,15 @@ def list_datasheet_values(form, _agent):
                 'can_read_datasheet': component['has_datasheet'],
                 **without_empty({'datasheet_url': component['datasheet_url'], 'values': describe_data(values)}),
                 'missing': missing,
+                **without_empty(
+                    {
+                        'needed_for': {
+                            FEATURES[feature].title: names
+                            for feature, names in missing_values(kind, values, component).items()
+                            if names
+                        }
+                    }
+                ),
                 'companion_parts': count,
             }
         )
@@ -781,6 +898,40 @@ def copy_project(form, _agent):
     new_id = copy_rows(db, project['id'], name)
     db.commit()
     return {'project_id': new_id, 'name': name}
+
+
+@tool(
+    'Compare two projects',
+    ['first_id', 'second_id'],
+    is_reading=True,
+    first_id=number('The number of the first project, such as the old version'),
+    second_id=number('The number of the second project, such as the new version'),
+    units=UNITS,
+    with_prices={
+        'type': 'boolean',
+        'description': 'Also ask the connected suppliers what the parts of both cost for that many units. This is '
+        "slower and uses the daily limit of the user's keys",
+    },
+)
+def compare_projects(form, _agent):
+    """Compare two projects, such as two versions of a board: which parts were replaced, added, removed or changed in
+    quantity, the projects they use, the power and heat with everything active, the battery life, the load of each rail
+    and what each part draws. Parts that are the same are only counted. Quantities are for one unit; units is only for
+    the prices."""
+    ids = [whole_number(form[name]) for name in ('first_id', 'second_id')]
+    if None in ids:
+        raise ToolError('first_id and second_id must be numbers of projects. Use list_projects to see them.')
+    units = read_units(form.get('units', '1'))
+    found = compare(*ids)
+    same = sum(row['change'] == 'same' for row in found['parts'])
+    for name in ('parts', 'modules'):
+        found[name] = [row for row in found[name] if row['change'] != 'same']
+    for name in ('rails', 'draws'):
+        found[name] = [row for row in found[name] if not row['is_same']]
+    found['same_parts'] = same
+    if is_yes(form.get('with_prices')):
+        found['cost'] = {'units': units, **compare_prices(*ids, units)}
+    return found
 
 
 @tool('List projects', is_reading=True)
@@ -1133,6 +1284,91 @@ def change_project_part(form, _agent):
     return change_line(project_id(form), line_id(form), changes)
 
 
+@tool('Show the block diagram of a project', ['project_id'], is_reading=True, project_id=PROJECT)
+def get_block_diagram(form, _agent):
+    """Get the block diagram of a project: its blocks, such as power or sensors, with the parts in each and how many are
+    missing for one unit, the lines that the user drew between blocks, and which block supplies which. not_in_a_block
+    has the parts that are in none, or have pieces that are in none."""
+    found = project_id(form)
+    require_project(found)
+    lines = {line['id']: line for line in list_lines(found, 1)}
+    names = {block['id']: block['name'] for block in list_blocks(found)}
+    left = {key: line['quantity'] for key, line in lines.items()}
+
+    def describe_piece(line_id, quantity):
+        line = lines[line_id]
+        return without_empty(
+            {'line_id': line_id, 'part': line['part_number'], 'quantity': quantity, 'missing': line['missing']}
+        )
+
+    blocks = []
+    for block in list_blocks(found):
+        for part in block['parts']:
+            left[part['line_id']] -= part['quantity']
+        blocks.append({**block, 'parts': [describe_piece(**part) for part in block['parts']]})
+    return {
+        'blocks': blocks,
+        'lines': [
+            {'from': names[link['from_block']], 'to': names[link['to_block']]}
+            | without_empty({'kind': link['kind'], 'label': link['label']})
+            for link in list_links(found)
+        ],
+        'power': [
+            {'rail': row['name'], 'from': names[row['from_block']], 'to': names[row['to_block']]}
+            for row in list_power(found)
+        ],
+        'not_in_a_block': [describe_piece(key, quantity) for key, quantity in left.items() if quantity > 0],
+    }
+
+
+@tool(
+    'Add blocks to a diagram',
+    ['project_id', 'blocks'],
+    project_id=PROJECT,
+    blocks=rows(
+        'The blocks to add',
+        ('name',),
+        name=text('A short name, such as Power or Temperature sensor'),
+        kind=text('What it is, other if left out. It decides the picture and the color', enum=list(BLOCK_KINDS)),
+    ),
+)
+def add_diagram_blocks(form, _agent):
+    """Add blocks to the block diagram of a project. The app finds a free place for each, and the user can drag them.
+    Fill them with put_part_in_block and link them with link_blocks."""
+    return add_blocks(project_id(form), {'blocks': read_rows(form, 'blocks')})
+
+
+BLOCK = number('The id of the block, from get_block_diagram')
+
+
+@tool(
+    'Put a part in a block',
+    ['project_id', 'line_id', 'block_id'],
+    project_id=PROJECT,
+    line_id=LINE,
+    block_id=BLOCK,
+)
+def put_part_in_block(form, _agent):
+    """Put a part of the project's parts list in a block of its diagram, with all pieces that are in no block yet. Add
+    the part to the project first."""
+    block = whole_number(form['block_id'])
+    return move_pieces(project_id(form), block, {'line_id': str(line_id(form))})
+
+
+@tool(
+    'Draw a line between blocks',
+    ['project_id', 'from_block', 'to_block'],
+    project_id=PROJECT,
+    from_block=BLOCK,
+    to_block=BLOCK,
+    kind=text('What the line is, other if left out', enum=list(LINK_KINDS)),
+    label=text('A short name, such as Interrupt'),
+)
+def link_blocks(form, _agent):
+    """Draw a line between two blocks of a diagram, as a plan. Which block supplies which is drawn by itself."""
+    return add_link(project_id(form), form)
+
+
 @tool(
     'Remove a part from a project',
     ['project_id', 'line_id'],
@@ -1226,12 +1462,196 @@ def get_power_flow(form, _agent):
     return power_flow(project_id(form), mode)
 
 
+# What counts for the size of traces and cables.
+WIDTH_OPTIONS = {
+    'rise_c': text('How much warmer than its surroundings a trace may get, in °C. 10 if never set'),
+    'copper_oz': text('The weight of the copper in ounces. 1 if never set', enum=list(COPPER_WEIGHTS)),
+    'max_loss_percent': text('How much of its voltage may be lost on the way, in percent. 3 if never set'),
+    'standard': text(
+        'Which curves count: ipc-2221, the usual ones, which are strict for inner layers, or the newer ipc-2152. '
+        'ipc-2221 if never set',
+        enum=list(STANDARDS),
+    ),
+    'cable_use': text(
+        'bundle for a cable with other wires or in a case, air for a single wire in free air. bundle if never set',
+        enum=list(CABLE_USES),
+    ),
+}
+
+
+@tool(
+    'Calculate a trace and a cable',
+    ['current'],
+    is_reading=True,
+    current=text('Such as 1.5 A or 500 mA'),
+    voltage=text('The voltage it carries, such as 3.3 V. Without it, the voltage loss has no limit'),
+    trace=text('How long the trace is, such as 50 mm. Without it, only the heat counts'),
+    cable=text('How long the cable is, one way, such as 30 cm. Without it, only the heat counts'),
+    **WIDTH_OPTIONS,
+)
+def calculate_trace_width(form, _agent):
+    """Work out how wide a copper trace must be on an outer and on an inner layer, and which AWG wire a cable needs, for
+    a current. set_by says what needs the size: heat, loss, or only what a board maker can make. The loss of a trace
+    counts it one way, and that of a cable there and back. is_beyond marks what the curves were not made for. For the
+    rails of a project, use get_trace_widths."""
+    found = run_width_calculator({key: value for key, value in form.items() if isinstance(value, str)})
+    if found['errors']:
+        raise ToolError(' '.join(found['errors']))
+    return found['sizes']
+
+
+@tool('Show the trace widths', ['project_id'], is_reading=True, project_id=PROJECT)
+def get_trace_widths(form, _agent):
+    """Get how wide the trace of each supply rail of a project must be, on an outer and on an inner layer, and which AWG
+    wire a cable needs, with everything on the rail active at once. A rail without a current has no sizes. The voltage
+    loss is only known for a length, which set_trace_widths saves. The fields are those of calculate_trace_width."""
+    return project_widths(project_id(form))
+
+
+@tool(
+    'Set what the trace widths need',
+    ['project_id'],
+    is_repeatable=True,
+    project_id=PROJECT,
+    rail_id=number('The rail whose lengths to set, from get_power_budget'),
+    trace_mm=text('How long the trace of the rail is, such as 50 mm'),
+    cable_mm=text('How long the cable of the rail is, one way, such as 30 cm'),
+    **WIDTH_OPTIONS,
+)
+def set_trace_widths(form, _agent):
+    """Set how long the trace and the cable of a supply rail are, or what counts for all rails of a project, such as the
+    weight of the copper. What you leave out stays. Returns the new widths."""
+    found = project_id(form)
+    lengths = {name: form[name] for name in ('trace_mm', 'cable_mm') if name in form}
+    options = {name: form[name] for name in WIDTH_OPTIONS if name in form}
+    if not lengths and not options:
+        raise ToolError('Choose what to change.')
+    if lengths and 'rail_id' not in form:
+        raise ToolError('Say which rail_id the length is for.')
+    if lengths:
+        save_lengths(found, read_rail_id(form), lengths)
+    if options:
+        save_options(found, options)
+    return project_widths(found)
+
+
 @tool('Connect the power', ['project_id'], is_repeatable=True, project_id=PROJECT)
 def connect_power(form, _agent):
     """Put every input of the parts of a project that is on no rail yet on the rail whose voltage suits it, where
     exactly one does. This also uses the rails that regulators make on the way. Inputs without a voltage range in their
     power profile, or that suit several rails, stay as they are: use set_part_power for those."""
     return connect_inputs(project_id(form))
+
+
+SUPPLY_SOURCE = {
+    'source': {
+        'type': 'object',
+        'description': 'What gives the power. Left out, the first source of the project',
+        'properties': {
+            'name': text('Such as LiPo cell'),
+            'voltage': text('Its usual voltage, such as 3.7 V'),
+            'lowest': text('Its lowest voltage, such as that of an empty battery'),
+            'highest': text('Its highest voltage, such as that of a full battery'),
+            'max_current': text('The most it can give, such as 500 mA'),
+            'battery': text('For a battery: its capacity, such as 2000 mAh'),
+            'usable': text('For a battery: how many percent of its capacity can be used'),
+            'part': text('The part of the inventory that gives it, if any'),
+        },
+        'required': ['voltage'],
+        'additionalProperties': False,
+    },
+    'needs': rows(
+        'The voltages needed. Left out, what the parts of the project need',
+        ['voltage', 'current'],
+        voltage=text('Such as 3.3 V'),
+        current=text('The most that is drawn, such as 200 mA'),
+        average=text('What is drawn on average, if it is less'),
+    ),
+}
+
+
+def supply_question(form):
+    """Return what the supply designer is asked. What is left out is taken from the project."""
+    project = project_id(form) if 'project_id' in form else None
+    known = start_design(project)['project'] or {}
+    sources = known.get('sources', [])
+    question = {'project': '' if project is None else str(project)}
+    needs = sources[0]['needs'] if sources else known.get('needs', [])
+    if sources:
+        question['replaces'] = str(sources[0]['rail_id'])
+    if form.get('source'):
+        if not isinstance(form['source'], dict):
+            raise ToolError('source must be an object.')
+        source = read_form(form['source'])
+        if part := field(source, 'part'):
+            source['component_id'] = find_part(part)['id']
+    elif sources:
+        [first, *_] = sources
+        names = {'voltage': 'voltage_v', 'max_current': 'max_current_a', 'battery': 'battery_mah'}
+        source = {name: str(first[key] or '') for name, key in (names | {'usable': 'usable_percent'}).items()}
+        # A bare current is in milliamperes.
+        source['max_current'] += ' A' if source['max_current'] else ''
+        source |= {'name': first['name'], 'rail_id': str(first['rail_id'])}
+    else:
+        raise ToolError('Give the source, since the project has none yet.' if known else 'Give source and needs.')
+    rows_known = [
+        {
+            'voltage': str(need['voltage_v']),
+            'current': f'{need["current_a"]:.9f} A',
+            'average': f'{need["average_a"]:.9f} A',
+            'uses': need['uses'],
+        }
+        for need in needs
+    ]
+    if form.get('needs'):
+        uses = {float(row['voltage']): row['uses'] for row in rows_known}
+        wanted = read_rows(form, 'needs')
+        for row in wanted:
+            voltage = read_quantity(field(row, 'voltage'), 'V')
+            # The parts of the project move to the rail with their voltage.
+            row['uses'] = uses.get(voltage, [])
+    else:
+        wanted = rows_known
+    return question | {'source': source, 'needs': wanted}
+
+
+@tool(
+    'Find ways to power a project',
+    is_reading=True,
+    project_id=number('The project to design a supply for, from list_projects. Leave it out to try something'),
+    **SUPPLY_SOURCE,
+)
+def get_supply_designs(form, _agent):
+    """Find several ways to make the voltages that a project needs from a power source, with the regulators of the
+    inventory first and well-known ones to buy else. Each design has its goals, such as the least heat or the longest
+    battery life, its rails, each with what feeds it (fed_by is the node of another rail, or null for the source), its
+    regulator, load and heat, and the battery life and the parts to buy. incomplete lists regulators of the inventory
+    that were left out, because their datasheet values are not filled in: set_datasheet_values does that. unknown lists
+    the parts of the project that were not counted, because their voltage is not known. use_supply_design puts a design
+    into the project."""
+    question = supply_question(form)
+    found = find_designs(question)
+    labels = {key: goal['label'] for key, goal in found['goals'].items()}
+    designs = [design | {'goals': [labels[key] for key in design['goals']]} for design in found['designs']]
+    known = start_design(int(question['project']))['project'] if question['project'] else {}
+    return without_empty({**found, 'goals': None, 'designs': designs, 'unknown': known.get('unknown')})
+
+
+@tool(
+    'Use a supply design',
+    ['project_id', 'design'],
+    project_id=PROJECT,
+    design=text('The key of the design, from get_supply_designs with the same project, source and needs'),
+    as_copy={'type': 'boolean', 'description': 'Leave the project as it is, and put the design into a copy of it'},
+    **SUPPLY_SOURCE,
+)
+def use_supply_design(form, _agent):
+    """Make a design from get_supply_designs the supply of a project: its regulators and rails are added, the parts
+    move to the new rails and keep their currents, and the old regulators and rails of that source go. Unless the user
+    asked to replace them, use as_copy when the project has a supply already."""
+    chosen = {'design': field(form, 'design'), 'as_copy': form.get('as_copy', '')}
+    done = use_design(supply_question(form) | chosen)
+    return {'project_id': done['id'], 'message': done['message']}
 
 
 CURRENT = 'with its unit, such as 20 mA'
@@ -1307,6 +1727,129 @@ def set_part_power(form, _agent):
     if not changes:
         raise ToolError('Choose what to change.')
     return set_load(project_id(form), line_id(form), changes, field(form, 'input') or None)
+
+
+CONNECTION = number('The number of the connection, from get_project_connections')
+ROLE = text(
+    'controller or device on an I2C or SPI bus. both, sends or listens for the others',
+    enum=[*BUS_ROLES, *SIGNAL_ROLES],
+)
+PIECE = number('Which piece, from 1, if the project has several of the part', minimum=1)
+
+
+@tool('Show the connections of a project', ['project_id'], is_reading=True, project_id=PROJECT)
+def get_project_connections(form, _agent):
+    """Get which chips of a project talk to each other, over I2C, SPI, a UART or single signals, with checks: I2C
+    address clashes, voltages that do not go together, and missing or unsuitable pull-up resistors. level is problem,
+    warning, or unknown for what is not filled in yet. A check with fix can be put right with fix_project_connection,
+    and its choices are in stock. signal_v is the voltage of a chip's signals, from its rail in the power budget or its
+    datasheet values. through_id is the line of the level shifter or multiplexer that a chip is behind. parts at the end
+    lists what else the project has. Addresses with is_usual come from a short list of well-known chips in the app, so
+    check them in the datasheet and save them with set_datasheet_values as i2c_addresses."""
+    found = project_id(form)
+    require_project(found)
+    shown = look_at_project(found)
+    return {
+        'connections': shown['connections'],
+        'parts': [without_empty(part) for part in shown['parts'] if not part['is_passive']],
+    }
+
+
+@tool(
+    'Add or change a connection',
+    ['project_id'],
+    project_id=PROJECT,
+    connection_id=number('The connection to change. Leave it out to add one'),
+    name=text('Such as Sensor bus'),
+    kind=text('What connects the chips. Needed for a new one', enum=list(CONNECTIONS)),
+    speed_khz=number('For I2C: 100, 400 or 1000'),
+    parts=rows(
+        'The chips on a new connection, one row for each piece',
+        ['line_id'],
+        line_id=LINE,
+        piece=PIECE,
+        role=ROLE,
+        address=text('Its I2C address, such as 0x68. Without one, the usual one of the chip counts'),
+    ),
+)
+def set_project_connection(form, _agent):
+    """Say which chips of a project talk to each other, or change the name, kind or speed of a connection. The app then
+    checks their addresses and voltages, which get_project_connections shows. Change its chips with
+    set_connection_part."""
+    changes = {key: value for key, value in form.items() if key not in ('project_id', 'connection_id')}
+    if 'connection_id' not in form:
+        return new_connection(project_id(form), changes)
+    if 'parts' in changes:
+        raise ToolError('Change the chips of a connection with set_connection_part.')
+    return change_connection(project_id(form), connection_id(form), changes)
+
+
+def connection_id(form):
+    found = whole_number(form['connection_id'])
+    if found is None:
+        raise ToolError('connection_id must be a number from get_project_connections.')
+    return found
+
+
+@tool(
+    'Set a chip on a connection',
+    ['project_id', 'connection_id', 'line_id'],
+    is_repeatable=True,
+    project_id=PROJECT,
+    connection_id=CONNECTION,
+    line_id=LINE,
+    piece=PIECE,
+    role=ROLE,
+    address=text('Its I2C address, such as 0x68. An empty text goes back to the usual one'),
+    voltage_v=text('The voltage of its signals. An empty text goes back to that of its rail'),
+    through_id=number('The line_id of the level shifter or multiplexer that it is behind'),
+    channel=number('Its channel on the multiplexer, from 0', minimum=0),
+)
+def set_connection_part(form, _agent):
+    """Put one piece of a part on a connection of a project, or change its role, address, voltage or what it is
+    behind. What you leave out stays."""
+    line_id(form)
+    changes = {key: value for key, value in form.items() if key not in ('project_id', 'connection_id')}
+    return save_part(project_id(form), connection_id(form), changes)
+
+
+@tool(
+    'Remove a connection or a chip on it',
+    ['project_id', 'connection_id'],
+    is_removing=True,
+    is_repeatable=True,
+    project_id=PROJECT,
+    connection_id=CONNECTION,
+    line_id=number('Only take this part off the connection'),
+    piece=PIECE,
+)
+def remove_project_connection(form, _agent):
+    """Remove a connection of a project, or with line_id, only take one chip off it. The parts stay in the project."""
+    if 'line_id' not in form:
+        return delete_connection(project_id(form), connection_id(form))
+    piece = read_number(form, 'piece', 1, MAX_QUANTITY)
+    return take_off_connection(project_id(form), connection_id(form), line_id(form), piece)
+
+
+@tool(
+    'Put a connection right',
+    ['project_id', 'connection_id', 'kind'],
+    project_id=PROJECT,
+    connection_id=CONNECTION,
+    kind=text('The kind of the fix that a check has', enum=['addresses', 'shifter', 'multiplexer', 'pull-ups']),
+    part=text('Add this part of the inventory for it, one of the choices'),
+    line_id=number('Use this part that the project has already instead'),
+    through_id=number('For pull-ups behind a level shifter or multiplexer: the through_id of the fix'),
+    channel=number('For pull-ups behind a multiplexer: the channel of the fix', minimum=0),
+)
+def fix_project_connection(form, _agent):
+    """Do what a check of get_project_connections suggests as its fix: use other I2C addresses, or add a level
+    shifter, a multiplexer or two pull-up resistors to the project and to the connection. Without part or line_id, the
+    part is listed as one to buy. Prefer a part in stock."""
+    changes = {key: value for key, value in form.items() if key not in ('project_id', 'connection_id', 'part')}
+    if field(form, 'part'):
+        changes['component_id'] = find_part(field(form, 'part'))['id']
+    return apply_fix(project_id(form), connection_id(form), changes)
 
 
 PROFILE_SCHEMA = (
@@ -1586,6 +2129,62 @@ def cover_project_companion(form, _agent):
     by itself, for example because the description of a crystal has other words than the companion."""
     covered_by = read_number(form, 'covered_by', None, 2**53)
     return cover(project_id(form), line_id(form), field(form, 'key'), covered_by)
+
+
+@tool(
+    'Show the pin plan',
+    ['project_id'],
+    is_reading=True,
+    project_id=PROJECT,
+    line_id=number('The line_id of one chip, for all of its pins. Without it, every chip is listed without them'),
+    piece=number('Which one, when the project has several of this chip. The first one is 1'),
+)
+def get_pin_plan(form, _agent):
+    """Get what each pin of a chip does in a project. Without a line_id it lists the chips of the project, with how many
+    pins each has and how many are planned. With one it has every pin of the chip's symbol: its number, name and type,
+    can_be (the functions that the symbol names for it), and functions (what the project uses it for). checks has the
+    warnings, such as a pin that is used twice."""
+    found = project_id(form)
+    require_project(found)
+    if 'line_id' not in form:
+        return {'chips': [without_empty(chip) for chip in list_chips(found)]}
+    line = require_line(found, line_id(form))
+    return describe_pins(show_chip(line, read_piece(field(form, 'piece'), line)))
+
+
+def describe_pins(chip):
+    """The plan of a chip without its drawing."""
+    keys = ('number', 'name', 'type', 'can_be', 'functions')
+    return {
+        **{key: chip[key] for key in ('line_id', 'part_number', 'piece', 'pieces')},
+        'pins': [without_empty({key: pin[key] for key in keys}) for pin in chip['pins']],
+        'checks': [{key: row[key] for key in ('text', 'is_warning')} for row in chip['checks']],
+    } | without_empty({'problem': chip['problem']})
+
+
+@tool(
+    'Plan the pins of a chip',
+    ['project_id', 'line_id', 'pins'],
+    is_repeatable=True,
+    project_id=PROJECT,
+    line_id=number('The line_id of the chip, from get_pin_plan'),
+    piece=number('Which one, when the project has several of this chip. The first one is 1'),
+    pins=rows(
+        'The pins to change. The others stay as they are',
+        ['pin', 'functions'],
+        pin=text('The number of the pin, or its name if only one pin has it'),
+        functions={
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': 'What the pin does, such as I2C1_SCL or "Red LED". An empty list frees the pin',
+        },
+    ),
+)
+def set_pin_functions(form, _agent):
+    """Say what pins of a chip do in a project. This replaces what was planned for these pins, so look at get_pin_plan
+    first. Give each pin one function, and choose it from can_be or from the datasheet, never from memory. The answer
+    has the whole plan with its warnings."""
+    return describe_pins(set_pins(project_id(form), line_id(form), form))
 
 
 @tool(
