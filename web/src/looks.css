@@ -740,6 +740,10 @@
 .look-preview.dark[data-look='panels'] .look-card {
   --page: oklch(0.17 0.01 var(--h));
 }
+/* The sample card is so small that the holes would lie on its text. */
+.look-preview[data-look='panels'] .look-card {
+  padding-inline: 1.375rem;
+}
 /* A board in a board is a part of it, so it has no holes and no edge of its own. */
 :root[data-look='panels'] :is(section, li, .bg-card, [data-slot='card']).border :is(section, li, ul, form, table, fieldset, div):is(.rounded-xl, .rounded-lg).border:not(.border-dashed, [class*='ring-'], [class*='bg-'], [class*='border-primary']):not(.look-preview *) {
   background-color: color-mix(in oklab, var(--mask) 88%, white);
@@ -932,6 +936,21 @@
   background-size: 100% 5px, 1.5px 9px, 36px 1.5px;
   background-position: 0 0, calc(100% - 36px) 100%, 100% calc(100% - 9px);
   background-repeat: no-repeat;
+}
+/* The title block stays clear of the button of the sample card. */
+.look-preview[data-look='schematic'] .look-card {
+  padding-bottom: 1rem;
+}
+/* Every letter of this font is as wide as an m, so long lists and choices need smaller ones to fit. */
+@media (width >= 48rem) {
+  :root[data-look='schematic'] :is(table, [data-slot='native-select']) {
+    font-size: 0.75rem;
+    letter-spacing: -0.03em;
+  }
+  :root[data-look='schematic'] [data-slot='native-select'] {
+    letter-spacing: -0.052em;
+    padding-inline: 0.5rem 1.875rem;
+  }
 }
 :root[data-look='schematic'] h1 {
   text-transform: uppercase;
@@ -1141,6 +1160,10 @@
 :root[data-look='bench'].dark :is(section, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:not(.border-dashed, [class*='bg-warning'], [class*='bg-destructive'], :is(section, li, .bg-card, [data-slot='card']).border *):not(.look-preview *),
 .look-preview.dark[data-look='bench'] .look-card {
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 6%), 0 2px 8px -2px oklch(0 0 0 / 60%);
+}
+/* The sample card is so small that the screws would lie on its text. */
+.look-preview[data-look='bench'] .look-card {
+  padding-inline: 1.375rem;
 }
 /* Labels of a front panel: small capitals. */
 :root[data-look='bench'] h2 {

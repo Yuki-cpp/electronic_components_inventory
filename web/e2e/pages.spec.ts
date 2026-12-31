@@ -429,7 +429,7 @@ test('the menu opens on a phone', async ({ page, open }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-for (const look of ['graphite', 'blueprint', 'solder', 'phosphor', 'contrast', 'sketch', 'board', 'datasheet', 'retro', 'pop', 'cloud']) {
+for (const look of ['graphite', 'blueprint', 'solder', 'phosphor', 'contrast', 'sketch', 'board', 'datasheet', 'retro', 'pop', 'cloud', 'panels', 'breadboard', 'schematic', 'neon', 'bench']) {
   test(`the menu opens over the page on a phone in the ${look} look`, async ({ page, open }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.addInitScript((name) => localStorage.setItem('look', name), look)

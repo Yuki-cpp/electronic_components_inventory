@@ -616,3 +616,45 @@ test('every look can be chosen, stays after a reload, and has a preview', async 
   }
   expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('Tahoma')
 })
+
+test('the decorations of the looks leave the sample text in their previews free', async ({ page, open }) => {
+  await open('/settings#appearance')
+  // How far the pads and screws reach into the card from the left, and the title block from the bottom, in pixels.
+  for (const [look, side, reach] of [['panels', 'left', 17], ['bench', 'left', 16], ['schematic', 'bottom', 9]] as const) {
+    const gap = await page.locator(`.look-preview[data-look='${look}'] .look-card`).evaluate((card, side) => {
+      const box = card.getBoundingClientRect()
+      const text = card.firstElementChild!.getBoundingClientRect()
+      const button = card.querySelector('.look-button')!.getBoundingClientRect()
+      return side === 'left' ? Math.min(text.left - box.left, box.right - button.right) : box.bottom - button.bottom
+    }, side)
+    expect(gap, look).toBeGreaterThan(reach)
+  }
+})
+
+test('the Schematic look fits the parts list and the calculator choices on a laptop', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.addInitScript(() => localStorage.setItem('look', 'schematic'))
+  await open('/parts')
+  const table = page.getByRole('table')
+  await expect(table.getByRole('row').nth(1)).toBeVisible()
+  expect(await table.evaluate((list) => list.scrollWidth - list.parentElement!.clientWidth)).toBeLessThanOrEqual(0)
+  await open('/calculators')
+  for (const name of ['Voltage divider', 'LED resistor', 'RC filter', 'Regulator feedback', 'Crystal']) {
+    await page.getByRole('button', { name, exact: true }).click()
+    const tooWide = await page.getByLabel('Work out').evaluate((element) => {
+      const select = element as HTMLSelectElement
+      const style = getComputedStyle(select)
+      const probe = document.createElement('span')
+      Object.assign(probe.style, { font: style.font, letterSpacing: style.letterSpacing, position: 'absolute', whiteSpace: 'pre' })
+      document.body.append(probe)
+      const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      const labels = [...select.options].map(({ text }) => {
+        probe.textContent = text
+        return { text, over: probe.getBoundingClientRect().width - room }
+      })
+      probe.remove()
+      return labels.filter(({ over }) => over > 0)
+    })
+    expect(tooWide, name).toEqual([])
+  }
+})
