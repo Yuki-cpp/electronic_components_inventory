@@ -100,6 +100,7 @@ export function ConductorFinder() {
         <WidthOptionFields
           options={fields}
           onChoose={change}
+          hasLoss={!isCurrent}
           input={(name, id) => (
             <Input id={id} autoComplete="off" className="pointer-coarse:h-11" value={fields[name]} onChange={(event) => change({ [name]: event.target.value })} />
           )}
@@ -107,7 +108,7 @@ export function ConductorFinder() {
       </section>
       <div className="min-w-0 space-y-6">
         <Problem error={error ?? data?.errors} />
-        {!data && !error && <LoadingRows rows={4} label="Working out the sizes" />}
+        {!error && !(isCurrent ? data?.currents : data?.sizes) && !data?.errors.length && <LoadingRows rows={4} label="Working out the sizes" />}
         {!isCurrent && data?.sizes && <Outcome sizes={data.sizes} />}
         {isCurrent && data?.currents && <CurrentsOutcome currents={data.currents} />}
         <p className="text-sm text-muted-foreground">

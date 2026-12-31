@@ -51,10 +51,10 @@ Order numbers, part details and datasheet links come from DigiKey's official API
 Without a key, you can still import order PDFs.
 
 Orders belong to your DigiKey account, so the app reads them with the sign-in under **Settings > Suppliers > DigiKey
-account**, the same one that creates DigiKey lists. Without it, the app asks with its own key, and DigiKey only shows it your
-orders if you entered your account ID there. Enter the order number from your order history, or the number of one of its sales
-orders: the app looks the order number up in the last three years of your orders, and takes all of its sales orders. If
-DigiKey refuses, add the **Order Status** API to your app on developer.digikey.com, and sign out and in again.
+account**, the same one that creates DigiKey lists. Without the sign-in, DigiKey may not show the app your orders: sign in, or
+import the order's PDF. Enter the order number from your order history, or the number of one of its sales orders. The app
+looks for the order number among your orders of the last three years, up to 100 a year, and takes all of its sales orders.
+If DigiKey refuses, add the **Order Status** API to your app on developer.digikey.com, and sign out and in again.
 
 ## Mouser
 

@@ -335,7 +335,7 @@ function Inputs({ kind, fields, sizes, isFromPart, onChange }: {
   onChange: (changes: Fields) => void
 }) {
   const id = useId()
-  if (fields.solve && fields.solve !== PARTS) return <SolveInputs kind={kind} fields={fields} sizes={sizes} onChange={onChange} />
+  if (fields.solve && fields.solve !== PARTS) return <SolveInputs kind={kind} fields={fields} sizes={sizes} isFromPart={isFromPart} onChange={onChange} />
   const input = (name: string, label: string, unit: string, hint?: ReactNode) => (
     <Field className="gap-2">
       <FieldLabel htmlFor={`${id}-${name}`}>{label}</FieldLabel>
@@ -489,9 +489,16 @@ function describeValue(kind: CalculatorKind, name: string, fields: Fields): [str
 }
 
 /** The form when one value is worked out from the others: every other value, and what sets up the circuit. */
-function SolveInputs({ kind, fields, sizes, onChange }: { kind: CalculatorKind; fields: Fields; sizes: string[]; onChange: (changes: Fields) => void }) {
+function SolveInputs({ kind, fields, sizes, isFromPart, onChange }: {
+  kind: CalculatorKind
+  fields: Fields
+  sizes: string[]
+  isFromPart: boolean
+  onChange: (changes: Fields) => void
+}) {
   const id = useId()
-  const isPart = ['r1', 'r2', 'r', 'c', 'c2'].includes(fields.solve)
+  // The capacitor of a filter is not chosen by its size, and the sizes are those of the resistors.
+  const isPart = ['r1', 'r2', 'r', 'c2'].includes(fields.solve)
   return (
     <div className="space-y-4">
       {kind === 'filter' && (
@@ -523,7 +530,8 @@ function SolveInputs({ kind, fields, sizes, onChange }: { kind: CalculatorKind; 
             id={`${id}-color`}
             className="pointer-coarse:h-11"
             value={fields.color}
-            onChange={({ target }) => onChange({ color: target.value, forward: LED_COLORS[target.value].voltage })}
+            // The forward voltage of your own LED stays.
+            onChange={({ target }) => onChange({ color: target.value, ...(!isFromPart && { forward: LED_COLORS[target.value].voltage }) })}
           >
             {Object.keys(LED_COLORS).map((color) => (
               <NativeSelectOption key={color}>{color}</NativeSelectOption>
@@ -589,6 +597,11 @@ function Solution({ kind, fields, calculation, error, onUse }: {
   return (
     <div className="min-w-0 space-y-6">
       <Problem error={error ?? calculation?.errors} />
+      {calculation?.warnings.map((warning) => (
+        <p key={warning} role="alert" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+          {warning}
+        </p>
+      ))}
       <section aria-label="Circuit" className="overflow-hidden rounded-xl border bg-card">
         <div className="grid items-center gap-4 p-5 xl:grid-cols-[minmax(0,1fr)_15rem]">
           <Circuit kind={kind} fields={fields} branches={branches} output={calculation?.outcome ?? ''} />
@@ -673,7 +686,8 @@ function StockChoices({ kind, goal, choices, onUse }: {
                   'Not in stock'
                 )}
               </span>
-              <span className="shrink-0 tabular-nums" aria-label={`${goalName} ${choice.output}`}>
+              <span className="shrink-0 tabular-nums">
+                <span className="sr-only">{goalName} </span>
                 {choice.output}
               </span>
               <ErrorMark error={choice.error} isLoose={isLooseKind(kind)} className="w-16 text-right" />

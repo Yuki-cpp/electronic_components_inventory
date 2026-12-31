@@ -26,8 +26,8 @@ out one value from all the others, so that you can try values:
 - **Regulator feedback:** the output voltage from R1 and R2, or one resistor from the other.
 - **Crystal:** the load capacitance that C1 and C2 give, or C2 for a C1 that you have.
 
-The drawing shows the circuit with the values, and beside it what the value comes to, with the current and the power in each
-resistor. When the value is a part, such as R2, **Nearest values** lists the values in your stock just below and above it, with
+The drawing shows the circuit with the values, and beside it what the value comes to, with what else is worth knowing, such
+as the current and the power in each resistor. When the value is a part, such as R2, **Nearest values** lists the values in your stock just below and above it, with
 what the circuit gives with each and where the part is. A closer standard value that you do not have leads to the supplier
 search. **Use** takes a value into the form and shows what the circuit gives with it. Resistors that cannot take the power are
 marked.

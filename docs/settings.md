@@ -114,7 +114,7 @@ backup from before the upgrade.
 
 The inventory is in the file `inventory-v2.sqlite3`. Builds from before there was a password used `inventory.sqlite3`. If
 that file is there at the first start, the app copies it and leaves the old file as it was. From then on the two are
-separate: a change in one does not appear in the other. You sign in to DigiKey again to create lists, because only one of them can use that sign-in.
+separate: a change in one does not appear in the other. You sign in to your DigiKey account again, because only one of them can use that sign-in.
 
 ## AI agents
 

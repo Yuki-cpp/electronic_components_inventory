@@ -1122,8 +1122,8 @@ function DigikeyLists({ digikey }: { digikey: Settings['digikey'] }) {
           </p>
           <Steps>
             <li>
-              On {developer}, open your production app. Add the <b>MyLists</b> API, and copy its <b>OAuth Callback</b> into the
-              field below.
+              On {developer}, open your production app. Add the <b>Order Status</b> and <b>MyLists</b> APIs, and copy its{' '}
+              <b>OAuth Callback</b> into the field below.
             </li>
             <li>
               Click <b>Sign in on DigiKey</b> and allow access.

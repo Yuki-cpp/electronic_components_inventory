@@ -29,7 +29,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Agents set up whole projects:** besides creating a project with its parts, its supply, power, companions, connections
   and pins, an agent can now rename, change and remove the blocks and lines of the block diagram and take parts out of a
   block, with `change_diagram_block`, `change_diagram_line`, `remove_diagram_block` and `take_part_out_of_block`, and try the
-  parts on a board in the 3D tray with `get_part_tray` and `set_part_tray`. The agents page explains the steps.
+  parts on a board in the 3D tray with `get_part_tray` and `set_part_tray`, which tell which pieces overlap or stick out. The
+  agents page explains the steps.
 - **Five new looks:** **Board panels** turns every card into a small circuit board on a plain page, without the traces and grid
   of Circuit board, in green, blue, red, purple or black. **Breadboard** has white panels with rows of holes, red and blue
   rails and round buttons. **Schematic** draws cards like a schematic sheet with a title block. **Neon** glows over a grid in
@@ -116,10 +117,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **DigiKey orders by their number:** importing a DigiKey order by its number could fail where its PDF worked. The app asked
-  only with its own key, which DigiKey lets see your orders only with your account ID, and only by sales order number, while
-  the order history shows the number of the whole order. It now uses the sign-in to your DigiKey account when there is one,
-  sends your account ID, and finds the number of a whole order in your order history, with all of its sales orders. When
-  DigiKey refuses, it says why, and when it finds nothing, it says to sign in.
+  only with its own key, to which DigiKey shows orders only with your account ID, and it opened only sales order numbers,
+  while your order history shows the number of the whole order. It now uses the sign-in to your DigiKey account when there is
+  one, sends your account ID, and finds the number of a whole order in your order history, with all of its sales orders.
+  When DigiKey refuses, it says why, and when it finds nothing, it says to sign in, or that the sign-in has ended.
 - On a phone, the tab you opened on a project or a part is always in view.
 - A battery or other rail can change its voltage, such as from 5 V to 3.7 V, while a load switch or a pin passes it on. The
   rail after it follows, also with its name, unless you typed a voltage of its own for it.

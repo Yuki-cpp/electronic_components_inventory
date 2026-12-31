@@ -248,11 +248,11 @@
   color: #b9d8c5;
 }
 /* The traces do not run behind lists. */
-:root[data-look='board'] :is(ul, table, div, li, form):is(.rounded-xl, .rounded-lg).border:not([class*='bg-'], .border-dashed) {
+:root[data-look='board'] :is(ul, table, div, li, form):is(.rounded-xl, .rounded-lg).border:not([class*='bg-'], .border-dashed, .look-preview *) {
   background-color: var(--card);
 }
 /* A plated mounting hole in each corner, and the white print of the board's outline just inside the edge. */
-:root[data-look='board'] :is(section, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border,
+:root[data-look='board'] :is(section, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:not(.look-preview *),
 .look-preview[data-look='board'] .look-card {
   --hole: radial-gradient(circle, var(--background) 2.2px, var(--pad) 2.7px 4.6px, color-mix(in oklab, var(--pad) 35%, transparent) 4.9px 5.6px, transparent 6px);
   background-image: var(--hole), var(--hole), var(--hole), var(--hole);
@@ -273,7 +273,7 @@
   box-shadow: inset 0 0 0 1.5px var(--pad), 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
 }
 /* A card that is a link keeps the outline that shows where the keyboard is, not the print of the board. */
-:root[data-look='board'] :is(section, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:focus-visible {
+:root[data-look='board'] :is(section, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:focus-visible:not(.look-preview *) {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
@@ -628,7 +628,7 @@
   --h: 155;
   --c: 1;
   --radius: 0.5rem;
-  --pad: #d6ad3a;
+  --pad: #e6be52;
   --mask: oklch(0.4 calc(0.09 * var(--c)) var(--h));
   --silk: oklch(0.97 0.01 var(--h));
 }
@@ -637,8 +637,10 @@
   --foreground: oklch(0.24 calc(0.03 * var(--c)) var(--h));
   --card: var(--mask);
   --card-foreground: var(--silk);
-  --popover: var(--mask);
-  --popover-foreground: var(--silk);
+  /* Notices that pop up, such as after saving, keep dark text of their own, so they stay light. Dialogs and menus are
+     boards, below. */
+  --popover: oklch(0.99 0.004 var(--h));
+  --popover-foreground: oklch(0.24 calc(0.03 * var(--c)) var(--h));
   --primary: oklch(0.4 calc(0.09 * var(--c)) var(--h));
   --primary-foreground: oklch(0.97 0.02 90);
   --muted: oklch(0.92 calc(0.012 * var(--c)) var(--h));
@@ -690,14 +692,15 @@
   --sidebar-border: oklch(0.3 calc(0.05 * var(--c)) var(--h));
 }
 /* Inside a board, everything is printed in white on the mask, and what is chosen is gold like a pad. */
-:root[data-look='panels'] :is(section, li, ul, form, table, fieldset, div, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:not(.border-dashed, .border-warning\/40, [class*='bg-warning'], [class*='bg-destructive']):not(.look-preview *),
+:root[data-look='panels'] :is(section, li, ul, form, table, fieldset, div, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:not(.border-dashed, .border-warning\/40, [class*='bg-warning'], [class*='bg-destructive'], [class*='border-primary'], [class*='ring-primary']):not(.look-preview *),
 :root[data-look='panels'] :is([data-slot='dialog-content'], [data-slot='popover-content'], [data-slot='dropdown-menu-content'], [data-slot='sheet-content']),
 .look-preview[data-look='panels'] .look-card {
   --background: color-mix(in oklab, var(--mask) 80%, black);
   --foreground: var(--silk);
   --card-foreground: var(--silk);
   --muted: color-mix(in oklab, var(--mask) 82%, white);
-  --muted-foreground: color-mix(in oklab, var(--silk) 72%, var(--mask));
+  --muted-foreground: color-mix(in oklab, var(--silk) 84%, var(--mask));
+  color-scheme: dark;
   --accent: color-mix(in oklab, var(--mask) 78%, white);
   --accent-foreground: var(--silk);
   --secondary: color-mix(in oklab, var(--pad) 30%, var(--mask));
@@ -731,9 +734,9 @@
   --page: oklch(0.17 0.01 var(--h));
 }
 /* A board in a board is a part of it, so it has no holes and no edge of its own. */
-:root[data-look='panels'] :is(section, li, .bg-card, [data-slot='card']).border :is(section, li, ul, form, table, fieldset, div):is(.rounded-xl, .rounded-lg).border:not(.border-dashed):not(.look-preview *) {
+:root[data-look='panels'] :is(section, li, .bg-card, [data-slot='card']).border :is(section, li, ul, form, table, fieldset, div):is(.rounded-xl, .rounded-lg).border:not(.border-dashed, [class*='ring-'], [class*='bg-'], [class*='border-primary']):not(.look-preview *) {
   background-color: color-mix(in oklab, var(--mask) 88%, white);
-  box-shadow: none;
+  --muted-foreground: color-mix(in oklab, var(--silk) 88%, var(--mask));
 }
 :root[data-look='panels'] [data-slot='button'][data-variant='default'],
 .look-preview[data-look='panels'] .look-button {
@@ -745,6 +748,10 @@
 }
 :root[data-look='panels'] :is(h1, h2) {
   letter-spacing: 0;
+}
+
+:root:is([data-look='panels'], [data-look='bench']):not(.dark) [data-slot='sidebar'] .text-muted-foreground {
+  color: color-mix(in oklab, var(--sidebar-foreground) 75%, var(--sidebar));
 }
 
 /* Breadboard: white plastic with rows of holes, a red and a blue rail, and buttons like the ends of jumper wires. */
@@ -818,9 +825,6 @@
   background-position: 12px 4px, 8px 6px, 8px calc(100% - 6px), 12px calc(100% - 4px);
   background-repeat: no-repeat, repeat-x, repeat-x, no-repeat;
   box-shadow: 0 1px 0 color-mix(in oklab, var(--border) 80%, black), 0 8px 18px -12px oklch(0 0 0 / 35%);
-}
-:root[data-look='breadboard'] :is(section, .bg-card, [data-slot='card']):is(.rounded-xl, .rounded-lg).border:not(.border-dashed, [class*='bg-warning'], [class*='bg-destructive'], :is(section, li, .bg-card, [data-slot='card']).border *):not(.look-preview *) {
-  padding-block: max(1.25rem, 18px);
 }
 /* The ends of jumper wires: round, with a shine and a darker edge. */
 :root[data-look='breadboard'] [data-slot='button']:is([data-variant='default'], [data-variant='secondary'], [data-variant='outline']),
@@ -915,8 +919,8 @@
     repeating-linear-gradient(90deg, transparent 0 59px, color-mix(in oklab, var(--line) 70%, transparent) 59px 60px),
     linear-gradient(var(--line), var(--line)),
     linear-gradient(var(--line), var(--line));
-  background-size: 100% 5px, 1.5px 14px, 56px 1.5px;
-  background-position: 0 0, calc(100% - 56px) 100%, 100% calc(100% - 14px);
+  background-size: 100% 5px, 1.5px 9px, 36px 1.5px;
+  background-position: 0 0, calc(100% - 36px) 100%, 100% calc(100% - 9px);
   background-repeat: no-repeat;
 }
 :root[data-look='schematic'] h1 {
@@ -1032,8 +1036,13 @@
 }
 :root[data-look='neon'] [data-slot='button'][data-variant='default'],
 .look-preview[data-look='neon'] .look-button {
-  background-image: linear-gradient(100deg, var(--neon), color-mix(in oklab, var(--neon) 45%, #7b2ff7));
+  background-image: linear-gradient(100deg, var(--primary), color-mix(in oklab, var(--primary) 50%, #5b1fc7));
   box-shadow: 0 0 14px -2px color-mix(in oklab, var(--neon) 70%, transparent);
+}
+/* Dark letters on the bright buttons of the dark mode need a bright end too. */
+:root[data-look='neon'].dark [data-slot='button'][data-variant='default'],
+.look-preview.dark[data-look='neon'] .look-button {
+  background-image: linear-gradient(100deg, var(--primary), color-mix(in oklab, var(--primary) 65%, #c9a6ff));
 }
 :root[data-look='neon'] [data-slot='button'][data-variant='outline'] {
   border-color: color-mix(in oklab, var(--neon-2) 70%, transparent);
@@ -1059,10 +1068,13 @@
   --card-foreground: #1d2125;
   --popover: #f3f4f6;
   --popover-foreground: #1d2125;
-  --primary: #e8590c;
+  --primary: #b93f0b;
   --primary-foreground: #ffffff;
   --muted: #e2e4e7;
-  --muted-foreground: #565b62;
+  --muted-foreground: #4b5057;
+  --success: #1f6b34;
+  --warning: #8a4200;
+  --destructive: #b42318;
   --secondary: #2f3338;
   --secondary-foreground: #f1f3f5;
   --accent: #e3e6ea;
