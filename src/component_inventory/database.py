@@ -274,7 +274,19 @@ def init_db(db):
             line_id INTEGER REFERENCES project_parts(id) ON DELETE SET NULL,
             typed TEXT NOT NULL DEFAULT '',
             -- Which output of the part makes it. The first one has none.
-            output_key TEXT NOT NULL DEFAULT ''
+            output_key TEXT NOT NULL DEFAULT '',
+            -- How long its trace and its cable are, to work out their size.
+            trace_mm TEXT,
+            cable_mm TEXT
+        );
+        -- What counts for the size of all traces and cables of a project. The options are in conductors.py.
+        CREATE TABLE IF NOT EXISTS project_conductors (
+            project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+            rise_c TEXT NOT NULL,
+            copper_oz TEXT NOT NULL,
+            max_loss_percent TEXT NOT NULL,
+            standard TEXT NOT NULL,
+            cable_use TEXT NOT NULL
         );
         -- The outputs that the user chose, of parts whose outputs only make a rail when they are chosen.
         CREATE TABLE IF NOT EXISTS project_rails_on (
@@ -511,6 +523,9 @@ def init_db(db):
         ('part_companions', 'condition', "TEXT NOT NULL DEFAULT ''"),
         ('part_companions', 'formula', "TEXT NOT NULL DEFAULT ''"),
         ('part_companions', 'tolerance_percent', 'TEXT'),
+        # Added after v2.0.0.
+        ('project_rails', 'trace_mm', 'TEXT'),
+        ('project_rails', 'cable_mm', 'TEXT'),
     ):
         if column not in {row['name'] for row in db.execute(f'PRAGMA table_info({table})')}:
             db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')

@@ -43,7 +43,7 @@ Linux, on a server with Docker, and on your phone while it runs on your computer
 - **[Power profiles](docs/power.md#power-profiles)** of parts, with inputs, outputs, formulas and scripts, and the
   [companion parts](docs/calculators.md#companion-parts) each one needs around it
 - **[Calculators](docs/calculators.md)** for voltage dividers, LED resistors, RC filters, regulator feedback and crystals, which
-  choose from the values you own
+  choose from the values you own, and for the [width of traces and wires](docs/calculators.md#trace-and-wire-width)
 - **[Refill](docs/refill.md)** from an empty matrix cell, a project or your parts list, with the prices of DigiKey and Mouser, and
   one DigiKey list or Mouser cart for many parts
 

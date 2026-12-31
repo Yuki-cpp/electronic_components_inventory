@@ -323,6 +323,8 @@ class ReadingTests(AgentTestCase):
             'get_project': {'project_id': project},
             'get_power_budget': {'project_id': project},
             'get_power_flow': {'project_id': project},
+            'calculate_trace_width': {'current': '1 A'},
+            'get_trace_widths': {'project_id': project},
             'get_project_plan': {'projects': [{'id': project, 'units': 2}]},
             'match_parts_list': {'list': 'R1'},
             'calculate': {'kind': 'led', 'supply': '5', 'forward': '2', 'current': '1m'},

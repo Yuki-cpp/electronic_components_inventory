@@ -15,6 +15,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Trace and wire width:** a new calculator works out how wide a copper trace must be on an outer and on an inner layer, and
+  which wire a cable needs, from the heat and the voltage lost on the way. The power page of a project shows the same for each
+  supply rail, with its current filled in. Enter the length of a trace or a cable there, and it is saved with the project.
+  Agents get it with `calculate_trace_width`, `get_trace_widths` and `set_trace_widths`.
 - **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
   each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
   active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new

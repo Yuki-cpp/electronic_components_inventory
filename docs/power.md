@@ -54,6 +54,19 @@ The sentence above it sums it up, such as how much of the power of the source re
 Colors follow the rails, and the heat is hatched. Parts and links of 0 W are left out, so a part without a current, or on no
 rail, does not show. An [AI agent](agents.md) gets the same figures with `get_power_flow`.
 
+## Trace and wire width
+
+![The trace width and the wire gauge that each supply rail needs](screenshots/rail-widths.png)
+
+Below the supply rails, **Trace and wire width** shows how wide the trace of each rail must be, on an outer and on an inner
+layer, and which wire a cable needs. It uses the current with everything on the rail active at once. That is the current from
+what makes the rail up to where it splits, so a branch to a single part can be thinner.
+
+Enter how long the trace or the cable is, such as `50 mm` or `1.5 m`, to see the voltage lost on the way. If the loss is too
+high, the size goes up. **For all rails** has the copper, the temperature rise, the highest loss and the curves that count. All
+of it is saved with the project, and a copy of the project keeps it. **Calculator** opens a rail in the
+[calculator](calculators.md#trace-and-wire-width), which explains the numbers, to try other values.
+
 ## A project as a power source
 
 To use a project as a power source in other projects, choose **Make it a power source** on its page and enter what it gives.
