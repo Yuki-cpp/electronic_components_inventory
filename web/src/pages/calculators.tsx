@@ -172,7 +172,8 @@ function Calculator({ kind, usable, isFresh }: { kind: CalculatorKind; usable?: 
     // What was loaded before can lack the values that were just filled in.
     if ((!wanted && !Object.keys(given).length) || !usable || !isFresh) return
     const found = wanted && usable.find(({ part, calculator }) => part.id === wanted && calculator === kind)
-    change({ ...(found ? takeOver(kind, found) : {}), ...given })
+    // What a part or a project fills in is for choosing parts, unless the address says otherwise.
+    change({ solve: PARTS, ...(found ? takeOver(kind, found) : {}), ...given })
     setParameters({ type: kind, ...(project && { project }) }, { replace: true })
     // Only once for each part that is asked for.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
