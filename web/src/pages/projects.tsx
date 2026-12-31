@@ -1,4 +1,4 @@
-import { CircuitBoardIcon, FolderKanbanIcon, ListChecksIcon, PlusIcon, Undo2Icon } from 'lucide-react'
+import { CircuitBoardIcon, FolderKanbanIcon, ListChecksIcon, PlusIcon, Undo2Icon, WaypointsIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -33,6 +33,11 @@ export function ProjectsPage() {
             </Link>
           </Button>
         )}
+        <Button asChild variant="outline" className="pointer-coarse:h-11">
+          <Link to="/projects/supply-designer">
+            <WaypointsIcon /> Supply designer
+          </Link>
+        </Button>
         <Button className="pointer-coarse:h-11" onClick={() => setIsAdding(true)}>
           <PlusIcon /> New project
         </Button>

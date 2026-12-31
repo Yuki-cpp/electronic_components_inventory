@@ -31,6 +31,7 @@ from .api import (
     session,
     settings,
     statistics,
+    supply_designer,
 )
 from .api import backups as backups_api
 from .api.common import ApiError
@@ -110,6 +111,7 @@ def create_app(config=None):
         choices,
         find,
         statistics,
+        supply_designer,
         settings,
         backups_api,
         agents,

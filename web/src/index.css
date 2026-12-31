@@ -436,3 +436,18 @@
     break-after: auto;
   }
 }
+
+/* The dots that run along the wires of the supply designer. */
+.supply-current {
+  animation: supply-current 0.9s linear infinite;
+}
+@keyframes supply-current {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .supply-current {
+    animation: none;
+  }
+}

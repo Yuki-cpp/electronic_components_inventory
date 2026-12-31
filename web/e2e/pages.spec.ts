@@ -311,7 +311,7 @@ const PATHS = [
   '/parts/details?selected=STM32F103C8T6&tab=projects', '/parts/details?selected=STM32F103C8T6&tab=files', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill', '/calculators',
   '/library', '/import', '/settings', '/settings#suppliers', '/settings#inventory', '/settings#find', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
   '/', '/projects', '/projects/1', '/projects/1/power', '/projects/1/companions', '/projects/1/calculators', '/projects/1/profile',
-  '/parts/profile?id=AMS1117-3.3',
+  '/parts/profile?id=AMS1117-3.3', '/projects/supply-designer', '/projects/1/supply-designer',
 ]
 for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 768], ['large screen', 1920, 1080], ['wide screen', 2560, 1300]] as const) {
   test(`no page is wider than a ${name}`, async ({ page, open }) => {

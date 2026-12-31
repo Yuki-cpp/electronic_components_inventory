@@ -94,6 +94,8 @@ An agent sees these tools, with a longer description of each and what it takes. 
 |---|---|
 | `get_power_budget` | Get the power budget of a project: its supply rails with their load, limit and heat in the regulator, what each part draws, and how many hours the battery lasts. |
 | `get_power_flow` | Get the power of a project as a flow, as the app draws it: nodes are the sources, the rails, the parts that draw and the heat in the regulators, and each link carries watts (power_w) and amperes (current_a) from one node to the next. |
+| `get_supply_designs` | Find several ways to make the voltages that a project needs from a power source, with the regulators of the inventory first and well-known ones to buy else. |
+| `use_supply_design` | Make a design from `get_supply_designs` the supply of a project, or of a copy of it. |
 | `connect_power` | Put every input of the parts of a project that is on no rail yet on the rail whose voltage suits it, where exactly one does. |
 | `set_supply_rail` | Add a supply rail to the power budget of a project, or replace one. |
 | `remove_supply_rail` | Remove a supply rail from the power budget of a project. |

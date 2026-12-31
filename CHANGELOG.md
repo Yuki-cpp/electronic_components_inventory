@@ -15,6 +15,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Supply designer:** say what powers a project and which voltages it needs, and the app draws several ways to make them, with
+  your own regulators first. Compare them by heat, battery life and what there is to buy, look up what they cost, and put the one
+  you like into the project or a copy of it. Open it from the power page of a project, which fills in what its parts need, or
+  from the Projects page to start from nothing. Agents can do it with `get_supply_designs` and `use_supply_design`.
 - **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
   each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
   active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new

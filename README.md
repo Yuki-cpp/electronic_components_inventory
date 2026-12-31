@@ -40,6 +40,8 @@ Linux, on a server with Docker, and on your phone while it runs on your computer
   stock when you build. Use projects inside others, copy them, and [plan several at once](docs/projects.md#plan-several-projects)
 - **[Power budget](docs/power.md)** of a project: the load on each supply, the heat in its regulators, the battery life, and a
   [flow diagram of where the power goes](docs/power.md#where-the-power-goes)
+- **[Supply designer](docs/power.md#the-supply-designer)** that draws several ways to power a project, with your own regulators
+  first, and compares their heat, battery life and cost
 - **[Power profiles](docs/power.md#power-profiles)** of parts, with inputs, outputs, formulas and scripts, and the
   [companion parts](docs/calculators.md#companion-parts) each one needs around it
 - **[Calculators](docs/calculators.md)** for voltage dividers, LED resistors, RC filters, regulator feedback and crystals, which
