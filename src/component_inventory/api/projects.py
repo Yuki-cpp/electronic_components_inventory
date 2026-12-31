@@ -14,6 +14,7 @@ from ..part_data import FIELDS, KIND_OF, DataError, describe_kinds, value_input,
 from ..part_profiles import line_params
 from ..parts import find_by_part_number, find_components, get_component
 from ..photos import photo_type
+from ..pins import restore_plan, saved_rows
 from ..power import LOAD_COLUMNS, get_load, list_rails
 from ..power_sources import (
     SUPPLY_FIELDS,
@@ -291,6 +292,8 @@ def add_lines(project_id, form):
             take_over_rail(db, project_id, int(row['made_rail']), line_id)
         if isinstance(row.get('restore'), dict):
             restore_power(db, project_id, line_id, row['restore'])
+            if isinstance(row['restore'].get('pins'), list):
+                restore_plan(db, line_id, row['restore']['pins'])
     sync_rails(db, project_id)
     touch(db, project_id)
     db.commit()
@@ -440,6 +443,7 @@ def remove_part(project_id, line_id):
         for (owner, key), by in load_covered(project_id).items()
         if line_id in (owner, by)
     ]
+    pins = saved_rows(line_id)
     db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
     touch(db, project_id)
     db.commit()
@@ -456,6 +460,7 @@ def remove_part(project_id, line_id):
             'opted_in': opted_in,
             'skipped': skipped,
             'covers': covers,
+            'pins': pins,
         },
     }
 

@@ -149,6 +149,10 @@ test('the documentation screenshots', async ({ page, open }) => {
   await shot(page, 'power-profile', { full: true })
   await open('/projects/2/companions')
   await shot(page, 'project-companions', { full: true })
+  await open('/projects/2/pins')
+  await page.getByRole('region', { name: 'All pins' }).getByRole('button', { name: 'PB6' }).click()
+  await expect(page.getByRole('region', { name: 'PB6' })).toBeVisible()
+  await shot(page, 'project-pins')
   await open('/projects/plan')
   await page.getByLabel('Plan CAN bus logger').check()
   await page.getByLabel('Plan Desk lamp').check()
@@ -216,6 +220,22 @@ async function setUp(api: Api) {
   await load('STM32F103C8T6', { rail_id: three, current_a: '36 mA', sleep_current_a: '20 uA', active_percent: '20' })
   await load('MCP2551-I/SN', { rail_id: five.id, current_a: '75 mA', sleep_current_a: '10 uA', active_percent: '30' })
   await load('SD card socket', { rail_id: three, current_a: '100 mA', sleep_current_a: '0.1 mA', active_percent: '5' })
+
+  const { chips } = await api('GET', `projects/${project}/pins`)
+  const plan = {
+    OSC_IN: ['8 MHz crystal'],
+    OSC_OUT: ['8 MHz crystal'],
+    PA5: ['SPI1_SCK'],
+    PA6: ['SPI1_MISO'],
+    PA7: ['SPI1_MOSI'],
+    PA11: ['CAN_RX'],
+    PA12: ['CAN_TX'],
+    PB6: ['I2C1_SCL', 'Card detect'],
+    PB7: ['I2C1_SDA'],
+    PC13: ['Status LED'],
+  }
+  const pins = Object.entries(plan).map(([pin, functions]) => ({ pin, functions }))
+  await api('PUT', `projects/${project}/pins/${chips[0].line_id}`, { pins })
 
   const marks = (id: string, data: object) => api('PUT', `part/marks?id=${encodeURIComponent(id)}`, data)
   await marks('AMS1117-3.3', { tags: ['power', 'sot-223'], is_favorite: true })

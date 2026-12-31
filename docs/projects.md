@@ -6,7 +6,7 @@ Projects have their own group in the menu, next to the inventory. It lists up to
 away. The **Home** page shows them with what runs low. **All projects** lists every project with its first photo, its status and whether
 the stock is enough to build it. **New project** starts one.
 
-Each project has four tabs: **Parts**, **Power**, **Companions** and **Calculators**.
+Each project has five tabs: **Parts**, **Power**, **Companions**, **Pins** and **Calculators**.
 
 ![The projects, each with its status and whether the stock is enough](screenshots/projects.png)
 
@@ -57,13 +57,33 @@ Besides its parts, a project's page has:
   what it needs around it there.
 - buttons to copy and delete it.
 
-The **Power**, **Companions** and **Calculators** tabs are explained in [Power](power.md),
+[Plan the pins](#plan-the-pins) is about the **Pins** tab. The **Power**, **Companions** and **Calculators** tabs are explained in [Power](power.md),
 [Companion parts](calculators.md#companion-parts) and [Calculators](calculators.md#from-a-project).
+
+## Plan the pins
+
+![The pins of a microcontroller, with what each does and one that is used twice](screenshots/project-pins.png)
+
+The **Pins** tab shows the KiCad symbol of each chip in the project. Choose the chip, then click a pin on the drawing or in the
+list, and say what it does. If the symbol names other functions of the pin, such as `I2C1_SCL`, they are one click away, and those
+that another pin has already are crossed out. Drag the drawing to move it, and zoom with the wheel, two fingers or the buttons.
+
+Nothing is refused, but these are marked, and counted on the tab:
+
+- a pin that is **used twice**
+- a function that the symbol has, but not on this pin
+- a pin that must not be connected
+- a pin that has another name now, or is gone, because the part or its symbol was changed. If the plan is still right, add or
+  remove a function of the pin to keep it.
+
+The same function on two pins is only mentioned, since that can be on purpose. If the project has several pieces of a chip,
+each has a plan of its own. A chip without a symbol needs one first: see [KiCad files](kicad.md). How much the app knows about
+other functions depends on the symbol: those of the KiCad library often list them, others mostly do not.
 
 ## Copy a project
 
 The copy button beside **Edit** makes a new project from this one, such as for the next version of a board. It gets the
-parts, the power budget, the companions, the notes, the links and the photos and files, and starts as an idea. The builds stay
+parts, the power budget, the companions, the pin plan, the notes, the links and the photos and files, and starts as an idea. The builds stay
 with the old project. Its name ends in "(copy)", which you can change with **Edit**. An [agent](agents.md) can copy a project
 too.
 

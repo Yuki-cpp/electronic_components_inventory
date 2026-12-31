@@ -21,7 +21,7 @@ example, what you can build with the parts you own, to choose parts for a circui
 | Add and remove the tags of a part, and mark that its details need a review | Always |
 | Plan several projects, put what they lack on the refill list, and copy a project | Always |
 | Try a power profile, choose the parameters of a part in a project, and add companion parts to a project that others use | Always |
-| Connect the power of a project, choose the pins it uses, and mark companion parts that it has already or does without | Always |
+| Connect the power of a project, choose the pins it uses, plan what the pins of its chips do, and mark companion parts that it has already or does without | Always |
 | Change the stock, also by building a project | Only with **May change the stock** |
 | See your password or supplier keys, order, create a DigiKey list or Mouser cart, delete a project, add or delete parts, star a part, say that it was reviewed, or change anything else about them | Never |
 
@@ -119,6 +119,13 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `cover_project_companion` | Say which part of a project is a companion that get_project_companions lists as open, when the app cannot tell by itself, for example because the description of a crystal has other words than the companion. |
 | `skip_project_companion` | Say that a project does without a companion part, for example because its module has it already. |
 | `add_project_companions` | Add to what a project needs around it in the projects that use it as a part, such as the input capacitor of a buck converter module. |
+
+### Pins
+
+| Tool | What it does |
+|---|---|
+| `get_pin_plan` | Get what each pin of a chip does in a project, what the symbol says it can be, and warnings such as a pin that is used twice. |
+| `set_pin_functions` | Say what pins of a chip do in a project. |
 
 ### Refill
 

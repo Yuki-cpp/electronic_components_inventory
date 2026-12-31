@@ -12,12 +12,13 @@ LINE_TABLES = (
     ('project_rails_off', 'line_id'),
     ('skipped_companions', 'line_id'),
     ('covered_companions', 'line_id'),
+    ('project_pins', 'line_id'),
 )
 PROJECT_TABLES = ('project_values', 'project_profiles', 'project_companions', 'project_files')
 
 
 def rows_of(db, table, column, value):
-    return [dict(row) for row in db.execute(f'SELECT * FROM {table} WHERE {column} = ?', (value,))]
+    return [dict(row) for row in db.execute(f'SELECT * FROM {table} WHERE {column} = ? ORDER BY rowid', (value,))]
 
 
 def insert(db, table, row):

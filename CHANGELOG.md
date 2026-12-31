@@ -15,6 +15,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Pin planner:** the new **Pins** tab of a project shows the symbol of each chip. Click a pin and say what it does, such as
+  "I2C SCL" or "Red LED", or pick one of the functions that the symbol names for it. A pin that is used twice is marked, and so
+  is a function that the symbol only has on other pins. Several pieces of a chip each have a plan of their own. Agents can do
+  the same with `get_pin_plan` and `set_pin_functions`.
 - **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
   each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
   active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new

@@ -82,3 +82,29 @@
   fill: var(--color);
   white-space: pre;
 }
+/* The pin planner draws these over a symbol. */
+.drawing .plan-pin {
+  --color: var(--primary);
+  cursor: pointer;
+}
+.drawing .plan-pin.has-warning {
+  --color: var(--warning);
+}
+.drawing .plan-area {
+  fill: transparent;
+}
+.drawing .plan-pin:hover .plan-area {
+  fill: color-mix(in oklab, var(--color) 10%, transparent);
+}
+.drawing .plan-pin.is-selected .plan-area {
+  fill: color-mix(in oklab, var(--color) 16%, transparent);
+  stroke: var(--color);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.drawing .plan-dot {
+  fill: var(--color);
+}
+.drawing .plan-label {
+  font-weight: 600;
+}

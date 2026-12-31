@@ -4,16 +4,20 @@ FONT = '(effects (font (size 1.27 1.27)))'
 SIDES = 4
 
 
-def chip_symbol(name, names):
-    """Return a symbol library with a chip. Its pins, named in order, are on the left and then on the right."""
+def chip_symbol(name, names, alternates=None):
+    """Return a symbol library with a chip. Its pins, named in order, are on the left and then on the right.
+
+    alternates has what else pins can be, by their names.
+    """
     half = (len(names) + 1) // 2
     top = (half - 1) * 1.27
     pins = []
     for index, pin_name in enumerate(names):
         x, angle, row = (-15.24, 0, index) if index < half else (15.24, 180, len(names) - 1 - index)
+        others = ''.join(f' (alternate "{other}" bidirectional line)' for other in (alternates or {}).get(pin_name, ()))
         pins.append(
             f'(pin bidirectional line (at {x} {top - row * 2.54:.2f} {angle}) (length 2.54)'
-            f' (name "{pin_name}" {FONT}) (number "{index + 1}" {FONT}))'
+            f' (name "{pin_name}" {FONT}) (number "{index + 1}" {FONT}){others})'
         )
     edge = top + 2.54
     body = (
