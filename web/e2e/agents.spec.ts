@@ -35,6 +35,8 @@ test('an agent gets a key, changes the stock once it may, and is locked out agai
   await expect(section).not.toContainText('inventory_')
   await section.getByRole('button', { name: 'Remove Claude Code' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
+  // The open dialog hides the page behind it, so the list would seem to be gone before the agent is.
+  await expect(page.getByRole('alertdialog')).toBeHidden()
   await expect(section.getByRole('list', { name: 'Agents' })).toHaveCount(0)
   expect((await use('list_projects')).status).toBe(401)
 })
