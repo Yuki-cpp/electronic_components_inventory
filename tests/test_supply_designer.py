@@ -1,5 +1,6 @@
 """The supply designer: finding ways to power a project, and putting one into it."""
 
+import io
 import itertools
 import random
 import unittest
@@ -7,6 +8,7 @@ from unittest.mock import patch
 
 from fake_digikey import FakeDigiKey, product
 from helpers import AppTestCase
+from made_up_cad import chip_symbol
 
 from component_inventory import supply_designer as designer
 from component_inventory.regulator_catalog import KNOWN
@@ -303,6 +305,65 @@ class ProjectTests(DesignerTestCase):
         self.use(form, self.as_needs(source['needs']), 'linear')
         line = next(line for line in self.get(f'projects/{self.project}')['lines'] if line['part_number'] == 'LDO')
         self.assertEqual((line['id'], line['note']), (ldo, 'U3'))
+
+    def test_a_new_supply_keeps_what_the_other_pages_saved(self):
+        """Its rails and lines get new IDs, which the diagram, pins, connections, tray and trace widths go by."""
+        ldo = self.make_supply()
+        lines = {line['part_number']: line['id'] for line in self.get(f'projects/{self.project}')['lines']}
+        mcu, motor = lines['MCU'], lines['MOTOR']
+        base = f'projects/{self.project}'
+        self.call(
+            'POST',
+            'part/files',
+            files={'files': [(io.BytesIO(chip_symbol('MCU', ['VCC', 'PB6'])), 'x.kicad_sym')]},
+            id='MCU',
+        )
+        [power, brain] = self.post(f'{base}/blocks', {'blocks': [{'name': 'Power'}, {'name': 'Brain'}]})['ids']
+        self.post(f'{base}/blocks/{power}/lines', {'line_id': ldo})
+        self.post(f'{base}/blocks/{brain}/lines', {'line_id': mcu})
+        self.call('PUT', f'{base}/pins/{mcu}', None, {'piece': 1, 'pins': [{'pin': '2', 'functions': ['Motor on']}]})
+        ends = [{'line_id': line, 'piece': 1, 'role': 'both'} for line in (mcu, motor)]
+        self.post(f'{base}/connections', {'name': 'Motor on', 'kind': 'other', 'parts': ends})
+        places = {f'{ldo}.1': [1, 1, 0], f'{mcu}.1': [5, 5, 0]}
+        board = {'shape': 'rectangle', 'width': 50, 'height': 50}
+        self.call('PUT', f'{base}/tray', None, {'board': board, 'pieces': places, 'sizes': {}})
+        rail = self.rails()['3.3 V']['id']
+        self.call('PATCH', f'{base}/power/widths/{rail}', None, {'trace_mm': '40'})
+
+        def saved(project):
+            shown = {line['id']: line['part_number'] for line in self.get(f'projects/{project}')['lines']}
+            blocks = self.get(f'projects/{project}/blocks')['blocks']
+            connections = self.get(f'projects/{project}/connections')['connections']
+            tray = self.get(f'projects/{project}/tray')['layout']['pieces']
+            pins = self.get(f'projects/{project}/pins/{next(id for id in shown if shown[id] == "MCU")}')['pins']
+            widths = self.get(f'projects/{project}/power/widths')['rails']
+            return {
+                'blocks': {row['name']: [shown[part['line_id']] for part in row['parts']] for row in blocks},
+                'connections': [[shown[part['line_id']] for part in row['parts']] for row in connections],
+                'tray': sorted(shown[int(key.split('.')[0])] for key in tray if int(key.split('.')[0]) in shown),
+                'pins': [entry['functions'] for entry in pins],
+                'widths': {row['name']: row['trace_mm'] for row in widths},
+            }
+
+        before = saved(self.project)
+        self.assertEqual(before['blocks'], {'Power': ['LDO'], 'Brain': ['MCU']})
+        self.assertEqual(before['widths'], {'5 V': None, '3.3 V': '40'})
+        [source] = self.start()['sources']
+        # The same regulator again, and then one that takes its place, in a copy and in the project.
+        form = {'voltage': '5', 'max_current': '3 A', 'rail_id': source['rail_id']}
+        self.use(form, self.as_needs(source['needs']), 'linear')
+        self.assertEqual(saved(self.project), before)
+        [source] = self.start()['sources']
+        form = {'voltage': '12', 'max_current': '2 A', 'name': 'Power supply'}
+        for as_copy in (True, False):
+            with self.subTest(as_copy=as_copy):
+                needs = self.as_needs(source['needs'])
+                _design, reply = self.use(form, needs, replaces=source['rail_id'], as_copy=as_copy)
+                after = saved(reply['id'])
+                self.assertEqual(after['blocks'], {'Power': [], 'Brain': ['MCU']})
+                self.assertEqual(sorted(after['connections'][0]), ['MCU', 'MOTOR'])
+                self.assertEqual((after['tray'], after['pins']), (['MCU'], before['pins']))
+        self.assertEqual(self.power()['checks'], [])
 
     def test_another_source_replaces_the_old_one_or_goes_in_a_copy(self):
         self.make_supply()

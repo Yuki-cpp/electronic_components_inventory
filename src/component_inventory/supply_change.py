@@ -283,6 +283,8 @@ def apply_design(db, project_id, design, source, needs, old_source=None):
     for rail in list_rails(project_id):
         if rail['id'] not in gone and rail['fed_by'] in gone:
             db.execute('UPDATE project_rails SET fed_by = NULL WHERE id = ?', (rail['id'],))
+    rows = db.execute('SELECT id, line_id, trace_mm, cable_mm FROM project_rails WHERE project_id = ?', (project_id,))
+    old_lengths = {row['line_id']: (row['trace_mm'], row['cable_mm']) for row in rows if row['id'] in gone}
     for rail_id in gone:
         db.execute('DELETE FROM project_rails WHERE id = ?', (rail_id,))
     # A regulator that is in both designs keeps its line, with its note and its companions. The others go before
@@ -297,7 +299,12 @@ def apply_design(db, project_id, design, source, needs, old_source=None):
         feeder = made[SOURCE if row['fed_by'] is None else row['fed_by']]
         line_id = reused.get(row['node']) or add_regulator(db, project_id, row['regulator'])
         kept.add(line_id)
-        made[row['node']] = make_rail(db, project_id, line_id, row, feeder)
+        rail_id = made[row['node']] = make_rail(db, project_id, line_id, row, feeder)
+        if line_id in reused.values() and line_id in old_lengths:
+            # Its trace and its cable stay as long as they were.
+            db.execute(
+                'UPDATE project_rails SET trace_mm = ?, cable_mm = ? WHERE id = ?', (*old_lengths[line_id], rail_id)
+            )
     lines = {line['id']: line for line in list_lines(project_id)}
     states = evaluate_project(project_id)['lines']
     rails = {rail['id'] for rail in list_rails(project_id)}
