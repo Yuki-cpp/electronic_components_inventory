@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 
-import { findPins, pinArea, pinsToCheck, pinTitle, pitchOf, shortLabel, withRoom, type Pin, type PinPlace, type Side } from './pins'
+import { findPins, pinArea, pinFrame, pinsToCheck, pinTitle, pitchOf, shortLabel, textBox, textsOf, withRoom, type Pin, type PinPlace, type Side } from './pins'
+import type { DrawingText } from './types'
 
 const place = (side: Side, x: number, y: number): PinPlace => ({ view: 0, tip: [x, y], end: side === 'left' ? [x + 2, y] : [x - 2, y], side })
 const pin = (number: string, name: string, more: Partial<Pin> = {}): Pin => ({
@@ -26,7 +27,9 @@ test('the drawing gets room only where pins are', () => {
 test('the area of a pin has its label, and does not reach its neighbors', () => {
   const pitch = pitchOf([place('left', 0, 0), place('left', 0, 1.27), place('right', 30, 0.5)])
   expect(pitch).toBeCloseTo(1.27)
-  expect(pinArea(place('left', 0, 0), pitch)).toEqual({ x: -17, y: -0.635, width: 25, height: 1.27 })
+expect(pinArea(place('left', 0, 0), pitch)).toEqual({ x: -17, y: -0.635, width: 22, height: 1.27 })
+  // A long name counts to its end.
+  expect(pinArea(place('right', 30, 0), pitch, [[12, -1, 27, 1]])).toMatchObject({ x: 12, width: 35 })
   // Pins that lie on each other count as one.
   expect(pitchOf([place('left', 0, 0), place('left', 0, 0)])).toBe(2.54)
 })
@@ -37,4 +40,25 @@ test('pins are found by number, name and function, and only warnings mark them',
   expect(findPins(pins, 'pb red').map(({ number }) => number)).toEqual(['2'])
   const checks = [{ pins: ['1'], text: '', is_warning: true }, { pins: ['2'], text: '', is_warning: false }]
   expect([...pinsToCheck(checks)]).toEqual(['1'])
+})
+
+test('the frame of a pin holds its line, name, number and label, and nothing more', () => {
+  const text = (style: string, x: number, y: number, more: Partial<DrawingText> = {}): DrawingText => ({
+    style, runs: [['A', false]], x, y, size: 1, angle: 0, anchor: 'end', baseline: 'middle', ...more,
+  })
+  const number = { anchor: 'middle', baseline: 'bottom' } as const
+  const texts = [text('field', 28.5, 0), text('name', 27.5, 0), text('name', 27.5, 2.54), text('number', 29, -0.25, number), text('name', 2.5, 0, { anchor: 'start' })]
+  const right = place('right', 30, 0)
+  expect(textsOf(right, texts)).toEqual([1, 3])
+  expect(textsOf(place('left', 0, 0), texts)).toEqual([4])
+  const boxes = [textBox(texts[1], 10), textBox(texts[3], 1)]
+  expect(boxes[0]).toEqual([17.5, -0.5, 27.5, 0.8])
+  const frame = pinFrame(right, boxes, 0, 1.6)
+  expect([frame.x, frame.x + frame.width]).toEqual([17.15, 30.35])
+  expect(frame.y).toBeCloseTo(-1.6)
+  // A label makes it longer, by just as much as it needs.
+  expect(pinFrame(right, boxes, 4, 1.6).width - frame.width).toBeCloseTo(4.8)
+  // A text that runs upwards.
+  const [x0, y0, x1, y1] = textBox(text('name', 5, 5, { angle: -90, anchor: 'start' }), 8)
+  expect([x0, y0, x1, y1].map((value) => Math.round(value * 10) / 10)).toEqual([4.5, -3, 5.8, 5])
 })

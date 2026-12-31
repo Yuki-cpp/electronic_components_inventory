@@ -1,3 +1,5 @@
+import type { Locator } from '@playwright/test'
+
 import { expect, test } from './fixtures'
 
 test('the pins of a chip are planned on its symbol, and one that is used twice is marked', async ({ page, open }) => {
@@ -24,6 +26,22 @@ test('the pins of a chip are planned on its symbol, and one that is used twice i
   await editor.getByRole('button', { name: 'I2C1_SCL' }).click()
   await expect(pinOf(number).locator('text')).toHaveText('I2C1_SCL')
   await expect(page.getByRole('region', { name: 'To check' })).toHaveCount(0)
+
+  // The frame goes around all that belongs to the pin, and no further. Its name is drawn with the symbol.
+  const name = (await editor.getByRole('heading').innerText()).trim()
+  const frameFits = async (pin: string, texts: Locator[]) => {
+    const frame = (await pinOf(pin).locator('.plan-frame').boundingBox())!
+    const boxes = await Promise.all(texts.map(async (text) => (await text.boundingBox())!))
+    const isUpright = frame.height > frame.width
+    const [start, size] = isUpright ? (['y', 'height'] as const) : (['x', 'width'] as const)
+    for (const box of boxes) {
+      expect(box[start], pin).toBeGreaterThan(frame[start])
+      expect(box[start] + box[size], pin).toBeLessThan(frame[start] + frame[size])
+    }
+    const outer = Math.max(...boxes.map((box) => box[start] + box[size])) - Math.min(...boxes.map((box) => box[start]))
+    expect(frame[size] - outer, pin).toBeLessThan(outer)
+  }
+  await frameFits(number, [symbol.locator('text.name', { hasText: new RegExp(`^${name}$`) }), pinOf(number).locator('text')])
 
   // Typed, for something else as well.
   await editor.getByLabel('Function of the pin').fill('Red LED')

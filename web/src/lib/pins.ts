@@ -1,5 +1,5 @@
 /** The pin plan of a project: what each pin of its chips does. */
-import type { DrawingView } from './types'
+import type { DrawingText, DrawingView } from './types'
 
 export interface Chip {
   line_id: number
@@ -59,6 +59,12 @@ export interface ChipPins {
 /** The room beside the pins for what they do, in millimeters. It is always there, so that the drawing never jumps. */
 export const LABEL_ROOM = 17
 const LONGEST = 16
+/** Between the tip of a pin and its label. */
+export const LABEL_GAP = 0.8
+/** Around what belongs to the chosen pin. */
+const FRAME = 0.35
+/** How far a click counts inside the body, for a pin without a name. */
+const INSIDE = 3
 
 export const pinTitle = ({ name, number }: Pick<Pin, 'name' | 'number'>) => (name && name !== number ? `${name} (pin ${number})` : `Pin ${number}`)
 
@@ -81,14 +87,70 @@ export function withRoom(view: DrawingView, sides: Set<Side>): DrawingView {
   }
 }
 
-/** Where the pin's area for clicks is: from its label to a bit inside the body, where its name is. */
-export function pinArea({ tip, end, side }: PinPlace, pitch: number) {
-  const inside = 6
+type Corners = [left: number, top: number, right: number, bottom: number]
+
+const toRect = ([left, top, right, bottom]: Corners) => ({ x: left, y: top, width: right - left, height: bottom - top })
+const join = (boxes: Corners[]): Corners => [
+  Math.min(...boxes.map(([left]) => left)),
+  Math.min(...boxes.map(([, top]) => top)),
+  Math.max(...boxes.map(([, , right]) => right)),
+  Math.max(...boxes.map(([, , , bottom]) => bottom)),
+]
+const EMPTY: Corners = [Infinity, Infinity, -Infinity, -Infinity]
+/** What a line of text reaches below its letters, as in an underscore, in parts of its size. */
+const BELOW = 0.3
+const DROP = { top: 1, middle: 0.5, bottom: 0 }
+
+/** Where a text is on the drawing, given how long its letters are together. */
+export function textBox({ x, y, size, angle, anchor, baseline }: DrawingText, length: number): Corners {
+  const left = anchor === 'start' ? 0 : anchor === 'end' ? -length : -length / 2
+  const bottom = DROP[baseline] * size
+  const turn = (angle * Math.PI) / 180
+  const corners = [[left, bottom - size], [left + length, bottom + BELOW * size]].map(([a, b]) => [
+    x + a * Math.cos(turn) - b * Math.sin(turn),
+    y + a * Math.sin(turn) + b * Math.cos(turn),
+  ])
+  return join(corners.map(([a, b]) => [a, b, a, b]))
+}
+
+/** The places in the list of texts that have the name and the number of a pin. */
+export function textsOf({ tip, end, side }: PinPlace, texts: DrawingText[]) {
+  const isSide = side === 'left' || side === 'right'
+  const [along, across] = isSide ? [0, 1] : [1, 0]
+  const inward = Math.sign(end[along] - tip[along]) || (side === 'left' || side === 'top' ? 1 : -1)
+  const at = (text: DrawingText) => [text.x, text.y]
+  const besideLine = (text: DrawingText) => Math.abs(at(text)[across] - tip[across]) < 0.4
+  const from = (text: DrawingText) => (at(text)[along] - tip[along]) * inward
+  const reach = Math.abs(end[along] - tip[along])
+  const own = texts.flatMap((text, index) => ((text.style === 'name' || text.style === 'number') && besideLine(text) && from(text) > -0.01 ? [index] : []))
+  // The name begins a bit inside the body. A name further in belongs to the pin on the other side.
+  const names = own.filter((index) => texts[index].style === 'name').sort((a, b) => from(texts[a]) - from(texts[b]))
+  const numbers = own.filter((index) => texts[index].style === 'number' && from(texts[index]) < reach + 0.01)
+  return [...names.slice(0, 1).filter((index) => from(texts[index]) < reach + 3), ...numbers.slice(0, 1)]
+}
+
+/** The frame around a pin: its line, its name and number, and what it does. label is how long that text is, or 0. */
+export function pinFrame({ tip, end, side }: PinPlace, boxes: Corners[], label: number, labelSize: number) {
+  const out = label ? LABEL_GAP + label : 0
+  const half = label ? labelSize / 2 : 0
+  const isSide = side === 'left' || side === 'right'
+  const away = side === 'left' || side === 'top' ? -out : out
+  const beside: Corners = isSide
+    ? [Math.min(tip[0], tip[0] + away), tip[1] - half, Math.max(tip[0], tip[0] + away), tip[1] + half]
+    : [tip[0] - half, Math.min(tip[1], tip[1] + away), tip[0] + half, Math.max(tip[1], tip[1] + away)]
+  const [left, top, right, bottom] = join([beside, [end[0], end[1], end[0], end[1]], ...boxes])
+  return toRect([left - FRAME, top - FRAME, right + FRAME, bottom + FRAME])
+}
+
+/** Where a click or a finger counts for a pin: its row from the room for its label to the end of its name. */
+export function pinArea({ tip, end, side }: PinPlace, pitch: number, boxes: Corners[] = []) {
   const half = pitch / 2
-  if (side === 'left') return { x: tip[0] - LABEL_ROOM, y: tip[1] - half, width: LABEL_ROOM + end[0] - tip[0] + inside, height: pitch }
-  if (side === 'right') return { x: end[0] - inside, y: tip[1] - half, width: LABEL_ROOM + tip[0] - end[0] + inside, height: pitch }
-  if (side === 'top') return { x: tip[0] - half, y: tip[1] - LABEL_ROOM, width: pitch, height: LABEL_ROOM + end[1] - tip[1] + inside }
-  return { x: tip[0] - half, y: end[1] - inside, width: pitch, height: LABEL_ROOM + tip[1] - end[1] + inside }
+  const [left, top, right, bottom] = boxes.length ? join(boxes) : EMPTY
+  const [x, y] = tip
+  if (side === 'left') return toRect([x - LABEL_ROOM, y - half, Math.max(end[0] + INSIDE, right), y + half])
+  if (side === 'right') return toRect([Math.min(end[0] - INSIDE, left), y - half, x + LABEL_ROOM, y + half])
+  if (side === 'top') return toRect([x - half, y - LABEL_ROOM, x + half, Math.max(end[1] + INSIDE, bottom)])
+  return toRect([x - half, Math.min(end[1] - INSIDE, top), x + half, y + LABEL_ROOM])
 }
 
 /** The smallest distance between two pins on the same side, at most the usual 2.54 mm. */

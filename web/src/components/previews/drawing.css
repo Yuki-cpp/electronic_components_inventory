@@ -93,10 +93,14 @@
 .drawing .plan-area {
   fill: transparent;
 }
-.drawing .plan-pin:hover .plan-area {
+.drawing .plan-frame {
+  fill: transparent;
+  pointer-events: none;
+}
+.drawing .plan-pin:hover .plan-frame {
   fill: color-mix(in oklab, var(--color) 10%, transparent);
 }
-.drawing .plan-pin.is-selected .plan-area {
+.drawing .plan-pin.is-selected .plan-frame {
   fill: color-mix(in oklab, var(--color) 16%, transparent);
   stroke: var(--color);
   stroke-width: 1.5px;
