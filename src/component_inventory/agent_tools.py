@@ -19,6 +19,7 @@ from .api.common import ApiError, is_yes, read_form
 from .api.connections import apply_fix, change_connection, delete_connection, new_connection, save_part
 from .api.connections import remove_part as take_off_connection
 from .api.parts import adjust, list_attachments, read_tags, save_tags
+from .api.pins import read_piece, set_pins
 from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
 from .api.profiles import cover, read_place, skip
 from .api.projects import MAX_NAME as MAX_PROJECT_NAME
@@ -72,6 +73,7 @@ from .part_data import (
 from .part_list import category_path
 from .part_profiles import part_profile, project_profile, save_line_params, save_part_profile, save_project_profile
 from .parts import add_related_data, find_by_part_number, find_components, get_component, suggest_search
+from .pins import list_chips, show_chip
 from .plan import PlanError, plan_projects, refill_plan
 from .power_flow import power_flow
 from .power_sources import SUPPLY_FIELDS, change_project_values, load_project_values, sync_projects_with, sync_rails
@@ -1801,6 +1803,62 @@ def cover_project_companion(form, _agent):
     by itself, for example because the description of a crystal has other words than the companion."""
     covered_by = read_number(form, 'covered_by', None, 2**53)
     return cover(project_id(form), line_id(form), field(form, 'key'), covered_by)
+
+
+@tool(
+    'Show the pin plan',
+    ['project_id'],
+    is_reading=True,
+    project_id=PROJECT,
+    line_id=number('The line_id of one chip, for all of its pins. Without it, every chip is listed without them'),
+    piece=number('Which one, when the project has several of this chip. The first one is 1'),
+)
+def get_pin_plan(form, _agent):
+    """Get what each pin of a chip does in a project. Without a line_id it lists the chips of the project, with how many
+    pins each has and how many are planned. With one it has every pin of the chip's symbol: its number, name and type,
+    can_be (the functions that the symbol names for it), and functions (what the project uses it for). checks has the
+    warnings, such as a pin that is used twice."""
+    found = project_id(form)
+    require_project(found)
+    if 'line_id' not in form:
+        return {'chips': [without_empty(chip) for chip in list_chips(found)]}
+    line = require_line(found, line_id(form))
+    return describe_pins(show_chip(line, read_piece(field(form, 'piece'), line)))
+
+
+def describe_pins(chip):
+    """The plan of a chip without its drawing."""
+    keys = ('number', 'name', 'type', 'can_be', 'functions')
+    return {
+        **{key: chip[key] for key in ('line_id', 'part_number', 'piece', 'pieces')},
+        'pins': [without_empty({key: pin[key] for key in keys}) for pin in chip['pins']],
+        'checks': [{key: row[key] for key in ('text', 'is_warning')} for row in chip['checks']],
+    } | without_empty({'problem': chip['problem']})
+
+
+@tool(
+    'Plan the pins of a chip',
+    ['project_id', 'line_id', 'pins'],
+    is_repeatable=True,
+    project_id=PROJECT,
+    line_id=number('The line_id of the chip, from get_pin_plan'),
+    piece=number('Which one, when the project has several of this chip. The first one is 1'),
+    pins=rows(
+        'The pins to change. The others stay as they are',
+        ['pin', 'functions'],
+        pin=text('The number of the pin, or its name if only one pin has it'),
+        functions={
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': 'What the pin does, such as I2C1_SCL or "Red LED". An empty list frees the pin',
+        },
+    ),
+)
+def set_pin_functions(form, _agent):
+    """Say what pins of a chip do in a project. This replaces what was planned for these pins, so look at get_pin_plan
+    first. Give each pin one function, and choose it from can_be or from the datasheet, never from memory. The answer
+    has the whole plan with its warnings."""
+    return describe_pins(set_pins(project_id(form), line_id(form), form))
 
 
 @tool(

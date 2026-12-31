@@ -1,7 +1,7 @@
 /** A symbol or footprint. The app sends only paths and texts, and React writes them as such. */
 import { cn } from 'cn'
 import { MinusIcon, PlusIcon, ScanIcon } from 'lucide-react'
-import { memo, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { memo, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { DrawingText, DrawingView } from '@/lib/types'
@@ -52,26 +52,36 @@ interface Props {
   view: DrawingView
   kind: 'symbol' | 'footprint'
   label: string
+  /** More to draw on top, in the same millimeters. */
+  children?: ReactNode
+  /** What was clicked or tapped, rather than dragged. Only when it is large. */
+  onTap?: (target: Element) => void
 }
+
+// How far a finger or the mouse may slip during a click, in pixels.
+const SLIP = 6
 
 export default function Drawing({ isLarge = false, ...props }: Props & { isLarge?: boolean }) {
-  return isLarge ? <MovableDrawing {...props} /> : <Picture {...props} box={props.view.box} />
+  const { onTap, ...picture } = props
+  return isLarge ? <MovableDrawing {...picture} onTap={onTap} /> : <Picture {...picture} box={props.view.box} />
 }
 
-function Picture({ view, kind, label, box, ...others }: Props & { box: Box } & React.ComponentProps<'svg'>) {
+function Picture({ view, kind, label, box, children, ...others }: Omit<Props, 'onTap'> & { box: Box } & React.ComponentProps<'svg'>) {
   return (
     <svg {...others} role="img" aria-label={label} viewBox={box.join(' ')} className={cn('drawing size-full', kind, others.className)}>
       <Content view={view} />
+      {children}
     </svg>
   )
 }
 
 /** Can be moved by dragging, and made larger with the wheel, two fingers or the buttons. */
-function MovableDrawing(props: Props) {
+function MovableDrawing({ onTap, ...props }: Props) {
   const whole = props.view.box
   const [box, setBox] = useState(whole)
   const svg = useRef<SVGSVGElement>(null)
   const pointers = useRef(new Map<number, [number, number]>())
+  const pressed = useRef<{ target: Element; at: [number, number] } | null>(null)
 
   const toDrawing = (x: number, y: number): [number, number] => {
     const place = new DOMPoint(x, y).matrixTransform(svg.current!.getScreenCTM()!.inverse())
@@ -97,6 +107,9 @@ function MovableDrawing(props: Props) {
     if (!before) return
     const others = [...known].filter(([id]) => id !== event.pointerId).map(([, place]) => place)
     const now: [number, number] = [event.clientX, event.clientY]
+    const press = pressed.current
+    if (press && Math.hypot(now[0] - press.at[0], now[1] - press.at[1]) <= SLIP) return
+    pressed.current = null
     known.set(event.pointerId, now)
     if (others.length) {
       const [other] = others
@@ -109,7 +122,11 @@ function MovableDrawing(props: Props) {
       setBox((old) => [old[0] + from[0] - to[0], old[1] + from[1] - to[1], old[2], old[3]])
     }
   }
-  const release = (event: PointerEvent) => void pointers.current.delete(event.pointerId)
+  const release = (event: PointerEvent) => {
+    pointers.current.delete(event.pointerId)
+    if (event.type === 'pointerup' && pressed.current) onTap?.(pressed.current.target)
+    pressed.current = null
+  }
 
   return (
     <div className="relative size-full">
@@ -120,6 +137,8 @@ function MovableDrawing(props: Props) {
         className="cursor-grab touch-none active:cursor-grabbing"
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
+          // Two fingers zoom, and never click.
+          pressed.current = pointers.current.size || !onTap ? null : { target: event.target as Element, at: [event.clientX, event.clientY] }
           pointers.current.set(event.pointerId, [event.clientX, event.clientY])
         }}
         onPointerMove={move}

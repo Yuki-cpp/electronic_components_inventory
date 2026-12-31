@@ -293,7 +293,8 @@ def upright(angle, anchor, baseline='middle'):
 # --- Symbols ---
 
 
-def draw_symbol(root):
+def read_units(root):
+    """Return a symbol, the parts of it that belong to every unit, {unit: its parts} and {unit: its name}."""
     symbols = children(root, 'symbol')
     if not symbols:
         raise KicadError('it holds no symbols.')
@@ -309,7 +310,72 @@ def draw_symbol(root):
             for item in children(part, 'unit_name'):
                 names[unit] = name_of(item)
     # Small symbols, such as those of Component Search Engine, often have no units and hold their shapes themselves.
-    shared = [symbol, *units.pop(0, [])]
+    return symbol, [symbol, *units.pop(0, [])], units, names
+
+
+def read_pins(data):
+    """Return the pins of a symbol, also those that it hides, in the order of their numbers.
+
+    places has where each is drawn: the view, its tip, where it meets the body, and to which side it points.
+    """
+    root = parse(EMBEDDED_RE.sub(b'', data))
+    try:
+        return find_pins(root)
+    except (ValueError, IndexError, TypeError, AttributeError, OverflowError) as error:
+        if isinstance(error, KicadError):
+            raise
+        raise KicadError('its contents are damaged.') from None
+
+
+def find_pins(root):
+    _symbol, shared, units, _names = read_units(root)
+    pins = {}
+    for view, unit in enumerate(sorted(units) or [0]):
+        for part in [*shared, *units.get(unit, [])]:
+            for item in children(part, 'pin'):
+                number_of, name = (children(item, tag) for tag in ('number', 'name'))
+                key = unquote(number_of[0][1]) if number_of else ''
+                if not key:
+                    continue
+                name = plain_text(unquote(name[0][1])) if name else ''
+                name = '' if name == '~' else name
+                functions = pin_functions(name, item)
+                kind = item[1] if isinstance(item[1], str) else ''
+                new = {'number': key, 'name': name, 'type': kind, 'can_be': functions, 'places': []}
+                pin = pins.setdefault(key, new)
+                at = numbers(item, 'at')
+                if at and len(at) > 1 and not is_hidden(item):
+                    angle = round((at[2] if len(at) > 2 else 0) / 90) * 90 % 360
+                    tip, length = (at[0], -at[1]), (numbers(item, 'length') or [2.54])[0]
+                    end = turn_around((length, 0), tip, angle)
+                    side = {0: 'left', 90: 'bottom', 180: 'right', 270: 'top'}[angle]
+                    place = {'view': view, 'tip': rounded(tip), 'end': rounded(end), 'side': side}
+                    pin['places'].append(place)
+    return sorted(pins.values(), key=lambda pin: natural(pin['number']))
+
+
+def rounded(position):
+    return [round(value, 4) + 0 for value in position]
+
+
+def natural(text):
+    """Sort 2 before 10, and A2 before A10."""
+    return [(0, int(run), '') if run.isdecimal() else (1, 0, run) for run in re.findall(r'[0-9]+|[^0-9]+', text)]
+
+
+def plain_text(text):
+    return ''.join(run for run, _bar in read_markup(text)).strip()
+
+
+def pin_functions(name, pin):
+    """Return what a pin can be: the alternates in the symbol, and the pieces of a name such as PB6/SCL."""
+    alternates = [plain_text(unquote(item[1])) for item in children(pin, 'alternate')]
+    pieces = [piece.strip() for piece in re.split(r'[/,|]', name)]
+    return [text for text in dict.fromkeys((*alternates, *pieces)) if text and text != name]
+
+
+def draw_symbol(root):
+    symbol, shared, units, names = read_units(root)
     views = []
     # A unit without any drawing of its own would be an empty picture.
     for unit in sorted(units) or [0]:

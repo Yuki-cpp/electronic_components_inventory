@@ -428,6 +428,16 @@ def init_db(db):
             through_id INTEGER REFERENCES project_parts(id) ON DELETE CASCADE,
             channel INTEGER NOT NULL DEFAULT 0
         );
+        -- What the pins of a chip do in a project. Each piece of a line has a plan of its own, and pin_name is what the
+        -- symbol called the pin at that time. A pin with several rows is used more than once.
+        CREATE TABLE IF NOT EXISTS project_pins (
+            line_id INTEGER NOT NULL REFERENCES project_parts(id) ON DELETE CASCADE,
+            piece INTEGER NOT NULL,
+            pin TEXT NOT NULL,
+            pin_name TEXT NOT NULL DEFAULT '',
+            function TEXT NOT NULL COLLATE NOCASE,
+            PRIMARY KEY (line_id, piece, pin, function)
+        );
         -- Words that group parts across categories, such as "audio" or "for the robot".
         CREATE TABLE IF NOT EXISTS part_tags (
             component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,

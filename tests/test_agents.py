@@ -324,6 +324,7 @@ class ReadingTests(AgentTestCase):
             'get_power_budget': {'project_id': project},
             'get_power_flow': {'project_id': project},
             'get_project_connections': {'project_id': project},
+            'get_pin_plan': {'project_id': project},
             'get_project_plan': {'projects': [{'id': project, 'units': 2}]},
             'get_block_diagram': {'project_id': project},
             'match_parts_list': {'list': 'R1'},

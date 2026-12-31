@@ -1,5 +1,15 @@
-/** The pages of a project, as tabs under its name, so that its diagram, power, connections and calculators are one click away. */
-import { CableIcon, CalculatorIcon, ClipboardListIcon, PuzzleIcon, WorkflowIcon, ZapIcon, type LucideIcon } from 'lucide-react'
+/** The pages of a project, as tabs under its name, so that each is one click away. */
+import {
+  CableIcon,
+  CalculatorIcon,
+  ClipboardListIcon,
+  CpuIcon,
+  LucideIcon,
+  PuzzleIcon,
+  WorkflowIcon,
+  ZapIcon,
+  type LucideIcon,
+} from 'lucide-react'
 import { useLocation } from 'react-router'
 
 import { TabNav } from '@/components/tab-nav'
@@ -10,6 +20,7 @@ const TABS: { path: string; label: string; icon: LucideIcon }[] = [
   { path: '/power', label: 'Power', icon: ZapIcon },
   { path: '/connections', label: 'Connections', icon: CableIcon },
   { path: '/companions', label: 'Companions', icon: PuzzleIcon },
+  { path: '/pins', label: 'Pins', icon: CpuIcon },
   { path: '/calculators', label: 'Calculators', icon: CalculatorIcon },
 ]
 
