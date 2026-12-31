@@ -310,6 +310,12 @@ class ReadingTests(AgentTestCase):
         self.assertIn(
             'Choose what to work out', self.use_wrongly('calculate_circuit_value', kind='crystal', solve='r1')
         )
+        self.add_part('LED1', component_type='LEDs', led_color='Red', size_code='0603')
+        values = {'forward_v': '2', 'current_a': '20m', 'max_current_a': '30m'}
+        self.call('PUT', 'part/values', data={'kind': 'led', 'values': values}, id='LED1')
+        found = self.use('calculate_circuit_value', kind='led', solve='current', part='LED1', supply='5', r='10')
+        self.assertEqual(found['taken_from_part'], {'forward': '2'})
+        self.assertEqual(found['warnings'], ['This LED may get at most 30 mA.'])
         carried = self.use('calculate_trace_current', width='0.3 mm', awg='22')
         self.assertAlmostEqual(carried['outer']['current_a'], 1, 1)
         self.assertEqual(carried['cable']['awg'], 22)
@@ -445,8 +451,11 @@ class TrayTests(AgentTestCase):
         self.assertEqual(
             [piece['piece'] for piece in resistor['pieces']], [f'{resistor["key"]}.0', f'{resistor["key"]}.1']
         )
-        # Nothing tells the size of the module, so it needs one.
-        self.assertNotIn('size_mm', module)
+        # Nothing tells the size of the module, so it counts as 10 by 10 mm, as on the page, until it gets one.
+        self.assertEqual((module['size_mm'], module['size_from']), ([10, 10, 3], 'unknown'))
+        self.assertEqual(
+            tray['fit'], {'placed': 0, 'pieces': 3, 'overlapping': [], 'over_edge': [], 'covered_percent': None}
+        )
         self.use(
             'set_part_tray',
             project_id=project,
@@ -456,6 +465,7 @@ class TrayTests(AgentTestCase):
         )
         tray = self.use('get_part_tray', project_id=project)
         self.assertEqual(tray['board'], {'shape': 'rectangle', 'width': 30, 'height': 20.5})
+        self.assertEqual((tray['fit']['placed'], tray['fit']['overlapping'], tray['fit']['over_edge']), (1, [], []))
         resistor, module = tray['parts']
         self.assertEqual(resistor['pieces'][0]['place'], [-5.5, 2, 90])
         self.assertEqual((module['size_mm'], module['size_from']), ([18, 12.5, 3], 'typed'))
@@ -466,14 +476,42 @@ class TrayTests(AgentTestCase):
         self.assertEqual(tray['parts'][0]['pieces'][0]['place'], [-5.5, 2, 90])
         self.use('set_part_tray', project_id=project, pieces=[{'piece': f'{resistor["key"]}.0', 'off_board': True}])
         self.assertNotIn('place', self.use('get_part_tray', project_id=project)['parts'][0]['pieces'][0])
+        # A second resistor on the first one overlaps it, and a module far out sticks out over the edge.
+        first, second = (piece['piece'] for piece in resistor['pieces'])
+        fit = self.use(
+            'set_part_tray',
+            project_id=project,
+            pieces=[
+                {'piece': first, 'x': 0, 'y': 0},
+                {'piece': second, 'x': 0.5, 'y': 0, 'turn': 90},
+                {'piece': f'{module["key"]}.0', 'x': 15, 'y': 0},
+            ],
+        )['fit']
+        self.assertEqual(fit['overlapping'], sorted([first, second]))
+        self.assertEqual(fit['over_edge'], [f'{module["key"]}.0'])
+        self.assertGreater(fit['covered_percent'], 15)
         for arguments, message in (
-            ({'pieces': [{'piece': '999.0', 'x': 1, 'y': 1}]}, 'has no 999.0'),
-            ({'pieces': [{'piece': f'{resistor["key"]}.5', 'x': 1, 'y': 1}]}, 'has no'),
+            ({'pieces': [{'piece': '999.0', 'x': 1, 'y': 1}]}, 'has no piece 999.0'),
+            ({'pieces': [{'piece': f'{resistor["key"]}.5', 'x': 1, 'y': 1}]}, 'has no piece'),
+            ({'pieces': [{'piece': f'{resistor["key"]}.x', 'x': 1, 'y': 1}]}, 'has no piece'),
+            ({'sizes': [{'key': f'{resistor["key"]}.0', 'width': 1, 'depth': 1, 'height': 1}]}, 'has no part'),
             ({'pieces': [{'piece': f'{resistor["key"]}.1'}]}, 'needs x and y'),
             ({'board': {'shape': 'rectangle', 'width': 2}}, 'between 5 and'),
         ):
             with self.subTest(arguments=arguments):
                 self.assertIn(message, self.use_wrongly('set_part_tray', project_id=project, **arguments))
+
+    def test_pieces_that_left_the_project_are_not_in_the_way(self):
+        self.add_part('R1', **RESISTOR)
+        project = self.use('create_project', name='Lamp', parts=[{'part': 'R1', 'quantity': 3}])['project_id']
+        (part,) = self.use('get_part_tray', project_id=project)['parts']
+        last = part['pieces'][2]['piece']
+        self.use('set_part_tray', project_id=project, pieces=[{'piece': last, 'x': 0, 'y': 0}])
+        (line,) = [row['line_id'] for row in self.use('get_project', project_id=project)['parts']]
+        self.use('change_project_part', project_id=project, line_id=line, quantity=1)
+        tray = self.use('set_part_tray', project_id=project, board={'shape': 'round', 'width': 40})
+        self.assertEqual(tray['board']['shape'], 'round')
+        self.assertEqual(tray['fit']['placed'], 0)
 
 
 class ProjectTests(AgentTestCase):

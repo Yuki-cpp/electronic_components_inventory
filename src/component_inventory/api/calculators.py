@@ -22,5 +22,7 @@ def show_calculator(kind):
     for choice in reply.get('choices', []):
         choice['parts'] = [describe_part(part) for part in choice['parts']]
     part = request.args.get('part', '')
-    reply['warnings'] = warn_about(kind, load_values(part), request.args) if part else []
+    # What a part cannot take is judged with the value that was worked out, such as the current of an LED.
+    entered = {**request.args, **({reply['solve']: reply['solved']['text']} if reply.get('solved') else {})}
+    reply['warnings'] = warn_about(kind, load_values(part), entered) if part else []
     return reply

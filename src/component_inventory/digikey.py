@@ -56,6 +56,7 @@ ORDERS_REFUSED_ACCOUNT = (
     'DigiKey did not allow reading orders. Open your app on developer.digikey.com, add the "Order Status" API to it, '
     'then sign out of DigiKey in Settings and in again.'
 )
+SIGN_IN_ENDED = 'The DigiKey account sign-in has ended. Sign in again in Settings.'
 # DigiKey stores sales order numbers in 32 bits.
 MAX_SALES_ORDER_ID = 2**31 - 1
 ORDER_PAGE_SIZE = 25
@@ -238,7 +239,7 @@ def refresh_user_token(client_id, client_secret, refresh_token):
             'grant_type': 'refresh_token',
             'refresh_token': refresh_token,
         },
-        'The DigiKey account sign-in has ended. Sign in again in Settings.',
+        SIGN_IN_ENDED,
     )
 
 
@@ -329,15 +330,27 @@ def find_order_lines(order_number, client_id, token, site, account_id='', signed
         headers['X-DIGIKEY-Account-Id'] = account_id
     refused = ORDERS_REFUSED_ACCOUNT if signed_in else ORDERS_REFUSED
     number = int(order_number)
-    sales_orders = []
+    can_search = signed_in or bool(account_id)
+    sales_orders, first_error = [], None
     # DigiKey refuses a sales order number that is too large instead of saying that it does not know it.
     if number <= MAX_SALES_ORDER_ID:
-        reply = call_api(
-            Request(f'{API_URL}/orderstatus/v4/salesorder/{number}', headers=headers), refused=refused, explain=True
-        )
+        try:
+            reply = call_api(
+                Request(f'{API_URL}/orderstatus/v4/salesorder/{number}', headers=headers), refused=refused, explain=True
+            )
+        except SupplierError as error:
+            # DigiKey may also refuse the number of a whole order like this, which the history can still find.
+            if not can_search:
+                raise
+            first_error, reply = error, {}
         sales_orders = [reply] if reply else []
-    if not sales_orders and (signed_in or account_id):
-        sales_orders = find_sales_orders(number, headers, refused)
+    if not sales_orders and can_search:
+        try:
+            sales_orders = find_sales_orders(number, headers, refused)
+        except SupplierError as error:
+            raise (first_error or error) from None
+        if not sales_orders and first_error:
+            raise first_error
     try:
         # The reply also holds names and addresses. Only the parts are kept.
         lines = [
@@ -373,15 +386,17 @@ def find_sales_orders(order_number, headers, refused, today=None):
             'EndDate': (today - timedelta(days=365 * year)).isoformat(),
             'PageSize': ORDER_PAGE_SIZE,
         }
+        seen = 0
         for page in range(1, ORDER_SEARCH_PAGES + 1):
             url = f'{API_URL}/orderstatus/v4/orders?{urlencode({**query, "PageNumber": page})}'
             reply = call_api(Request(url, headers=headers), refused=refused, explain=True)
             try:
                 orders = reply.get('Orders') or []
+                total = reply.get('TotalOrders')
                 for order in orders:
                     for sales_order in order.get('SalesOrders') or []:
-                        if sales_order.get('SalesOrderId') == order_number and sales_order.get('LineItems'):
-                            return [sales_order]
+                        if isinstance(sales_order, dict) and sales_order.get('SalesOrderId') == order_number:
+                            return [complete_sales_order(sales_order, headers, refused)]
                     if order.get('OrderNumber') == order_number:
                         return [
                             complete_sales_order(sales_order, headers, refused)
@@ -389,7 +404,9 @@ def find_sales_orders(order_number, headers, refused, today=None):
                         ]
             except (AttributeError, TypeError):
                 raise SupplierError('DigiKey sent an unexpected reply.') from None
-            if len(orders) < ORDER_PAGE_SIZE:
+            seen += len(orders)
+            # DigiKey may send fewer than were asked for, so the total counts when it says one.
+            if not orders or (seen >= total if isinstance(total, int) else len(orders) < ORDER_PAGE_SIZE):
                 break
     return []
 
@@ -404,7 +421,13 @@ def complete_sales_order(sales_order, headers, refused):
     if not isinstance(number, int):
         raise SupplierError('DigiKey sent an unexpected reply.')
     request = Request(f'{API_URL}/orderstatus/v4/salesorder/{number}', headers=headers)
-    return call_api(request, refused=refused, explain=True) or {}
+    found = call_api(request, refused=refused, explain=True)
+    if not found:
+        # Its lines would be missing from the import without a word.
+        raise SupplierError(
+            f'DigiKey did not send sales order {number} of this order. Try again later, or import its PDF.'
+        )
+    return found
 
 
 def call_api(request, refused=KEY_REFUSED, explain=False):

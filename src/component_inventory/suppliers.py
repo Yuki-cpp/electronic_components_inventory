@@ -42,11 +42,20 @@ class DigiKey:
         if get_setting('digikey_refresh_token'):
             try:
                 account = connect_digikey_account()
-            except SupplierError:
-                # The sign-in has ended. The app's key may still be allowed to read the order.
-                account = None
-            if account:
+            except SupplierError as error:
+                # Only an ended sign-in is worth trying without. Anything else would happen with the app's key too.
+                if str(error) != digikey.SIGN_IN_ENDED:
+                    raise
+            else:
                 return digikey.find_order_lines(order_number, *account, account_id=account_id, signed_in=True)
+            # The app's key may still be allowed to read the order, but if not, the user must know why.
+            try:
+                lines = digikey.find_order_lines(order_number, *self.connection, account_id=account_id)
+            except SupplierError as error:
+                raise SupplierError(f'{error} {digikey.SIGN_IN_ENDED}') from None
+            if not lines:
+                raise SupplierError(f'DigiKey found no order {order_number}. {digikey.SIGN_IN_ENDED}')
+            return lines
         return digikey.find_order_lines(order_number, *self.connection, account_id=account_id)
 
     @staticmethod

@@ -302,13 +302,17 @@ def solve(kind, form):
         if item.place
     }
     choices = find_choices(kind, model, target, values, form) if variable.place else []
-    of_size = f' of size {form.get("size", "").strip()}' if form.get('size', '').strip() else ''
     is_capacitor = variable.place.startswith('C')
-    problem = (
-        f'You have no {"capacitors" if is_capacitor else "resistors"}{of_size} in stock.'
-        if variable.place and not any(choice['is_stock'] for choice in choices)
-        else ''
-    )
+    # Only crystals choose capacitors by their size, as when choosing parts from the stock.
+    size = form.get('size', '').strip() if is_capacitor == (kind == 'crystal') else ''
+    of_size = f' of size {size}' if size else ''
+    kinds = 'capacitors' if is_capacitor else 'resistors'
+    if variable.place and not any(choice['is_stock'] for choice in choices):
+        problem = f'You have no {kinds}{of_size} in stock.'
+    elif variable.place and not any(choice['parts'] for choice in choices):
+        problem = f'Your {kinds}{of_size} near this value cannot take the power.'
+    else:
+        problem = ''
     return {
         'errors': [],
         'solve': target,
@@ -398,9 +402,11 @@ def find_choices(kind, model, target, values, form):
         choices.append(describe_choice(model, target, value, others, wanted, stock[value]))
     choices.sort(key=lambda choice: abs(choice['error']))
     best_standard = min(nearest(standard.singles[0], exact), key=lambda value: abs(value / exact - 1), default=None)
-    if best_standard and best_standard not in stock:
+    # Stock that cannot take the power is no reason not to buy the value.
+    usable = [choice for choice in choices if choice['parts']]
+    if best_standard and not any(choice['value'] == best_standard for choice in usable):
         choice = describe_choice(model, target, best_standard, others, wanted, [])
-        if not choices or abs(choice['error']) < abs(choices[0]['error']) - 0.05:
+        if not usable or abs(choice['error']) < abs(usable[0]['error']) - 0.05:
             choices.append(choice)
     return choices
 
@@ -419,7 +425,10 @@ def describe_choice(model, target, value, others, wanted, parts):
         output = 0
     circuit[model.goal] = output
     power = model.powers(circuit).get(variable.place) if output else None
-    usable = [part for part in parts if power is None or not part['power_w'] or float(part['power_w']) >= power]
+    usable = sorted(
+        (part for part in parts if power is None or not part['power_w'] or float(part['power_w']) >= power),
+        key=lambda part: (not part['power_w'], -part['quantity']),
+    )
     return {
         'text': value_text(variable.place, value),
         'value': value,
@@ -430,6 +439,6 @@ def describe_choice(model, target, value, others, wanted, parts):
         # Pieces whose rating is too low are left out, and the rest says that none can take it.
         'is_too_weak': bool(parts) and not usable,
         'is_unchecked': bool(usable) and not usable[0]['power_w'] and power is not None,
-        'parts': sorted(usable, key=lambda part: (not part['power_w'], -part['quantity'])),
+        'parts': usable,
         'search': None if parts else search_values(variable.place, value),
     }

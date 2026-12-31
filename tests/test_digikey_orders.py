@@ -144,6 +144,68 @@ class DigiKeyOrderTests(AppTestCase):
         fake.reply_token = refuse_renewal
         self.review('81000001')
         self.assertEqual(fake.sent('salesorder')[-1].headers['Authorization'], 'Bearer APP')
+        # When the app's key finds nothing, the user learns that the sign-in has ended.
+        self.app.extensions['digikey_account_token'].clear()
+        error = self.review('12345', 400)['error']
+        self.assertIn('found no order 12345', error)
+        self.assertIn('sign-in has ended', error)
+
+    def test_other_problems_of_the_sign_in_are_not_hidden(self):
+        fake = self.online(product=(404, {}))
+        self.connect()
+        self.sign_in()
+        self.app.extensions['digikey_account_token'].clear()
+        fake.replies['token'] = (429, {})
+        self.assertIn('request limit', self.review('81000001', 400)['error'])
+        self.assertEqual(fake.sent('salesorder'), [])
+
+    def test_a_refused_number_is_still_looked_for_in_the_history(self):
+        orders = [{'OrderNumber': 5551234, 'SalesOrders': [{'SalesOrderId': 81000003, 'LineItems': [line('Q1', 3)]}]}]
+        fake = FakeDigiKey(orders=orders, product=(404, {}))
+        answer = fake.reply_salesorder
+
+        def refuse_order_numbers(request):
+            if request.full_url.endswith('/5551234'):
+                return 400, {'ErrorDetails': 'Not a sales order.'}
+            return answer(request)
+
+        fake.reply_salesorder = refuse_order_numbers
+        with patch.object(web, 'urlopen', fake):
+            self.connect()
+            self.sign_in()
+            self.assertEqual(self.ordered(self.review('5551234')), [('Q1', '3')])
+            # A number that the history does not know either gets DigiKey's own reason.
+            fake.orders = []
+            self.assertIn('DigiKey says: Not a sales order.', self.review('5551234', 400)['error'])
+
+    def test_a_missing_sales_order_is_not_left_out_quietly(self):
+        fake = self.online(product=(404, {}))
+        answer = fake.reply_salesorder
+        fake.reply_salesorder = lambda request: (404, {}) if request.full_url.endswith('/81000002') else answer(request)
+        self.connect()
+        self.sign_in()
+        self.assertIn('did not send sales order 81000002', self.review('98765432101', 400)['error'])
+
+    def test_the_history_follows_the_total(self):
+        many = [
+            {'OrderNumber': 1000 + number, 'SalesOrders': [{'SalesOrderId': number + 1, 'LineItems': [line('X', 1)]}]}
+            for number in range(30)
+        ]
+        fake = FakeDigiKey(orders=many, product=(404, {}))
+        answer = fake.reply_orders
+
+        def ten_at_most(request):
+            reply = answer(request)
+            return {**reply, 'Orders': reply['Orders'][:10]}
+
+        fake.reply_orders = ten_at_most
+        with patch.object(web, 'urlopen', fake):
+            self.connect()
+            self.sign_in()
+            self.assertIn('found no order 99999999999', self.review('99999999999', 400)['error'])
+        # Fewer than asked for on a page does not end the search before the 30 orders that DigiKey counts: it goes on
+        # until a page is empty.
+        self.assertEqual(len(fake.sent('orders')), 3 * 3)
 
 
 class SearchDatesTests(unittest.TestCase):

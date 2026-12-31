@@ -227,7 +227,16 @@ FEATURES = {
                 False,
             ),
         ),
-        ('get_block_diagram', 'add_diagram_blocks', 'put_part_in_block', 'link_blocks'),
+        (
+            'get_block_diagram',
+            'add_diagram_blocks',
+            'put_part_in_block',
+            'link_blocks',
+            'change_diagram_block',
+            'change_diagram_line',
+            'take_part_out_of_block',
+            'remove_diagram_block',
+        ),
     ),
     'tray': Feature(
         '3D parts tray',
@@ -247,7 +256,7 @@ FEATURES = {
                 False,
             ),
         ),
-        (),
+        ('get_part_tray', 'set_part_tray'),
     ),
     'compare': Feature(
         'Project comparison',

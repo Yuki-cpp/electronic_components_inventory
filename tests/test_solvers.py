@@ -52,6 +52,22 @@ class SolverTests(AppTestCase):
         self.assertAlmostEqual(eighteen['error'], -2.597, 2)
         self.assertEqual(found['problem'], '')
 
+    def test_stock_that_cannot_take_the_power(self):
+        self.add_resistors('10', power_w='0.05')
+        found = self.solve('led', 'current', supply='5', forward='2', r='10')
+        self.assertEqual(found['solved']['text'], '300 mA')
+        found = self.solve('divider', 'r2', vin='12', vout='6', r1='10')
+        (weak,) = [choice for choice in found['choices'] if choice['is_stock']]
+        self.assertTrue(weak['is_too_weak'])
+        self.assertEqual(found['problem'], 'Your resistors near this value cannot take the power.')
+        # The same value to buy, which can take it.
+        self.assertIn('10 Ω', [choice['text'] for choice in found['choices'] if not choice['is_stock']])
+
+    def test_a_filter_capacitor_is_not_chosen_by_the_size_of_the_resistors(self):
+        self.add_part('C100n', **CAPACITOR)
+        found = self.solve('filter', 'c', frequency='1k', r='10k', size='0805')
+        self.assertEqual((found['problem'], found['choices'][0]['text']), ('', '0.1 μF'))
+
     def test_a_closer_standard_value_is_offered_to_buy(self):
         self.add_resistors('15k')
         found = self.solve('divider', 'r2', vin='5', vout='3.3', r1='10k')
