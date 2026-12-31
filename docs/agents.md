@@ -84,6 +84,10 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `add_project_parts` | Add parts to the parts list of a project. |
 | `change_project_part` | Change the quantity or the note of a part in a project, or replace it by another part of the inventory. |
 | `remove_project_part` | Remove a part from the parts list of a project. |
+| `get_block_diagram` | Get the block diagram of a project: its blocks, such as power or sensors, with the parts in each and how many are missing for one unit, the lines that the user drew between blocks, and which block supplies which. |
+| `add_diagram_blocks` | Add blocks to the block diagram of a project. |
+| `put_part_in_block` | Put a part of the project's parts list in a block of its diagram, with all pieces that are in no block yet. |
+| `link_blocks` | Draw a line between two blocks of a diagram, as a plan. |
 | `build_project` | Take the parts for a number of units of a project out of the stock, because the user has built it. Needs **May change the stock**. |
 | `get_project_plan` | Get what several projects need together from the stock, as when all of them are built: each part with needed, stock and missing. |
 | `refill_for_plan` | Put on the refill list what several projects together lack and is not on order yet. |

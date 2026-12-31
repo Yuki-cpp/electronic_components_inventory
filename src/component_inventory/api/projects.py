@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, request, send_file
 
+from ..blocks import fill_block, find_block, list_places, put_back, trim_blocks
 from ..connections import restore_line, save_of_line
 from ..database import get_db
 from ..forms import whole_number
@@ -265,7 +266,7 @@ def add_lines(project_id, form):
         raise ApiError(f'Add at most {MAX_LINES} parts at a time.')
     everything = find_components({})[0]
     components = {component['id']: component for component in everything}
-    lines = []
+    lines, blocks = [], []
     for row in rows:
         component_id, part_number = text_field(row, 'component_id'), text_field(row, 'part_number')
         component = module = None
@@ -281,11 +282,20 @@ def add_lines(project_id, form):
             component = next(iter(find_by_part_number(everything, part_number)), None)
         else:
             raise ApiError('Enter a part number.')
+        block_id = None
+        if text_field(row, 'block_id'):
+            block_id = whole_number(row['block_id'])
+            if find_block(project_id, block_id) is None:
+                raise ApiError('That block is no longer in the diagram.', status=404)
+        blocks.append(block_id)
         texts = part_number, text_field(row, 'description'), read_note(row)
         lines.append((component, *texts, read_quantity(row.get('quantity')), module))
     db = get_db()
     db.execute('BEGIN IMMEDIATE')
-    ids = [add_line(db, project_id, *line) for line in lines]
+    ids = [
+        fill_block(db, project_id, block_id, line) if block_id else add_line(db, project_id, *line)
+        for line, block_id in zip(lines, blocks, strict=True)
+    ]
     for line_id, row in zip(ids, rows, strict=True):
         if text_field(row, 'made_rail').isdecimal():
             # Undo after removing a part whose rail has stayed.
@@ -344,6 +354,7 @@ def restore_power(db, project_id, line_id, saved):
         owner, covered_by = (row.get(name) or line_id for name in ('line_id', 'covered_by'))
         if owner in lines and covered_by in lines and owner != covered_by:
             set_covered(db, owner, row['key'], covered_by)
+    put_back(db, project_id, line_id, saved.get('blocks'))
     restore_line(db, project_id, line_id, saved.get('connections'))
     params = saved.get('params')
     if isinstance(params, dict):
@@ -405,6 +416,7 @@ def change_line(project_id, line_id, form):
         f'UPDATE project_parts SET {", ".join(f"{column} = ?" for column in changes)} WHERE id = ?',
         (*changes.values(), line_id),
     )
+    trim_blocks(db, line_id)
     sync_rails(db, project_id)
     touch(db, project_id)
     db.commit()
@@ -443,6 +455,7 @@ def remove_part(project_id, line_id):
         for (owner, key), by in load_covered(project_id).items()
         if line_id in (owner, by)
     ]
+    blocks = list_places(db, line_id)
     connections = save_of_line(db, line_id)
     db.execute('DELETE FROM project_parts WHERE id = ?', (line_id,))
     touch(db, project_id)
@@ -460,6 +473,7 @@ def remove_part(project_id, line_id):
             'opted_in': opted_in,
             'skipped': skipped,
             'covers': covers,
+            'blocks': blocks,
             'connections': connections,
         },
     }

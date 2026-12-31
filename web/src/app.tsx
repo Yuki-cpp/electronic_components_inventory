@@ -14,6 +14,7 @@ import { BuildPage } from '@/pages/build'
 import { CalculatorsPage } from '@/pages/calculators'
 import { CatalogPage } from '@/pages/catalog'
 import { ConnectionsPage } from '@/pages/connections'
+import { DiagramPage } from '@/pages/diagram'
 import { HomePage } from '@/pages/home'
 import { ChoicesPage } from '@/pages/choices'
 import { ImportPage } from '@/pages/import'
@@ -118,6 +119,7 @@ function SignedIn() {
         <Route path="/projects/plan" element={<PlanPage />} />
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/build" element={<BuildPage />} />
+        <Route path="/projects/:id/diagram" element={<DiagramPage />} />
         <Route path="/projects/:id/power" element={<PowerPage />} />
         <Route path="/projects/:id/connections" element={<ConnectionsPage />} />
         <Route path="/projects/:id/companions" element={<ProjectCompanionsPage />} />

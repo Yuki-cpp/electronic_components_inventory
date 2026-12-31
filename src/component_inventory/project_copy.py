@@ -85,6 +85,17 @@ def copy_project(db, project_id, name):
                 part.pop('id', None)
                 part |= {'line_id': lines[part['line_id']], 'through_id': lines.get(part['through_id'])}
                 insert(db, table, {**part, 'connection_id': new_connection})
+    blocks = {}
+    for row in rows_of(db, 'project_blocks', 'project_id', project_id):
+        old = row.pop('id')
+        block = blocks[old] = insert(db, 'project_blocks', {**row, 'project_id': new_id})
+        for part in rows_of(db, 'block_parts', 'block_id', old):
+            insert(db, 'block_parts', {**part, 'block_id': block, 'line_id': lines[part['line_id']]})
+    for old in blocks:
+        for link in rows_of(db, 'block_links', 'from_block', old):
+            link.pop('id')
+            ends = {key: blocks[link[key]] for key in ('from_block', 'to_block')}
+            insert(db, 'block_links', {**link, **ends})
     for table in PROJECT_TABLES:
         for row in rows_of(db, table, 'project_id', project_id):
             row.pop('id', None)

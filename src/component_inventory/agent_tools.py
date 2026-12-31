@@ -14,6 +14,7 @@ from typing import NamedTuple
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
+from .api.blocks import add_blocks, add_link, move_pieces
 from .api.common import ApiError, is_yes, read_form
 from .api.connections import apply_fix, change_connection, delete_connection, new_connection, save_part
 from .api.connections import remove_part as take_off_connection
@@ -35,6 +36,8 @@ from .api.projects import (
     take_parts,
 )
 from .api.refill import add_item, look_up_prices
+from .blocks import KINDS as BLOCK_KINDS
+from .blocks import LINK_KINDS, list_blocks, list_links, list_power
 from .calculators import CALCULATORS
 from .calculators import calculate as run_calculator
 from .categories import show_category
@@ -1135,6 +1138,91 @@ def change_project_part(form, _agent):
     if field(form, 'part'):
         changes['component_id'] = find_part(field(form, 'part'))['id']
     return change_line(project_id(form), line_id(form), changes)
+
+
+@tool('Show the block diagram of a project', ['project_id'], is_reading=True, project_id=PROJECT)
+def get_block_diagram(form, _agent):
+    """Get the block diagram of a project: its blocks, such as power or sensors, with the parts in each and how many are
+    missing for one unit, the lines that the user drew between blocks, and which block supplies which. not_in_a_block
+    has the parts that are in none, or have pieces that are in none."""
+    found = project_id(form)
+    require_project(found)
+    lines = {line['id']: line for line in list_lines(found, 1)}
+    names = {block['id']: block['name'] for block in list_blocks(found)}
+    left = {key: line['quantity'] for key, line in lines.items()}
+
+    def describe_piece(line_id, quantity):
+        line = lines[line_id]
+        return without_empty(
+            {'line_id': line_id, 'part': line['part_number'], 'quantity': quantity, 'missing': line['missing']}
+        )
+
+    blocks = []
+    for block in list_blocks(found):
+        for part in block['parts']:
+            left[part['line_id']] -= part['quantity']
+        blocks.append({**block, 'parts': [describe_piece(**part) for part in block['parts']]})
+    return {
+        'blocks': blocks,
+        'lines': [
+            {'from': names[link['from_block']], 'to': names[link['to_block']]}
+            | without_empty({'kind': link['kind'], 'label': link['label']})
+            for link in list_links(found)
+        ],
+        'power': [
+            {'rail': row['name'], 'from': names[row['from_block']], 'to': names[row['to_block']]}
+            for row in list_power(found)
+        ],
+        'not_in_a_block': [describe_piece(key, quantity) for key, quantity in left.items() if quantity > 0],
+    }
+
+
+@tool(
+    'Add blocks to a diagram',
+    ['project_id', 'blocks'],
+    project_id=PROJECT,
+    blocks=rows(
+        'The blocks to add',
+        ('name',),
+        name=text('A short name, such as Power or Temperature sensor'),
+        kind=text('What it is, other if left out. It decides the picture and the color', enum=list(BLOCK_KINDS)),
+    ),
+)
+def add_diagram_blocks(form, _agent):
+    """Add blocks to the block diagram of a project. The app finds a free place for each, and the user can drag them.
+    Fill them with put_part_in_block and link them with link_blocks."""
+    return add_blocks(project_id(form), {'blocks': read_rows(form, 'blocks')})
+
+
+BLOCK = number('The id of the block, from get_block_diagram')
+
+
+@tool(
+    'Put a part in a block',
+    ['project_id', 'line_id', 'block_id'],
+    project_id=PROJECT,
+    line_id=LINE,
+    block_id=BLOCK,
+)
+def put_part_in_block(form, _agent):
+    """Put a part of the project's parts list in a block of its diagram, with all pieces that are in no block yet. Add
+    the part to the project first."""
+    block = whole_number(form['block_id'])
+    return move_pieces(project_id(form), block, {'line_id': str(line_id(form))})
+
+
+@tool(
+    'Draw a line between blocks',
+    ['project_id', 'from_block', 'to_block'],
+    project_id=PROJECT,
+    from_block=BLOCK,
+    to_block=BLOCK,
+    kind=text('What the line is, other if left out', enum=list(LINK_KINDS)),
+    label=text('A short name, such as Interrupt'),
+)
+def link_blocks(form, _agent):
+    """Draw a line between two blocks of a diagram, as a plan. Which block supplies which is drawn by itself."""
+    return add_link(project_id(form), form)
 
 
 @tool(
