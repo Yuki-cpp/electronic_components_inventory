@@ -126,6 +126,11 @@ class ReadinessTests(AgentTestCase):
         self.put('MCU', 'SENSOR')
         self.assertIn('Add a connection', self.states('connections')['chips']['text'])
         lines = {row['part']: row['line_id'] for row in self.use('get_project', project_id=self.project)['parts']}
+        self.use('set_project_connection', project_id=self.project, kind='uart', name='Serial')
+        state = self.states('connections')['addresses']
+        self.assertEqual(state['status'], 'not_needed')
+        self.assertIn('Not needed here', state['text'])
+        self.delete(f'projects/{self.project}/connections/1')
         made = self.use('set_project_connection', project_id=self.project, kind='i2c', name='Bus')
         for part, role in (('MCU', 'controller'), ('SENSOR', 'device')):
             self.use(

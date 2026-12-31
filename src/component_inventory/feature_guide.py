@@ -607,7 +607,10 @@ def as_tray_part(component):
 
 
 def state(status, text='', parts=(), go=None):
-    """status is ready, missing or unknown. go is the page of the project where it is put right, '' for its parts."""
+    """status is ready, missing, not_needed or unknown.
+
+    go is the page of the project where it is put right, '' for its parts.
+    """
     return {'status': status, 'text': text, 'parts': list(parts), 'go': go}
 
 
@@ -790,7 +793,11 @@ def check_connections(project_id):
         if short
         else state('ready'),
         'voltages': state('missing', 'Choose a rail for:', voltages, '/power') if voltages else state('ready'),
-        'addresses': state('missing', 'No address yet:', addresses, '/connections') if addresses else state('ready'),
+        'addresses': state('not_needed', 'Not needed here, since the project has no I²C bus.')
+        if all(connection['kind'] != 'i2c' for connection in connections)
+        else state('missing', 'No address yet:', addresses, '/connections')
+        if addresses
+        else state('ready'),
         'limits': state('missing', 'The usual limits count for:', limits) if limits else state('ready'),
     }
 

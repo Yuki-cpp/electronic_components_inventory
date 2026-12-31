@@ -1,5 +1,5 @@
 /** The help of a feature: how it works, what it needs, and what of that is still missing here. */
-import { ArrowRightIcon, CircleCheckIcon, CircleDashedIcon, CircleHelpIcon, ListChecksIcon, PencilIcon, TriangleAlertIcon } from 'lucide-react'
+import { ArrowRightIcon, CircleCheckIcon, CircleDashedIcon, CircleHelpIcon, CircleMinusIcon, ListChecksIcon, PencilIcon, TriangleAlertIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
@@ -122,6 +122,7 @@ function Mark({ need: { state, is_required } }: { need: FeatureNeed }) {
   if (state?.status === 'ready') return <CircleCheckIcon role="img" aria-label="Ready" className={cn(className, 'text-success')} />
   if (state?.status === 'missing' && is_required) return <TriangleAlertIcon role="img" aria-label="Missing" className={cn(className, 'text-warning')} />
   if (state?.status === 'missing') return <CircleDashedIcon role="img" aria-label="Not filled in" className={cn(className, 'text-muted-foreground')} />
+  if (state?.status === 'not_needed') return <CircleMinusIcon role="img" aria-label="Not needed here" className={cn(className, 'text-muted-foreground')} />
   return <ListChecksIcon aria-hidden className={cn(className, 'text-muted-foreground')} />
 }
 

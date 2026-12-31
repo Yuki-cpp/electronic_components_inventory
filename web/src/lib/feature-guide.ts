@@ -24,7 +24,7 @@ export interface FeatureNeed {
   is_required: boolean
   /** Null where the app cannot tell. */
   state: {
-    status: 'ready' | 'missing' | 'unknown'
+    status: 'ready' | 'missing' | 'not_needed' | 'unknown'
     text: string
     parts: LackingPart[]
     /** The page of the project where it is put right, empty for its parts. */

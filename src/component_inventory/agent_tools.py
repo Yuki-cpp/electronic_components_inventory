@@ -528,8 +528,9 @@ def get_feature_guide(form, _agent):
     """Get how the planning features work and what each needs: the power budget, trace widths, supply designer,
     connection check, pin planner, block diagram, 3D tray, project comparison, RC filter and the calculators for
     parts. With a feature it has the steps, each need with why, the datasheet values it uses with their meaning, and
-    the tools for it. With a project_id, each need has its status in that project (ready, missing, or unknown if the app
-    cannot tell) and the parts that lack something. needs_first are those without which it does not work."""
+    the tools for it. With a project_id, each need has its status in that project (ready, missing, not_needed,
+    or unknown if the app cannot tell) and the parts that lack something. needs_first are those without which it does
+    not work."""
     wanted, project = field(form, 'feature'), None
     if wanted and wanted not in FEATURES:
         raise ToolError(f'feature must be one of {", ".join(FEATURES)}.')
