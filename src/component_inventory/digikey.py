@@ -345,11 +345,8 @@ def find_order_lines(order_number, client_id, token, site, account_id='', signed
             first_error, reply = error, {}
         sales_orders = [reply] if reply else []
     if not sales_orders and can_search:
-        try:
-            sales_orders = find_sales_orders(number, headers, refused)
-        except SupplierError:
-            # What went wrong while searching is the real problem, not that the number is no sales order.
-            raise
+        # A search error is the real problem, not that the number is no sales order, so it is raised as is.
+        sales_orders = find_sales_orders(number, headers, refused)
         if not sales_orders and first_error:
             raise first_error
     try:

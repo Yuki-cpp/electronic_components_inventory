@@ -712,7 +712,7 @@
   --ring: var(--pad);
   --success: #8ce8aa;
   --warning: #ffd27a;
-  --destructive: #ffb8af;
+  --destructive: #ffc6bf;
   background-color: var(--mask);
   color: var(--silk);
   border-color: color-mix(in oklab, var(--mask) 70%, black);
@@ -1083,8 +1083,8 @@
   --muted: #e2e4e7;
   --muted-foreground: #4b5057;
   --success: #1f6b34;
-  --warning: #8a4200;
-  --destructive: #b42318;
+  --warning: #7a3a00;
+  --destructive: #9f1d14;
   --secondary: #2f3338;
   --secondary-foreground: #f1f3f5;
   --accent: #e3e6ea;
