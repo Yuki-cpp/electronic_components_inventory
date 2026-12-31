@@ -607,7 +607,7 @@ test('a look has several colors, and each look remembers its own', async ({ page
 test('every look can be chosen, stays after a reload, and has a preview', async ({ page, open }) => {
   await open('/settings#appearance')
   const looks = page.getByRole('radiogroup', { name: 'Look' }).getByRole('radio')
-  await expect(looks).toHaveCount(12)
+  await expect(looks).toHaveCount(17)
   for (const [label, name] of [['Sketch', 'sketch'], ['Retro desktop', 'retro']]) {
     await looks.filter({ hasText: label }).click()
     await expect(page.locator('html')).toHaveAttribute('data-look', name)
