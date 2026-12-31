@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, Empty, LoadingRows, OutLink, Page, PageHeader, Problem, Spinner } from '@/components/common'
+import { HelpButton, MissingNotice } from '@/components/feature-guide'
 import { LabeledField } from '@/components/part-fields'
 import { ProjectForm } from '@/components/project-form'
 import { colorsOf, SupplyTree, TinyTree } from '@/components/supply-tree'
@@ -38,13 +39,19 @@ import { count, joinNames, partUrl } from '@/lib/text'
 
 export function SupplyDesignerPage() {
   const { id } = useParams()
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ['supply-designer', 'start', id ?? ''],
     queryFn: ({ signal }) => request<Start>('supply-designer', { query: { project: id }, signal }),
     // What was typed since must not be replaced when the window gets the focus again.
     staleTime: Infinity,
     gcTime: 0,
   })
+  const [version, setVersion] = useState(0)
+  // Values that were just filled in can say which voltages the project needs.
+  const takeOver = async () => {
+    const found = await refetch()
+    if (found.data !== data) setVersion((old) => old + 1)
+  }
   const back = id ? { to: `/projects/${id}/power`, text: `Power of ${data?.project?.name ?? 'the project'}` } : { to: '/projects', text: 'Projects' }
   return (
     <Page>
@@ -54,10 +61,13 @@ export function SupplyDesignerPage() {
       <PageHeader
         title="Supply designer"
         text="Say what powers it and which voltages you need. The app draws several ways to make them, with your own regulators first, and compares heat, battery life and cost."
-      />
+      >
+        <HelpButton feature="supply" project={id} />
+      </PageHeader>
+      <MissingNotice feature="supply" project={id} onFilled={takeOver} />
       <Problem error={error} />
       {!data && !error && <LoadingRows rows={4} label="Loading the supply designer" />}
-      {data && <Designer key={id ?? ''} project={id} start={data} />}
+      {data && <Designer key={`${id ?? ''} ${version}`} project={id} start={data} />}
     </Page>
   )
 }

@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
 import { ChipForm, ConnectionForm } from '@/components/connection-forms'
+import { HelpButton, MissingNotice } from '@/components/feature-guide'
 import { ProjectNav } from '@/components/project-nav'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -55,6 +56,7 @@ function Overview({ project, data }: { project: string; data: Connections }) {
         title={`Connections of ${data.name}`}
         text="Say which chips talk to each other. The app checks their addresses and voltages, and suggests what helps from your stock."
       >
+        <HelpButton feature="connections" project={project} />
         {data.connections.length > 0 && (
           <Button className="pointer-coarse:h-11" onClick={() => setIsAdding(true)}>
             <PlusIcon /> Add a connection
@@ -62,6 +64,7 @@ function Overview({ project, data }: { project: string; data: Connections }) {
         )}
       </PageHeader>
       <ProjectNav project={project} counts={{ Connections: countTroubles(data.connections) }} />
+      {data.connections.length > 0 && <MissingNotice feature="connections" project={project} />}
       {data.connections.map((connection) => (
         <ConnectionCard key={connection.id} project={project} data={data} connection={connection} />
       ))}

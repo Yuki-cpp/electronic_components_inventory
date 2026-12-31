@@ -10,8 +10,10 @@ import { FieldDescription } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
+import { mergeUses } from '@/lib/feature-guide'
 import { useChange } from '@/lib/queries'
-import type { DatasheetValue, Part, PartData, PartKind } from '@/lib/types'
+import { joinNames } from '@/lib/text'
+import type { DatasheetValue, Part, PartData, PartKind, ValueUse } from '@/lib/types'
 
 type Saved = Pick<DatasheetValue, 'name' | 'text' | 'input'>
 
@@ -24,7 +26,7 @@ export function PartValuesForm({ part, data, onClose }: {
   return (
     <ValuesForm
       title={`Datasheet values of ${part.id}`}
-      text="Leave empty what the datasheet does not say. Give the unit, such as 20 mA."
+      text="Every field is optional. Below each, you see what it means and which features need it. Give the unit, such as 20 mA."
       hint="These values are a guess from the description. Check them before you save."
       path="part/values"
       query={{ id: part.id }}
@@ -68,6 +70,7 @@ export function ValuesForm({ title, text, hint, path, query, kind: first, kinds,
       },
     },
   )
+  const chosen = kinds.find(({ key }) => key === kind)
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl" onInteractOutside={(event) => event.preventDefault()}>
@@ -100,8 +103,9 @@ export function ValuesForm({ title, text, hint, path, query, kind: first, kinds,
               )}
             </LabeledField>
           )}
-          <div className="grid items-start gap-5 sm:grid-cols-2">
-            {kinds.find(({ key }) => key === kind)?.fields.map(({ name, label, example, hint, choices }) => (
+          {chosen?.note && <p className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">{chosen.note}</p>}
+          <div className="grid items-start gap-x-5 gap-y-6 sm:grid-cols-2">
+            {chosen?.fields.map(({ name, label, example, hint, choices, meaning, uses }) => (
               <LabeledField key={name} label={label}>
                 {(id) => (
                   <>
@@ -123,7 +127,8 @@ export function ValuesForm({ title, text, hint, path, query, kind: first, kinds,
                         onChange={(event) => setValues({ ...values, [name]: event.target.value })}
                       />
                     )}
-                    {hint && <FieldDescription className="text-xs">{hint}</FieldDescription>}
+                    {(meaning || hint) && <FieldDescription className="text-xs">{[meaning, hint].filter(Boolean).join(' ')}</FieldDescription>}
+                    {!!uses?.length && <Uses uses={uses} />}
                   </>
                 )}
               </LabeledField>
@@ -142,3 +147,17 @@ export function ValuesForm({ title, text, hint, path, query, kind: first, kinds,
     </Dialog>
   )
 }
+
+/** Which features use a value. Those that cannot do without it stand out. */
+const Uses = ({ uses }: { uses: ValueUse[] }) => (
+  <ul aria-label="Used by" className="space-y-0.5 text-xs text-muted-foreground">
+    {mergeUses(uses).map(({ titles, text, isRequired }) => (
+      <li key={`${isRequired} ${text}`}>
+        <b className={isRequired ? 'font-semibold text-primary' : 'font-medium text-foreground'}>
+          {isRequired ? 'Needed for' : 'Helps'} {joinNames(titles.map((title) => title.toLowerCase().replace(/^rc /, 'RC ')))}
+        </b>
+        : {text}
+      </li>
+    ))}
+  </ul>
+)

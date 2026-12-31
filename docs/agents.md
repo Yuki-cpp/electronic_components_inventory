@@ -65,6 +65,12 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `set_companion_parts` | List the parts that a part needs around it according to its datasheet: the capacitors, inductor and diode of a regulator, or the decoupling capacitors, pull-ups and crystal of a microcontroller. |
 | `get_companion_parts` | Get the parts that a part needs around it, such as the capacitors of a regulator, and which parts in stock suit each. |
 
+### Help
+
+| Tool | What it does |
+|---|---|
+| `get_feature_guide` | Get how the planning features work and what each needs: the power budget, trace widths, supply designer, connection check, pin planner, block diagram, 3D tray, project comparison, RC filter and the calculators for parts. For a project, it also tells what is still missing and for which parts. |
+
 ### Calculators
 
 | Tool | What it does |

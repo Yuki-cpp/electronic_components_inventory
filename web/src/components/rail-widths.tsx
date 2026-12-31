@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router'
 
 import { LoadingRows, Problem } from '@/components/common'
 import { WIDTH } from '@/components/conductor-finder'
+import { HelpButton } from '@/components/feature-guide'
 import { SavedInput } from '@/components/saved-input'
 import { Button } from '@/components/ui/button'
 import { WidthOptionFields } from '@/components/width-options'
@@ -31,13 +32,16 @@ export function RailWidths({ project }: { project: string }) {
   }, [isReady, hash])
   return (
     <section ref={section} id={WIDTHS_ANCHOR} aria-label="Trace and wire width" className="scroll-mt-4 space-y-3">
-      <div className="space-y-1">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0 flex-1 basis-72 space-y-1">
         <h2 className="flex items-center gap-2 font-semibold">
           <RulerIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden /> Trace and wire width
         </h2>
         <p className="text-sm text-muted-foreground">
           What each rail needs with everything on it active at once, up to where it splits. Enter a length to see the voltage lost on the way.
         </p>
+      </div>
+        <HelpButton feature="widths" project={project} />
       </div>
       <Problem error={error} />
       {!data && !error && <LoadingRows rows={2} label="Working out the widths" />}

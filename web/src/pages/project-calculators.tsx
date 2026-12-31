@@ -3,6 +3,7 @@ import { ArrowLeftIcon, ArrowRightIcon, CalculatorIcon } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 
 import { Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
+import { HelpButton } from '@/components/feature-guide'
 import { ProjectNav } from '@/components/project-nav'
 import { WIDTHS_ANCHOR } from '@/components/rail-widths'
 import { usePower, type Load, type PowerBudget } from '@/lib/power'
@@ -59,7 +60,9 @@ export function ProjectCalculatorsPage() {
       <PageHeader
         title={`Calculators for ${power.data?.name ?? 'the project'}`}
         text="The parts of this project that need a value worked out, with what the project already knows filled in."
-      />
+      >
+        <HelpButton feature="calculators" project={id} />
+      </PageHeader>
       <ProjectNav project={id} />
       <Problem error={power.error ?? usable.error} />
       {isLoading && !power.error && !usable.error && <LoadingRows label="Looking at its parts" />}

@@ -81,6 +81,10 @@ Besides its parts, a project's page has:
 are explained in [Power](power.md), [Connections](connections.md), [Companion parts](calculators.md#companion-parts) and
 [Calculators](calculators.md#from-a-project).
 
+**How it works**, at the top of each of these pages, explains it step by step. It also lists what the page needs, and marks what
+your project already has. While something is missing that the page cannot do without, a notice names it with the parts it is
+about. Press a part there to fill in its datasheet values, or to go where its symbol or its power profile is added.
+
 ## Plan the pins
 
 ![The pins of a microcontroller, with what each does and one that is used twice](screenshots/project-pins.png)

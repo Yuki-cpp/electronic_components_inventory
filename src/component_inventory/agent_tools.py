@@ -52,6 +52,7 @@ from .connections import BUS_ROLES, SIGNAL_ROLES, look_at_project
 from .connections import KINDS as CONNECTIONS
 from .database import get_db
 from .exchange import export_parts as save_parts
+from .feature_guide import FEATURES, MEANINGS, guide, missing_values, part_readiness
 from .forms import whole_number
 from .import_history import list_orders as find_orders
 from .part_data import (
@@ -115,6 +116,8 @@ INSTRUCTIONS = (
     'and prefer what is in stock. Values can be searched the way they are written, such as 100nF, 4k7 or 10uH. '
     'Parts can have datasheet values, for the calculators, and companion parts that they need around them. When these '
     'are missing, you can fill them in from the datasheet, but never from memory. '
+    'get_feature_guide explains how each planning feature works, what it needs and what a project still lacks for it. '
+    'Look there first when something seems empty or unknown, and before you fill in values. '
     'A part or a project can also have a power profile: its inputs and what each draws, the rails its outputs make, '
     'parameters that each project sets, and a script. Its fields hold values or formulas, so a project works out its '
     'power budget and the companions of its parts by itself. '
@@ -406,7 +409,8 @@ def search_parts(form, _agent):
 @tool('Show a part', ['part'], is_reading=True, part=PART)
 def get_part(form, _agent):
     """Get everything about one part: specifications, custom fields, datasheet link and values, the projects that use
-    it, the history of its stock, and what could replace it if it runs out. needs_companion_parts is how many
+    it, the history of its stock, and what could replace it if it runs out. readiness tells for each planning feature
+    whether the part has what it needs, or what is missing. needs_companion_parts is how many
     get_companion_parts lists."""
     component = add_related_data([find_part(field(form, 'part'))])[0]
     changes = [
@@ -430,6 +434,10 @@ def get_part(form, _agent):
                 'datasheet_url': component['datasheet_url'],
                 'can_read_datasheet': component['has_datasheet'],
                 'datasheet_values': describe_data(load_values(component['id'])),
+                'readiness': {
+                    row['title']: 'ready' if row['is_ready'] else row['text']
+                    for row in part_readiness(component, load_values(component['id']))
+                },
                 'needs_companion_parts': len(load_companions(component['id'])),
                 'kicad_files': sorted(component['cad']),
                 'projects': list_projects_with(component['id']),
@@ -511,6 +519,80 @@ PAGE = number('The page of the PDF, counted from 1', minimum=1)
 
 
 @tool(
+    'Explain a feature',
+    is_reading=True,
+    feature=text('Only this feature, with every detail. Without it, all are listed in short', enum=list(FEATURES)),
+    project_id=number('A project, from list_projects, to also see what it has and lacks for the feature'),
+)
+def get_feature_guide(form, _agent):
+    """Get how the planning features work and what each needs: the power budget, trace widths, supply designer,
+    connection check, pin planner, block diagram, 3D tray, project comparison, RC filter and the calculators for
+    parts. With a feature it has the steps, each need with why, the datasheet values it uses with their meaning, and
+    the tools for it. With a project_id, each need has its status in that project (ready, missing, or unknown if the app
+    cannot tell) and the parts that lack something. needs_first are those without which it does not work."""
+    wanted, project = field(form, 'feature'), None
+    if wanted and wanted not in FEATURES:
+        raise ToolError(f'feature must be one of {", ".join(FEATURES)}.')
+    if 'project_id' in form:
+        project = project_id(form)
+        require_project(project)
+    if wanted:
+        return explain_feature(wanted, project)
+    return {'features': [sum_up_feature(key, project) for key in FEATURES]}
+
+
+def sum_up_feature(key, project):
+    found = guide(key, project)
+    lacking = [need for need in found['needs'] if need['is_required'] and need['state']]
+    return {
+        'feature': key,
+        'title': found['title'],
+        'purpose': found['purpose'],
+        'needs_first': [need['label'] for need in found['needs'] if need['is_required']],
+        **without_empty({'missing': [show_state(need) for need in lacking if need['state']['status'] == 'missing']}),
+    }
+
+
+def show_state(need):
+    parts = [
+        without_empty({'part': row['name'], 'lacks': row['text'], 'is_in_inventory': bool(row['component_id'])})
+        for row in need['state']['parts']
+    ]
+    return without_empty({'need': need['label'], 'detail': need['state']['text'], 'parts': parts})
+
+
+def explain_feature(key, project):
+    found = guide(key, project)
+    needs = [
+        {
+            'need': need['label'],
+            'is_required': need['is_required'],
+            'why': need['text'],
+            **({'status': need['state']['status'], **show_state(need)} if need['state'] else {}),
+        }
+        for need in found['needs']
+    ]
+    values = {
+        row['label']: [
+            {
+                'name': value['name'],
+                'is_required': value['is_required'],
+                'means': f'{value["label"]}. {MEANINGS[value["name"]].text}',
+                'used_for': value['text'],
+            }
+            for value in row['values']
+        ]
+        for row in found['values']
+    }
+    return {
+        'feature': key,
+        **{name: found[name] for name in ('title', 'purpose', 'steps')},
+        'needs': needs,
+        **without_empty({'datasheet_values': values, 'tools': list(FEATURES[key].tools)}),
+    }
+
+
+@tool(
     'List datasheet values',
     is_reading=True,
     kind=text('Only this kind of part', enum=list(KINDS)),
@@ -521,8 +603,10 @@ PAGE = number('The page of the PDF, counted from 1', minimum=1)
 )
 def list_datasheet_values(form, _agent):
     """List the LEDs, voltage regulators, crystals and chips of the inventory with the values that are filled in from
-    their datasheets, the names of those that are missing, and how many companion parts each lists. Use it to find what
-    set_datasheet_values and set_companion_parts could fill in. Not every part has every value."""
+    their datasheets, the names of those that are missing, and how many companion parts each lists. needed_for has the
+    missing ones that a feature cannot do without, so fill those in first. get_feature_guide tells what each value
+    means. Use it to find what set_datasheet_values and set_companion_parts could fill in. Not every part has every
+    value."""
     wanted, everything = field(form, 'kind'), load_values()
     if wanted and wanted not in KINDS:
         raise ToolError(f'kind must be one of {", ".join(KINDS)}.')
@@ -546,6 +630,15 @@ def list_datasheet_values(form, _agent):
                 'can_read_datasheet': component['has_datasheet'],
                 **without_empty({'datasheet_url': component['datasheet_url'], 'values': describe_data(values)}),
                 'missing': missing,
+                **without_empty(
+                    {
+                        'needed_for': {
+                            FEATURES[feature].title: names
+                            for feature, names in missing_values(kind, values, component).items()
+                            if names
+                        }
+                    }
+                ),
                 'companion_parts': count,
             }
         )

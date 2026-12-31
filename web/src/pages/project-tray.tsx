@@ -7,6 +7,7 @@ import { Link, useParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { Empty, Loading, LoadingRows, Page, PageHeader, Problem, Segmented } from '@/components/common'
+import { HelpButton } from '@/components/feature-guide'
 import { ProjectNav } from '@/components/project-nav'
 import { Millimeters } from '@/components/tray/millimeters'
 import { VIEWS, type Mark, type ShownPiece, type View } from '@/components/tray/scene'
@@ -66,7 +67,9 @@ export default function ProjectTrayPage() {
       <PageHeader
         title={`3D tray of ${data?.name ?? 'the project'}`}
         text="The parts of one unit at their true size. Drag them onto the board to see whether they would fit, long before you draw a layout."
-      />
+      >
+        <HelpButton feature="tray" project={id} />
+      </PageHeader>
       <ProjectNav project={id} />
       {data ? (
         data.parts.length ? (

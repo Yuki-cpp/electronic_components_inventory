@@ -358,7 +358,36 @@ export interface DatasheetValue extends Origin {
 export interface PartKind {
   key: string
   label: string
-  fields: { name: string; label: string; example: string; hint: string; choices: { value: string; label: string }[] }[]
+  /** What to know before filling them in. Projects have none. */
+  note?: string
+  fields: {
+    name: string
+    label: string
+    example: string
+    hint: string
+    choices: { value: string; label: string }[]
+    /** What it is, in plain words. */
+    meaning?: string
+    uses?: ValueUse[]
+  }[]
+}
+
+/** What a feature does with a datasheet value. */
+export interface ValueUse {
+  feature: string
+  title: string
+  is_required: boolean
+  text: string
+}
+
+/** Whether a part has what a feature needs from it. */
+export interface Readiness {
+  feature: string
+  title: string
+  is_ready: boolean
+  text: string
+  /** Where that is filled in. */
+  go: 'values' | 'profile' | 'files'
 }
 
 /** A part that another one needs around it, with the parts in stock that suit it, best first. */
@@ -383,6 +412,7 @@ export interface PartData {
   kind: string
   kinds: PartKind[]
   values: DatasheetValue[]
+  readiness: Readiness[]
   /** What the description says, while there are no values. */
   suggested: Record<string, string>
   companions: Companion[]

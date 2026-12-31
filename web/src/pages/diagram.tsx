@@ -11,6 +11,7 @@ import { CompanionOffer, useAddParts, type Offer } from '@/components/companion-
 import { BLOCK_KINDS, DiagramCanvas, type Dragged, type Selection } from '@/components/diagram-canvas'
 import { LinkDialog } from '@/components/diagram-link'
 import { BlockPanel, PartSource, WirePanel } from '@/components/diagram-panel'
+import { HelpButton } from '@/components/feature-guide'
 import { ProjectNav } from '@/components/project-nav'
 import { QuantityInput } from '@/components/quantity-input'
 import { Button } from '@/components/ui/button'
@@ -50,7 +51,9 @@ export function DiagramPage() {
       </Link>
       {project.data && (
         <>
-          <PageHeader title={project.data.project.name} text="Drop parts on the blocks to fill the parts list. A block turns green when you have everything for it." />
+          <PageHeader title={project.data.project.name} text="Drop parts on the blocks to fill the parts list. A block turns green when you have everything for it.">
+            <HelpButton feature="diagram" project={id} />
+          </PageHeader>
           <ProjectNav project={id} />
         </>
       )}

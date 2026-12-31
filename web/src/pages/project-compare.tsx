@@ -6,6 +6,7 @@ import { useId, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { Empty, LoadingRows, Page, PageHeader, Problem, Spinner } from '@/components/common'
+import { HelpButton } from '@/components/feature-guide'
 import { StatusBadge } from '@/components/project-marks'
 import { QuantityInput } from '@/components/quantity-input'
 import { Badge } from '@/components/ui/badge'
@@ -69,7 +70,9 @@ export function ProjectComparePage() {
       <Link to="/projects" className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeftIcon className="size-4" aria-hidden /> All projects
       </Link>
-      <PageHeader title="Compare projects" text="Two versions of a project, or any two projects, side by side: their parts, cost, heat and battery life." />
+      <PageHeader title="Compare projects" text="Two versions of a project, or any two projects, side by side: their parts, cost, heat and battery life.">
+        <HelpButton feature="compare" />
+      </PageHeader>
       <Problem error={projects.error ?? other.error} />
       {projects.data && names.length < 2 ? (
         <Empty icon={ColumnsIcon} title="There is only one project to compare">

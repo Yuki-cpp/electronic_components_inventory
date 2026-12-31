@@ -327,6 +327,7 @@ class ReadingTests(AgentTestCase):
             'get_power_flow': {'project_id': project},
             'get_project_connections': {'project_id': project},
             'get_pin_plan': {'project_id': project},
+            'get_feature_guide': {'feature': 'power', 'project_id': project},
             'calculate_trace_width': {'current': '1 A'},
             'get_trace_widths': {'project_id': project},
             'get_project_plan': {'projects': [{'id': project, 'units': 2}]},

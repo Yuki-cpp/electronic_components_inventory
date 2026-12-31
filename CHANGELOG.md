@@ -15,6 +15,13 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Help for the planning features:** the power budget, trace width, supply designer, connections, pins, diagram, 3D tray, project
+  comparison and the calculators have a **How it works** button. It explains the feature step by step, lists what it needs and
+  marks what your project already has. On the pages that cannot work yet, a notice says what is still missing and for which
+  parts, and opens the right form there.
+- **Datasheet values explain themselves:** each field says in plain words what it is, where the datasheet has it, and which
+  features need it or get better with it. Below the values, a part shows which features it is ready for and what the others lack.
+  Agents get the same with `get_feature_guide`, and `get_part` and `list_datasheet_values` say what is missing for what.
 - **Connection check:** on the new **Connections** tab of a project, say which chips talk to each other over I²C, SPI, a UART or
   other signals. The app draws each bus and finds I²C addresses that clash, chips that get more voltage than they can take or
   too little to read, and missing or unsuitable pull-up resistors. It suggests free addresses, and level shifters, multiplexers

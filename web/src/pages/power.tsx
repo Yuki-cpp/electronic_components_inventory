@@ -21,6 +21,7 @@ import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
 import { AddParts } from '@/components/project-add'
+import { HelpButton, MissingNotice } from '@/components/feature-guide'
 import { PowerFlowSection } from '@/components/power-flow'
 import { ProjectNav } from '@/components/project-nav'
 import { RailForm } from '@/components/rail-form'
@@ -82,6 +83,7 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
   return (
     <>
       <PageHeader title={`Power of ${data.name}`} text="What one unit draws from each supply, and how long a battery lasts. Parts with a power profile fill most of it in by themselves.">
+        <HelpButton feature="power" project={project} />
         <Button asChild variant="outline" className="pointer-coarse:h-11">
           <Link to={`/projects/${project}/supply-designer`}>
             <WaypointsIcon /> Design the supply
@@ -95,6 +97,7 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
       </PageHeader>
       <ProjectNav project={project} counts={{ Power: data.checks.length }} />
       <Problem error={data.problems.length ? data.problems : null} />
+      <MissingNotice feature="power" project={project} />
       {rails.length > 0 && <Connect project={project} loads={loads} />}
       {rails.length > 0 && <Checks checks={data.checks} />}
       {rails.length ? (

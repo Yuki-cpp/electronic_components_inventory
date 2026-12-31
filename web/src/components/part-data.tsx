@@ -1,5 +1,5 @@
 /** In a part's details: what its datasheet says, and the parts that it needs around it. */
-import { CalculatorIcon, CheckIcon, PencilIcon, PlugIcon, PlugZapIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { ArrowRightIcon, CalculatorIcon, CheckIcon, CircleCheckIcon, CircleDashedIcon, PencilIcon, PlugIcon, PlugZapIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -17,8 +17,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
 import { useProfile } from '@/lib/profiles'
 import { useChange, usePartData } from '@/lib/queries'
+import { placeUrl } from '@/lib/feature-guide'
 import { calculatorUrl, joinNames } from '@/lib/text'
-import type { Companion, Origin, Part, PartData } from '@/lib/types'
+import type { Companion, Origin, Part, PartData, Readiness } from '@/lib/types'
 
 const CALCULATORS: Record<string, { type: string; label: string }> = {
   led: { type: 'led', label: 'Calculate its resistor' },
@@ -53,7 +54,7 @@ export function ProjectSections({ part }: { part: Part }) {
 
 const Waiting = ({ error }: { error: unknown }) => (error ? <Problem error={error} /> : <LoadingRows rows={2} />)
 
-function Values({ part, data: { kind, kinds, values, suggested } }: { part: Part; data: PartData }) {
+function Values({ part, data: { kind, kinds, values, suggested, readiness } }: { part: Part; data: PartData }) {
   const [isEditing, setIsEditing] = useState(false)
   const has = (name: string) => values.some((value) => value.name === name)
   // The output of a regulator for one voltage cannot be set.
@@ -75,7 +76,7 @@ function Values({ part, data: { kind, kinds, values, suggested } }: { part: Part
         </dl>
       ) : (
         <p className="text-sm text-muted-foreground">
-          None yet. The calculators use them. Fill them in yourself, or ask an AI agent to read the datasheet.
+          None yet. The calculators and the pages of a project work with them. Fill them in yourself, or ask an AI agent to read the datasheet.
         </p>
       )}
       <div className="flex flex-wrap gap-2">
@@ -90,10 +91,47 @@ function Values({ part, data: { kind, kinds, values, suggested } }: { part: Part
           </Button>
         )}
       </div>
+      <ReadyFor part={part} readiness={readiness} onFill={() => setIsEditing(true)} />
       {isEditing && (
         <PartValuesForm part={part} data={{ kind, kinds, values, suggested }} onClose={() => setIsEditing(false)} />
       )}
     </>
+  )
+}
+
+/** Which features can work with this part, and what the others still need from it. */
+function ReadyFor({ part, readiness, onFill }: { part: Part; readiness: Readiness[]; onFill: () => void }) {
+  if (!readiness.length) return null
+  return (
+    <section aria-label="Ready for" className="space-y-2 border-t pt-4 text-sm">
+      <h3 className="font-medium">What this part is ready for</h3>
+      <ul className="space-y-2">
+        {readiness.map(({ feature, title, is_ready, text, go }) => (
+          <li key={feature} className="flex items-start gap-2">
+            {is_ready ? (
+              <CircleCheckIcon role="img" aria-label="Ready" className="mt-0.5 size-4 shrink-0 text-success" />
+            ) : (
+              <CircleDashedIcon role="img" aria-label="Not yet" className="mt-0.5 size-4 shrink-0 text-warning" />
+            )}
+            <div className="min-w-0 flex-1">
+              <span className="font-medium">{title}</span> <span className="text-muted-foreground">{text}</span>
+            </div>
+            {!is_ready &&
+              (go === 'values' ? (
+                <Button variant="ghost" size="sm" className="-my-1 pointer-coarse:h-10" onClick={onFill} aria-label={`Fill in for ${title}`}>
+                  Fill in
+                </Button>
+              ) : (
+                <Button asChild variant="ghost" size="sm" className="-my-1 pointer-coarse:h-10">
+                  <Link to={placeUrl({ component_id: part.id, go })!} aria-label={`${go === 'files' ? 'Add files' : 'Power profile'} for ${title}`}>
+                    {go === 'files' ? 'Add files' : 'Profile'} <ArrowRightIcon />
+                  </Link>
+                </Button>
+              ))}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

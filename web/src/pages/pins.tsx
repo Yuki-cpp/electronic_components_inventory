@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import { Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
+import { HelpButton, MissingNotice } from '@/components/feature-guide'
 import Drawing from '@/components/previews/drawing'
 import { ProjectNav } from '@/components/project-nav'
 import { Button } from '@/components/ui/button'
@@ -39,10 +40,13 @@ export default function PinsPage() {
       <PageHeader
         title={`Pins of ${name}`}
         text="Click a pin of a chip and say what it does. A pin that is used twice is marked, before you find out on the board."
-      />
+      >
+        <HelpButton feature="pins" project={id} />
+      </PageHeader>
       <ProjectNav project={id} counts={{ Pins: chips.reduce((sum, { warnings }) => sum + warnings, 0) }} />
       <Problem error={error} />
       {!data && !error && <LoadingRows label="Loading the chips" />}
+      {chips.length > 0 && <MissingNotice feature="pins" project={id} />}
       {data && !chips.length && (
         <Empty icon={CpuIcon} title="No chips to plan yet">
           Add a microcontroller or another chip of your inventory to the <Link to={`/projects/${id}`} className="font-medium text-foreground underline underline-offset-4">parts of the project</Link>. Its pins come from its KiCad symbol.
