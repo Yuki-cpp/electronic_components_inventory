@@ -2,6 +2,9 @@ import type { Page } from '@playwright/test'
 
 import { expect, test } from './fixtures'
 
+// High enough for the whole page. If it scrolled between two steps, a place on the screen would no longer be the same.
+test.use({ viewport: { width: 1366, height: 1100 } })
+
 const board = (page: Page) => page.getByRole('group', { name: 'Board and tray' })
 const result = (page: Page) => page.getByRole('region', { name: 'Does it fit?' }).getByRole('status')
 const row = (page: Page, name: string) => page.getByRole('region', { name: 'Parts' }).getByRole('listitem').filter({ hasText: name })
@@ -10,6 +13,8 @@ const row = (page: Page, name: string) => page.getByRole('region', { name: 'Part
 async function placeOf(page: Page) {
   const picture = board(page).getByRole('img', { name: 'The board' })
   await expect(picture).toHaveAttribute('data-selected-at', /\d/)
+  // Another test may have given the part a 3D model, whose size counts once it is there.
+  await expect(page.getByText('Loading 3D models')).toBeHidden({ timeout: 20_000 })
   // The picture is drawn a moment after a change, and a slow computer takes longer.
   let at = ''
   await expect(async () => {
@@ -94,7 +99,11 @@ test('a part is dragged onto the board and back, and moved with the keyboard', a
   await page.getByRole('button', { name: 'Put ATMEGA328P-AU on the board' }).click()
   await expect(result(page)).toHaveText('1 of 2 parts on the board')
   const corner = await placeOf(page)
+  const picture = board(page).getByRole('img', { name: 'The board' })
+  const old = (await picture.getAttribute('data-selected-at'))!
   await page.getByRole('button', { name: 'Show AMS1117-3.3 in the picture' }).click()
+  // On a busy computer, the picture is drawn late.
+  await expect(picture).not.toHaveAttribute('data-selected-at', old)
   await expect(chosen).toContainText('Typical size of SOT-223')
   const slot = await placeOf(page)
   await drag(page, slot, corner)
