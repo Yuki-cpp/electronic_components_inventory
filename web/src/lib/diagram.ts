@@ -211,10 +211,16 @@ export function placeWires(wires: Wire[], blocks: Block[]): PlacedWire[] {
         : [a.x + WIDTH / 2 + shift * 3, down > 0 ? a.y + heightA : a.y, b.x + WIDTH / 2 + shift * 3, down > 0 ? b.y : b.y + heightB]
       const bend = Math.max(30, (isBeside ? Math.abs(x2 - x1) : Math.abs(y2 - y1)) / 2)
       const sign = (isBeside ? across : down) > 0 ? 1 : -1
-      const path = isBeside
-        ? `M${x1} ${y1}C${x1 + sign * bend} ${y1} ${x2 - sign * bend} ${y2} ${x2} ${y2}`
-        : `M${x1} ${y1}C${x1} ${y1 + sign * bend} ${x2} ${y2 - sign * bend} ${x2} ${y2}`
-      return { ...wire, path, x: (x1 + x2) / 2, y: (y1 + y2) / 2 }
+      const [cx1, cy1, cx2, cy2] = isBeside ? [x1 + sign * bend, y1, x2 - sign * bend, y2] : [x1, y1 + sign * bend, x2, y2 - sign * bend]
+      // The label goes in the middle, or where no block covers it.
+      const along = (t: number) => ({
+        x: (1 - t) ** 3 * x1 + 3 * (1 - t) ** 2 * t * cx1 + 3 * (1 - t) * t ** 2 * cx2 + t ** 3 * x2,
+        y: (1 - t) ** 3 * y1 + 3 * (1 - t) ** 2 * t * cy1 + 3 * (1 - t) * t ** 2 * cy2 + t ** 3 * y2,
+      })
+      const spots = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.12, 0.88].map(along)
+      const isFree = ({ x, y }: { x: number; y: number }) =>
+        blocks.every((block) => x < block.x - 15 || x > block.x + WIDTH + 15 || y < block.y - 12 || y > block.y + heightOf(block) + 12)
+      return { ...wire, path: `M${x1} ${y1}C${cx1} ${cy1} ${cx2} ${cy2} ${x2} ${y2}`, ...(spots.find(isFree) ?? spots[0]) }
     }),
   )
 }

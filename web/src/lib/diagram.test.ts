@@ -70,6 +70,12 @@ describe('the lines of a diagram', () => {
     expect(Math.abs(placed[0].y - placed[1].y)).toBeGreaterThan(20)
     expect(placed[0].x).toBe(placed[1].x)
   })
+
+  it('keep their label out from behind a block in between', () => {
+    const blocks = [block(1), block(2), block(3)]
+    const [wire] = placeWires(listWires(diagram(blocks, { links: [{ id: 1, from_block: 1, to_block: 3, kind: 'other', label: 'IRQ' }] })), blocks)
+    expect(wire.x < blocks[1].x || wire.x > blocks[1].x + WIDTH).toBe(true)
+  })
 })
 
 describe('linking two chips', () => {
