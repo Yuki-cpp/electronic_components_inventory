@@ -36,6 +36,7 @@ from .api import (
     session,
     settings,
     statistics,
+    supply_designer,
     tray,
 )
 from .api import backups as backups_api
@@ -122,6 +123,7 @@ def create_app(config=None):
         find,
         statistics,
         tray,
+        supply_designer,
         settings,
         backups_api,
         agents,

@@ -267,12 +267,27 @@ def add_line(db, project_id, component, part_number, description, note, quantity
             (min(known['quantity'] + quantity, MAX_QUANTITY), ', '.join(notes)[:MAX_NOTE], known['id']),
         )
         return known['id']
-    if component:
+    return insert_line(db, project_id, component, part_number, description, note, quantity, module)
+
+
+def insert_line(db, project_id, component, part_number, description, note='', quantity=1, module=None):
+    """Add a line to a project, also when it lists the same part already. Each regulator needs a line of its own."""
+    if module:
+        part_number, description = module['name'], module['description']
+    elif component:
         part_number, description = component['id'], component['description']
     return db.execute(
         """INSERT INTO project_parts (project_id, component_id, module_id, part_number, description, note, quantity)
         VALUES (?, ?, ?, ?, ?, ?, ?)""",
-        (project_id, component_id, module_id, part_number, description, note, quantity),
+        (
+            project_id,
+            component['id'] if component else None,
+            module['id'] if module else None,
+            part_number,
+            description,
+            note,
+            quantity,
+        ),
     ).lastrowid
 
 

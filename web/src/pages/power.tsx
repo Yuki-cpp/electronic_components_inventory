@@ -12,6 +12,7 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
   WavesIcon,
+  WaypointsIcon,
   ZapIcon,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -81,6 +82,11 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
   return (
     <>
       <PageHeader title={`Power of ${data.name}`} text="What one unit draws from each supply, and how long a battery lasts. Parts with a power profile fill most of it in by themselves.">
+        <Button asChild variant="outline" className="pointer-coarse:h-11">
+          <Link to={`/projects/${project}/supply-designer`}>
+            <WaypointsIcon /> Design the supply
+          </Link>
+        </Button>
         {rails.length > 0 && (
           <Button className="pointer-coarse:h-11" onClick={() => setEditing('new')}>
             <PlusIcon /> Add a rail
@@ -104,7 +110,7 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
         <Empty icon={ZapIcon} title="What powers it?">
           <p className="mb-4">
             Add a battery, a USB port or a regulator to the parts below. With its datasheet values or a power profile, it makes its supply rail by
-            itself. You can also enter a power source without a part.
+            itself. You can also enter a power source without a part, or let the app design the supply from what the parts need.
           </p>
           <Button className="pointer-coarse:h-11" onClick={() => setEditing('new')}>
             <PlusIcon /> Add the power source

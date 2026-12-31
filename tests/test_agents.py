@@ -336,6 +336,10 @@ class ReadingTests(AgentTestCase):
             'get_power_profile': {'part': 'R1'},
             'get_profile_template': {'template': 'led'},
             'get_project_companions': {'project_id': project},
+            'get_supply_designs': {
+                'source': {'voltage': '5 V'},
+                'needs': [{'voltage': '3.3 V', 'current': '100 mA'}],
+            },
             'try_power_profile': {'profile': {'inputs': [{'key': 'A', 'current': '1 mA'}]}},
         }
         for name in self.tools():
@@ -465,6 +469,38 @@ class ProjectTests(AgentTestCase):
         self.assertIn('Delete that first', self.use_wrongly('remove_supply_rail', project_id=project, rail_id=source))
         self.use('remove_supply_rail', project_id=project, rail_id=rail)
         self.assertEqual(len(self.use('get_power_budget', project_id=project)['rails']), 1)
+
+    def test_a_supply_is_designed_and_used(self):
+        cell = {'name': 'LiPo', 'voltage': '3.7 V', 'battery': '1000 mAh'}
+        needs = [{'voltage': '1.8 V', 'current': '100 mA', 'average': '10 mA'}]
+        found = self.use('get_supply_designs', source=cell, needs=needs)
+        self.assertIn('Recommended', found['designs'][0]['goals'])
+        self.assertGreater(found['designs'][0]['battery_hours'], 100)
+        self.assertIn('Give source and needs', self.use_wrongly('get_supply_designs'))
+
+        project = self.create()['project_id']
+        self.assertIn('has none yet', self.use_wrongly('get_supply_designs', project_id=project))
+        rail = {'project_id': project, 'name': 'USB', 'kind': 'source', 'voltage_v': 5, 'max_current_a': '500 mA'}
+        source = self.use('set_supply_rail', **rail)['id']
+        regulator = {'project_id': project, 'name': '3V3', 'kind': 'linear', 'voltage_v': 3.3, 'fed_by': source}
+        old = self.use('set_supply_rail', **regulator)['id']
+        line = self.use('get_project', project_id=project)['parts'][0]['line_id']
+        self.use('set_part_power', project_id=project, line_id=line, rail_id=old, current_a='50 mA')
+        # The source and the needs are those of the project.
+        design = self.use('get_supply_designs', project_id=project)['designs'][0]
+        self.assertAlmostEqual(design['rails'][0]['current_a'], 0.1)
+        wrong = self.use_wrongly('use_supply_design', project_id=project, design='nope')
+        self.assertIn('Choose one again', wrong)
+        copy = self.use('use_supply_design', project_id=project, design=design['key'], as_copy=True)['project_id']
+        self.assertNotEqual(copy, project)
+        self.assertNotIn('made_by', str(self.use('get_power_budget', project_id=project)['rails']))
+        # A part keeps its place when the agent asks for more current at its voltage.
+        more = [{'voltage': '3.3 V', 'current': '300 mA'}]
+        design = self.use('get_supply_designs', project_id=project, needs=more)['designs'][0]
+        self.use('use_supply_design', project_id=project, needs=more, design=design['key'])
+        budget = self.use('get_power_budget', project_id=project)
+        [made] = [rail for rail in budget['rails'] if rail['name'] == '3.3 V']
+        self.assertAlmostEqual(made['current_a'], 0.1)
 
     def test_parts_and_projects_make_their_rails(self):
         self.add_part('USB', description='CONN RCPT USB2.0 TYPE-C', category='Connectors - USB')

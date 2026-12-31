@@ -38,6 +38,7 @@ import { RefillPage } from '@/pages/refill'
 import { SettingsPage } from '@/pages/settings'
 import { StatisticsPage } from '@/pages/statistics'
 import { SetupPage, SignInPage } from '@/pages/sign-in'
+import { SupplyDesignerPage } from '@/pages/supply-designer'
 
 // With the previews, which no other page needs at once.
 const AdjustModelPage = lazy(() => import('@/pages/adjust-model'))
@@ -121,6 +122,7 @@ function SignedIn() {
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/projects/plan" element={<PlanPage />} />
         <Route path="/projects/compare" element={<ProjectComparePage />} />
+        <Route path="/projects/supply-designer" element={<SupplyDesignerPage />} />
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/build" element={<BuildPage />} />
         <Route path="/projects/:id/diagram" element={<DiagramPage />} />
@@ -134,6 +136,7 @@ function SignedIn() {
             </Suspense>
           }
         />
+        <Route path="/projects/:id/supply-designer" element={<SupplyDesignerPage />} />
         <Route path="/projects/:id/companions" element={<ProjectCompanionsPage />} />
         <Route
           path="/projects/:id/tray"

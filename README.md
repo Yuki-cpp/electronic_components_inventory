@@ -43,6 +43,8 @@ Linux, on a server with Docker, and on your phone while it runs on your computer
   [flow diagram of where the power goes](docs/power.md#where-the-power-goes)
 - **[Connection check](docs/connections.md)** of a project: I²C address clashes, 3.3 V chips on 5 V signals and missing
   pull-up resistors, with what helps from your stock.
+- **[Supply designer](docs/power.md#the-supply-designer)** that draws several ways to power a project, with your own regulators
+  first, and compares their heat, battery life and cost
 - **[Power profiles](docs/power.md#power-profiles)** of parts, with inputs, outputs, formulas and scripts, and the
   [companion parts](docs/calculators.md#companion-parts) each one needs around it
 - **[Calculators](docs/calculators.md)** for voltage dividers, LED resistors, RC filters, regulator feedback and crystals, which

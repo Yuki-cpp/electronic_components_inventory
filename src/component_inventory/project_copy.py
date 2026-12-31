@@ -32,6 +32,11 @@ def insert(db, table, row):
 
 def copy_project(db, project_id, name):
     """Make a new project like this one, as an idea, and return its ID. Its builds stay with the old one."""
+    return copy_with_ids(db, project_id, name)[0]
+
+
+def copy_with_ids(db, project_id, name):
+    """Copy a project, and return its new ID and the new IDs of its lines and of its rails by the old ones."""
     project = dict(db.execute('SELECT * FROM projects WHERE id = ?', (project_id,)).fetchone())
     new_id = insert(
         db,
@@ -106,4 +111,4 @@ def copy_project(db, project_id, name):
     for row in rows_of(db, 'project_trays', 'project_id', project_id):
         layout = copy_layout(json.loads(row['layout']), lines)
         insert(db, 'project_trays', {'project_id': new_id, 'layout': json.dumps(layout)})
-    return new_id
+    return new_id, lines, rails

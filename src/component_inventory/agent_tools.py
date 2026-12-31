@@ -39,6 +39,8 @@ from .api.projects import (
     take_parts,
 )
 from .api.refill import add_item, look_up_prices
+from .api.supply_designer import find_designs, use_design
+from .api.supply_designer import start as start_design
 from .blocks import KINDS as BLOCK_KINDS
 from .blocks import LINK_KINDS, list_blocks, list_links, list_power
 from .calculators import CALCULATORS
@@ -82,7 +84,15 @@ from .plan import PlanError, plan_projects, refill_plan
 from .power_flow import power_flow
 from .power_sources import SUPPLY_FIELDS, change_project_values, load_project_values, sync_projects_with, sync_rails
 from .profile_templates import TEMPLATES, find_template
-from .profiles import OUTPUT_KINDS, ProfileError, derive_profile, describe_profile, evaluate, read_profile
+from .profiles import (
+    OUTPUT_KINDS,
+    ProfileError,
+    derive_profile,
+    describe_profile,
+    evaluate,
+    read_profile,
+    read_quantity,
+)
 from .project_companions import add_project_companion, load_project_companions, needed_companions
 from .project_copy import copy_project as copy_rows
 from .project_power import list_lines as project_lines
@@ -1437,6 +1447,117 @@ def connect_power(form, _agent):
     exactly one does. This also uses the rails that regulators make on the way. Inputs without a voltage range in their
     power profile, or that suit several rails, stay as they are: use set_part_power for those."""
     return connect_inputs(project_id(form))
+
+
+SUPPLY_SOURCE = {
+    'source': {
+        'type': 'object',
+        'description': 'What gives the power. Left out, the first source of the project',
+        'properties': {
+            'name': text('Such as LiPo cell'),
+            'voltage': text('Its usual voltage, such as 3.7 V'),
+            'lowest': text('Its lowest voltage, such as that of an empty battery'),
+            'highest': text('Its highest voltage, such as that of a full battery'),
+            'max_current': text('The most it can give, such as 500 mA'),
+            'battery': text('For a battery: its capacity, such as 2000 mAh'),
+            'usable': text('For a battery: how many percent of its capacity can be used'),
+            'part': text('The part of the inventory that gives it, if any'),
+        },
+        'required': ['voltage'],
+        'additionalProperties': False,
+    },
+    'needs': rows(
+        'The voltages needed. Left out, what the parts of the project need',
+        ['voltage', 'current'],
+        voltage=text('Such as 3.3 V'),
+        current=text('The most that is drawn, such as 200 mA'),
+        average=text('What is drawn on average, if it is less'),
+    ),
+}
+
+
+def supply_question(form):
+    """Return what the supply designer is asked. What is left out is taken from the project."""
+    project = project_id(form) if 'project_id' in form else None
+    known = start_design(project)['project'] or {}
+    sources = known.get('sources', [])
+    question = {'project': '' if project is None else str(project)}
+    needs = sources[0]['needs'] if sources else known.get('needs', [])
+    if sources:
+        question['replaces'] = str(sources[0]['rail_id'])
+    if form.get('source'):
+        if not isinstance(form['source'], dict):
+            raise ToolError('source must be an object.')
+        source = read_form(form['source'])
+        if part := field(source, 'part'):
+            source['component_id'] = find_part(part)['id']
+    elif sources:
+        [first, *_] = sources
+        names = {'voltage': 'voltage_v', 'max_current': 'max_current_a', 'battery': 'battery_mah'}
+        source = {name: str(first[key] or '') for name, key in (names | {'usable': 'usable_percent'}).items()}
+        # A bare current is in milliamperes.
+        source['max_current'] += ' A' if source['max_current'] else ''
+        source |= {'name': first['name'], 'rail_id': str(first['rail_id'])}
+    else:
+        raise ToolError('Give the source, since the project has none yet.' if known else 'Give source and needs.')
+    rows_known = [
+        {
+            'voltage': str(need['voltage_v']),
+            'current': f'{need["current_a"]:.9f} A',
+            'average': f'{need["average_a"]:.9f} A',
+            'uses': need['uses'],
+        }
+        for need in needs
+    ]
+    if form.get('needs'):
+        uses = {float(row['voltage']): row['uses'] for row in rows_known}
+        wanted = read_rows(form, 'needs')
+        for row in wanted:
+            voltage = read_quantity(field(row, 'voltage'), 'V')
+            # The parts of the project move to the rail with their voltage.
+            row['uses'] = uses.get(voltage, [])
+    else:
+        wanted = rows_known
+    return question | {'source': source, 'needs': wanted}
+
+
+@tool(
+    'Find ways to power a project',
+    is_reading=True,
+    project_id=number('The project to design a supply for, from list_projects. Leave it out to try something'),
+    **SUPPLY_SOURCE,
+)
+def get_supply_designs(form, _agent):
+    """Find several ways to make the voltages that a project needs from a power source, with the regulators of the
+    inventory first and well-known ones to buy else. Each design has its goals, such as the least heat or the longest
+    battery life, its rails, each with what feeds it (fed_by is the node of another rail, or null for the source), its
+    regulator, load and heat, and the battery life and the parts to buy. incomplete lists regulators of the inventory
+    that were left out, because their datasheet values are not filled in: set_datasheet_values does that. unknown lists
+    the parts of the project that were not counted, because their voltage is not known. use_supply_design puts a design
+    into the project."""
+    question = supply_question(form)
+    found = find_designs(question)
+    labels = {key: goal['label'] for key, goal in found['goals'].items()}
+    designs = [design | {'goals': [labels[key] for key in design['goals']]} for design in found['designs']]
+    known = start_design(int(question['project']))['project'] if question['project'] else {}
+    return without_empty({**found, 'goals': None, 'designs': designs, 'unknown': known.get('unknown')})
+
+
+@tool(
+    'Use a supply design',
+    ['project_id', 'design'],
+    project_id=PROJECT,
+    design=text('The key of the design, from get_supply_designs with the same project, source and needs'),
+    as_copy={'type': 'boolean', 'description': 'Leave the project as it is, and put the design into a copy of it'},
+    **SUPPLY_SOURCE,
+)
+def use_supply_design(form, _agent):
+    """Make a design from get_supply_designs the supply of a project: its regulators and rails are added, the parts
+    move to the new rails and keep their currents, and the old regulators and rails of that source go. Unless the user
+    asked to replace them, use as_copy when the project has a supply already."""
+    chosen = {'design': field(form, 'design'), 'as_copy': form.get('as_copy', '')}
+    done = use_design(supply_question(form) | chosen)
+    return {'project_id': done['id'], 'message': done['message']}
 
 
 CURRENT = 'with its unit, such as 20 mA'
