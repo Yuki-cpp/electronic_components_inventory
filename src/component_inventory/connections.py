@@ -329,6 +329,7 @@ def look_at(connection, states, chips, rails, stock):
                 f'{list_names(without)} {verb} no voltage yet. Choose the rail on the power page, or enter the voltage '
                 'of the signals.',
                 without,
+                needs='voltage',
             )
         )
     for segment in segments:

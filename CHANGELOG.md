@@ -21,6 +21,13 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   blocks before you know their chips, and choose the chips later. I²C, SPI, UART and other connections between chips, with
   what is wrong with them, and which block supplies which are drawn by themselves. Agents can read a diagram, add blocks,
   put parts in them and link them with `get_block_diagram`, `add_diagram_blocks`, `put_part_in_block` and `link_blocks`.
+- **Connection check:** on the new **Connections** tab of a project, say which chips talk to each other over I²C, SPI, a UART or
+  other signals. The app draws each bus and finds I²C addresses that clash, chips that get more voltage than they can take or
+  too little to read, and missing or unsuitable pull-up resistors. It suggests free addresses, and level shifters, multiplexers
+  and resistors from your stock, which one click adds to the project. It knows the usual addresses of many common sensors.
+  Chips have new datasheet values for this, such as their I²C addresses and the highest voltage on their signal pins. Agents can
+  do the same with `get_project_connections`, `set_project_connection`, `set_connection_part`, `fix_project_connection` and
+  `remove_project_connection`.
 - **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
   each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
   active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new
