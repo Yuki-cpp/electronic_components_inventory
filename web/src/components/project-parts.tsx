@@ -76,23 +76,36 @@ interface Removed {
   restore?: unknown
 }
 
+/** Removes a part from the project, with an Undo that also brings back its power and its place in the diagram. */
+export function useRemoveLine(project: number) {
+  const bringBack = useChange(async ({ line, load, made_rail, restore }: { line: ProjectLine } & Removed) => {
+    const { component, module, part_number, description, note, quantity } = line
+    const part = module ? { module_id: module.id } : component ? { component_id: component.id } : { part_number, description }
+    const { ids } = await request<{ ids: number[] }>(`projects/${project}/parts`, {
+      method: 'POST',
+      body: { parts: [{ ...part, note, quantity, ...(restore ? { restore } : { made_rail }) }] },
+    })
+    if (load) await saveLoad(project, ids[0], loadInput(load))
+  })
+  const remove = useChange((line: ProjectLine) =>
+    request<{ message: string } & Removed>(`projects/${project}/parts/${line.id}`, { method: 'DELETE' }),
+  )
+  return (line: ProjectLine) =>
+    remove.mutate(line, {
+      onSuccess: ({ message, load, made_rail, restore }) =>
+        void toast.success(message, {
+          duration: 15_000,
+          action: { label: 'Undo', onClick: () => bringBack.mutate({ line, load, made_rail, restore }) },
+        }),
+    })
+}
+
 export function ProjectParts({ data }: { data: ProjectDetails }) {
   const { project, lines, units } = data
   const change = useChange(({ id, ...body }: { id: number; quantity?: number; note?: string; component_id?: string }) =>
     request(`projects/${project.id}/parts/${id}`, { method: 'PATCH', body }),
   )
-  const bringBack = useChange(async ({ line, load, made_rail, restore }: { line: ProjectLine } & Removed) => {
-    const { component, module, part_number, description, note, quantity } = line
-    const part = module ? { module_id: module.id } : component ? { component_id: component.id } : { part_number, description }
-    const { ids } = await request<{ ids: number[] }>(`projects/${project.id}/parts`, {
-      method: 'POST',
-      body: { parts: [{ ...part, note, quantity, ...(restore ? { restore } : { made_rail }) }] },
-    })
-    if (load) await saveLoad(project.id, ids[0], loadInput(load))
-  })
-  const remove = useChange((line: ProjectLine) =>
-    request<{ message: string } & Removed>(`projects/${project.id}/parts/${line.id}`, { method: 'DELETE' }),
-  )
+  const remove = useRemoveLine(project.id)
   return (
     <ul aria-label="Parts of the project" className="divide-y rounded-lg border">
       {lines.map((line) => (
@@ -114,15 +127,7 @@ export function ProjectParts({ data }: { data: ProjectDetails }) {
               },
             )
           }
-          onRemove={() =>
-            remove.mutate(line, {
-              onSuccess: ({ message, load, made_rail, restore }) =>
-                void toast.success(message, {
-                  duration: 15_000,
-                  action: { label: 'Undo', onClick: () => bringBack.mutate({ line, load, made_rail, restore }) },
-                }),
-            })
-          }
+          onRemove={() => remove(line)}
         />
       ))}
     </ul>
