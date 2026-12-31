@@ -136,6 +136,12 @@ const isBetween = (wire: Wire, { from_block, to_block }: BlockLink) =>
 /** What the connection check found wrong, without what it does not know yet. */
 export const problemsOf = (wire: Wire) => wire.bus?.checks.filter(({ level }) => level !== 'unknown') ?? []
 
+/** The worst of them, which gives the wire its color. */
+export const levelOf = (wire: Wire) => {
+  const found = problemsOf(wire)
+  return found.some(({ level }) => level === 'problem') ? 'problem' : found.length ? 'warning' : null
+}
+
 /** The block that a piece of a line is in. The blocks take the pieces in the order they were made. */
 export function blockOf(blocks: Block[], line: number, piece: number) {
   let last = 0

@@ -50,7 +50,7 @@ export function DiagramPage() {
       </Link>
       {project.data && (
         <>
-          <PageHeader title={project.data.project.name} text="Plan it as blocks. The parts you drop on them go in the parts list, and a block turns green when you have everything for it." />
+          <PageHeader title={project.data.project.name} text="Drop parts on the blocks to fill the parts list. A block turns green when you have everything for it." />
           <ProjectNav project={id} />
         </>
       )}
@@ -65,7 +65,8 @@ export function DiagramPage() {
   )
 }
 
-const SCALES = [0.4, 0.5, 0.65, 0.8, 1, 1.25, 1.5]
+const READABLE = 0.65
+const SCALES = [0.3, 0.4, 0.5, 0.65, 0.8, 1, 1.25, 1.5]
 
 interface Props {
   id: string
@@ -107,20 +108,21 @@ function Editor({ id, data, diagram, connections, units, onUnits }: Props) {
   const removeLink = useChange((link: number) => request<{ message: string; restore: object }>(`${path}/links/${link}`, { method: 'DELETE' }))
   const addParts = useAddParts({ onDone: setOffer })
 
-  const fit = () => {
+  /** Shows all of it, but no smaller than the smallest scale. */
+  const fit = (smallest = SCALES[0]) => {
     const box = scroller.current
     if (!box) return
     const size = extent(blocks)
     const wanted = Math.min(box.clientWidth / size.width, box.clientHeight / size.height, 1)
-    setScale(Math.max(SCALES[0], Math.floor(wanted * 100) / 100))
+    setScale(Math.max(smallest, Math.floor(wanted * 100) / 100))
     box.scrollTo(0, 0)
   }
-  // Starts so that all of it shows, as on a phone.
+  // Starts so that all of it shows, unless the names would be too small to read, as on a phone.
   const hasBlocks = blocks.length > 0
   const fitOnce = useRef(fit)
   fitOnce.current = fit
   useLayoutEffect(() => {
-    if (hasBlocks) fitOnce.current()
+    if (hasBlocks) fitOnce.current(READABLE)
   }, [hasBlocks])
 
   const place = async (one: Block, x: number, y: number) => {
@@ -199,7 +201,7 @@ function Editor({ id, data, diagram, connections, units, onUnits }: Props) {
               <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label="Larger" disabled={scale >= SCALES[SCALES.length - 1]} onClick={() => zoom(1)}>
                 <ZoomInIcon />
               </Button>
-              <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label="Show all of it" title="Show all of it" onClick={fit}>
+              <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label="Show all of it" title="Show all of it" onClick={() => fit()}>
                 <MaximizeIcon />
               </Button>
             </div>
@@ -268,7 +270,7 @@ function Editor({ id, data, diagram, connections, units, onUnits }: Props) {
 const USUAL = [
   { name: 'Power', kind: 'power', x: 40, y: 40 },
   { name: 'Connectors', kind: 'connector', x: 40, y: 240 },
-  { name: 'Microcontroller', kind: 'controller', x: 380, y: 140 },
-  { name: 'Sensors', kind: 'sensor', x: 720, y: 40 },
-  { name: 'Outputs', kind: 'output', x: 720, y: 240 },
+  { name: 'Microcontroller', kind: 'controller', x: 320, y: 140 },
+  { name: 'Sensors', kind: 'sensor', x: 600, y: 40 },
+  { name: 'Outputs', kind: 'output', x: 600, y: 240 },
 ]

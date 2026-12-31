@@ -22,10 +22,10 @@ import {
   GRID,
   HEADER,
   heightOf,
+  levelOf,
   LINK_KINDS,
   MAX_PLACE,
   placeWires,
-  problemsOf,
   ROW,
   SHOWN,
   snap,
@@ -58,6 +58,9 @@ export const WIRE_COLORS: Record<LinkKind, string> = {
   uart: 'var(--flow-3)',
   other: 'var(--flow-other)',
 }
+
+/** What the connection check says about a bus. */
+const LEVEL_COLORS: Record<string, string> = { problem: 'var(--destructive)', warning: 'var(--warning)' }
 
 /** What is dragged onto a block: a part of the inventory, or a line of the project, out of another block or none. */
 export type Dragged = { part: string } | { line: number; from?: number }
@@ -101,7 +104,7 @@ export function DiagramCanvas({ scroller, blocks, wires, lines, scale, selection
   return (
     <div
       ref={scroller}
-      className="diagram power-flow relative h-[62svh] min-h-96 overflow-auto rounded-xl border"
+      className="diagram power-flow relative h-[50svh] min-h-80 overflow-auto md:h-[62svh] rounded-xl border"
       onPointerDown={(event) => !(event.target as Element).closest('[data-block], button') && onSelect(null)}
     >
       <div style={{ width: width * scale, height: height * scale }} className="min-h-full min-w-full">
@@ -115,7 +118,7 @@ export function DiagramCanvas({ scroller, blocks, wires, lines, scale, selection
                   data-wire={wire.key}
                   d={wire.path}
                   fill="none"
-                  stroke={problemsOf(wire).length ? 'var(--destructive)' : WIRE_COLORS[wire.kind]}
+                  stroke={LEVEL_COLORS[levelOf(wire) ?? ''] ?? WIRE_COLORS[wire.kind]}
                   strokeWidth={isChosen ? 5 : wire.kind === 'power' ? 3.5 : 2.5}
                   strokeLinecap="round"
                   // A line that is only planned is not solid.
@@ -128,20 +131,20 @@ export function DiagramCanvas({ scroller, blocks, wires, lines, scale, selection
             )}
           </svg>
           {placed.map((wire) => {
-            const hasProblem = problemsOf(wire).length > 0
+            const level = levelOf(wire)
             const names = [wire.from, wire.to].map((id) => blocks.find((block) => block.id === id)!.name)
             return (
               <button
                 key={wire.key}
                 type="button"
-                aria-label={`${wire.label || LINK_KINDS[wire.kind]}, from ${names[0]} to ${names[1]}${hasProblem ? ', with problems' : ''}`}
+                aria-label={`${wire.label || LINK_KINDS[wire.kind]}, from ${names[0]} to ${names[1]}${level === 'problem' ? ', with problems' : level ? ', with warnings' : ''}`}
                 aria-pressed={!!selection && 'wire' in selection && selection.wire === wire.key}
                 className="absolute flex max-w-36 min-w-5 -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full border bg-card px-2 py-0.5 text-xs font-medium shadow-xs outline-none before:absolute before:-inset-2 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-primary"
                 style={{ left: wire.x, top: wire.y }}
                 onClick={() => onSelect({ wire: wire.key })}
               >
-                {hasProblem ? (
-                  <TriangleAlertIcon className="size-3.5 shrink-0 text-destructive" aria-hidden />
+                {level ? (
+                  <TriangleAlertIcon className="size-3.5 shrink-0" style={{ color: LEVEL_COLORS[level] }} aria-hidden />
                 ) : (
                   <span className="size-2 shrink-0 rounded-full" style={{ background: WIRE_COLORS[wire.kind] }} aria-hidden />
                 )}

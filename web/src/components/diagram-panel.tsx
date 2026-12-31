@@ -1,4 +1,5 @@
 /** Beside the block diagram: what is chosen in it, and the parts that can go in its blocks. */
+import { cn } from 'cn'
 import { ExternalLinkIcon, GripVerticalIcon, LinkIcon, PlusIcon, SearchIcon, Trash2Icon, TriangleAlertIcon, XIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -200,8 +201,8 @@ export function WirePanel({ project, wire, names, onChange, onChips, onDelete, o
               </li>
             ))}
           </ul>
-          {problemsOf(wire).map(({ text }) => (
-            <p key={text} className="flex items-start gap-2 text-sm text-destructive">
+          {problemsOf(wire).map(({ level, text }) => (
+            <p key={text} className={cn('flex items-start gap-2 text-sm', level === 'problem' ? 'text-destructive' : 'text-warning')}>
               <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> <span className="min-w-0 wrap-anywhere">{text}</span>
             </p>
           ))}
@@ -278,7 +279,7 @@ export function PartSource({ project, lines, blocks, block, onPut, onBuy }: Part
     <>
       {left.length > 0 && (
         <Section title="In the project, but in no block">
-          <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border">
+          <ul className="relative max-h-64 divide-y overflow-y-auto rounded-lg border">
             {left.map(({ line, quantity }) => (
               <Row key={line.id} dragged={{ line: line.id }} name={line.part_number} where={where} canPut={!!block} onPut={onPut}>
                 <span className="min-w-0 flex-1">
@@ -319,7 +320,7 @@ export function PartSource({ project, lines, blocks, block, onPut, onBuy }: Part
         </div>
         <p className="text-xs text-muted-foreground">{block ? `The plus puts a part in ${block.name}. You can also drag it.` : 'Drag a part onto a block. Or choose a block first, then press the plus of a part.'}</p>
         <Problem error={error} />
-        <ul aria-label="Parts of the inventory" aria-busy={isFetching} className="max-h-96 divide-y overflow-y-auto rounded-lg border">
+        <ul aria-label="Parts of the inventory" aria-busy={isFetching} className="relative max-h-96 divide-y overflow-y-auto rounded-lg border">
           {parts.slice(0, SHOWN).map((part) => (
             <Row key={part.id} dragged={{ part: part.id }} name={part.id} where={where} canPut={!!block} onPut={onPut}>
               <span className="min-w-0 flex-1">

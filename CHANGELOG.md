@@ -15,6 +15,12 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Block diagram:** the new **Diagram** tab of a project draws it as linked blocks, such as power, microcontroller and
+  sensors. Drag parts from your inventory onto a block, or choose the block and press the plus of a part: they also go in the
+  parts list, and their companions are offered for the same block. A block turns green when the stock has everything for it. Link
+  blocks before you know their chips, and choose the chips later. I²C, SPI, UART and other connections between chips, with
+  what is wrong with them, and which block supplies which are drawn by themselves. Agents can read a diagram, add blocks,
+  put parts in them and link them with `get_block_diagram`, `add_diagram_blocks`, `put_part_in_block` and `link_blocks`.
 - **Where the power goes:** the power page of a project draws its power as a flow, like a diagram of where money goes: from
   each source through the regulators and rails to the parts, and what the regulators turn into heat. Switch between everything
   active at once and the average, point at a band for its watts and amperes, or show it as a table. Agents get it with the new

@@ -249,3 +249,47 @@ async function exported(api: Api) {
   return file
 }
 
+
+test('the screenshot of the block diagram', async ({ page, open }) => {
+  await open('/')
+  const api = makeApi(page)
+  await look(page, 'classic', false)
+  const { id } = await api('POST', 'projects', { name: 'Weather station', description: 'Measures the air outside and shows it by the door' })
+  const [power, usb, controller, sensor, display, lights] = (
+    await api('POST', `projects/${id}/blocks`, {
+      blocks: [
+        { name: 'Power', kind: 'power', x: 40, y: 40 },
+        { name: 'USB', kind: 'connector', x: 40, y: 260 },
+        { name: 'Microcontroller', kind: 'controller', x: 340, y: 120 },
+        { name: 'Climate sensor', kind: 'sensor', x: 640, y: 20 },
+        { name: 'Display', kind: 'display', x: 640, y: 180 },
+        { name: 'Status lights', kind: 'output', x: 640, y: 340 },
+      ],
+    })
+  ).ids
+  const put = async (block: number, ...parts: object[]) =>
+    (await api('POST', `projects/${id}/parts`, { parts: parts.map((part) => ({ quantity: 1, ...part, block_id: block })) })).ids
+  const [regulator] = await put(power, { component_id: 'AMS1117-3.3' }, { component_id: 'CL21A106KAYNNNE', quantity: 2 })
+  await put(usb, { component_id: 'USB4105-GF-A' })
+  const [chip] = await put(controller, { component_id: 'STM32F103C8T6' }, { component_id: 'GRM155R71H104KE14D', quantity: 5 })
+  const [air] = await put(sensor, { part_number: 'BME280' }, { component_id: 'RC0603FR-074K7L', quantity: 2 })
+  const [screen] = await put(display, { part_number: 'SSD1306 OLED' })
+  await put(lights, { component_id: 'LTST-C191KGKT' }, { component_id: 'RC0805FR-07220RL' })
+  const source = await api('POST', `projects/${id}/power/rails`, { name: 'USB 5 V', kind: 'source', voltage_v: '5' })
+  await api('PATCH', `projects/${id}/power/loads/${regulator}`, { rail_id: source.id })
+  const rail = (await api('GET', `projects/${id}/power`)).rails.find(({ line_id }: any) => line_id === regulator)
+  if (rail) for (const line of [chip, air, screen]) await api('PATCH', `projects/${id}/power/loads/${line}`, { rail_id: rail.id })
+  await api('POST', `projects/${id}/connections`, {
+    name: 'I²C',
+    kind: 'i2c',
+    parts: [
+      { line_id: chip, role: 'controller' },
+      { line_id: air, role: 'device' },
+      { line_id: screen, role: 'device' },
+    ],
+  })
+  await api('POST', `projects/${id}/blocks/links`, { from_block: controller, to_block: lights, kind: 'other', label: 'GPIO' })
+  await open(`/projects/${id}/diagram`)
+  await page.getByRole('button', { name: /^Climate sensor,/ }).click()
+  await shot(page, 'diagram')
+})

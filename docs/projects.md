@@ -6,7 +6,7 @@ Projects have their own group in the menu, next to the inventory. It lists up to
 away. The **Home** page shows them with what runs low. **All projects** lists every project with its first photo, its status and whether
 the stock is enough to build it. **New project** starts one.
 
-Each project has four tabs: **Parts**, **Power**, **Companions** and **Calculators**.
+Each project has these tabs: **Parts**, **Diagram**, **Power**, **Companions** and **Calculators**.
 
 ![The projects, each with its status and whether the stock is enough](screenshots/projects.png)
 
@@ -22,6 +22,26 @@ line.
 
 **Paste a list** takes one part on each line, such as `4x 10k 0603`, or rows copied from a spreadsheet or CSV file. Check what
 the app found before you add it. When you later add or import a part with a listed number, the project uses it from then on.
+
+## The block diagram
+
+![A project as linked blocks, with the parts in each and the lines between them](screenshots/diagram.png)
+
+The **Diagram** tab draws the project as blocks, such as its power, its microcontroller and its sensors. **Start with the usual
+blocks**, or **Add a block** of the kind you want. Drag a block by its name to move it, or use the arrow keys.
+
+- **Fill a block:** drag a part from **Your inventory** onto it. On a phone, tap the block, then the plus of a part. The part
+  also goes in the parts list, and the companions it needs are offered for the same block. Pieces that the project lists but
+  that are in no block have a list of their own, and are used first. Taking a part out of a block leaves it in the project.
+- **Check a block:** it turns green when the stock has everything for as many units as you entered, and orange when
+  something is missing.
+- **Link two blocks:** drag the dot at the side of a block to another one, or choose a block and use **Link to…**. A dotted line
+  is only a plan. Choose a chip in both blocks, and it becomes a connection of the project, which the app checks. A line
+  with a problem is red. Click it to read what is wrong.
+- **Power** needs no lines of its own: once a regulator in one block supplies a part in another under [Power](power.md), the rail
+  is drawn between them.
+
+Deleting a block leaves its parts in the project. **Undo** brings it back with its parts and the lines you drew.
 
 ## Check the stock
 
