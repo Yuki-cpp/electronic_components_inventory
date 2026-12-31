@@ -48,6 +48,15 @@ in free air** can carry far more. Only the even gauges from 30 to 10 AWG are lis
 
 It is an estimate for one trace on its own. Above about 35 A or 10 mm the curves end, and the page says so.
 
+## The curve of a filter
+
+The **RC filter** draws what it lets through at each frequency, from the parts you chose. The curve moves when you change a
+value, click another choice or switch between low-pass and high-pass. The band around it is the worst case with the tolerances
+of the parts, and the dashed line is the cutoff frequency you wanted. Point at the curve, or use the arrow keys, to read the
+gain and the phase at a frequency, or choose **Show as a table**.
+
+![The frequency response of a low-pass filter, with its tolerance band](screenshots/filter-curve.png)
+
 ## From a project
 
 The **Calculators** tab of a project lists its parts that need a calculator, such as LEDs, adjustable regulators and crystals

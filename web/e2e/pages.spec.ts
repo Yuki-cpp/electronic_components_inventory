@@ -308,9 +308,9 @@ test('a backup is saved and restored, and the inventory from before is kept', as
 
 const PATHS = [
   '/parts', '/parts?selected=STM32F103C8T6', '/parts/details?selected=STM32F103C8T6', '/parts/details?selected=STM32F103C8T6&tab=specs',
-  '/parts/details?selected=STM32F103C8T6&tab=projects', '/parts/details?selected=STM32F103C8T6&tab=files', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill', '/calculators', '/calculators?type=width',
+  '/parts/details?selected=STM32F103C8T6&tab=projects', '/parts/details?selected=STM32F103C8T6&tab=files', '/parts/new', '/parts/edit?id=RC0603FR-071KL', '/locations', '/matrix', '/refill', '/calculators', '/calculators?type=width', '/calculators?type=filter',
   '/library', '/import', '/settings', '/settings#suppliers', '/settings#inventory', '/settings#find', '/settings/lists', '/supplier-search?component_type=Resistors&size_code=0603',
-  '/', '/projects', '/projects/1', '/projects/1/power', '/projects/1/companions', '/projects/1/calculators', '/projects/2/pins', '/projects/1/profile',
+  '/', '/projects', '/projects/1', '/projects/1/power', '/projects/1/companions', '/projects/1/calculators', '/projects/2/pins', '/projects/1/diagram', '/projects/1/connections', '/projects/1/tray', '/projects/1/profile',
   '/parts/profile?id=AMS1117-3.3',
 ]
 for (const [name, width, height] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 768], ['large screen', 1920, 1080], ['wide screen', 2560, 1300]] as const) {

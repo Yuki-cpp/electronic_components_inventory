@@ -27,6 +27,51 @@ test('a value that is not in stock leads to the supplier search and back', async
   await expect(page.getByRole('heading', { name: 'Calculators' })).toBeVisible()
 })
 
+test('the curve of a filter moves with its values', async ({ page, open }) => {
+  await open('/calculators?type=filter')
+  const chart = page.getByRole('region', { name: 'Frequency response' })
+  await expect(chart.getByRole('img', { name: /low-pass filter with its cutoff at 1\.592 kHz, from .+ to .+ with the tolerances/ })).toBeVisible()
+  const curve = chart.locator('[data-curve]')
+  // Wait until it stands still.
+  const settled = async () => {
+    let last = ''
+    await expect(async () => {
+      const now = (await curve.getAttribute('d'))!
+      const isStill = now === last
+      last = now
+      expect(isStill).toBe(true)
+    }).toPass({ intervals: [600] })
+    return last
+  }
+  const first = await settled()
+  await page.getByLabel('From', { exact: true }).fill('100')
+  await page.getByLabel(/Cutoff frequency/).fill('7k')
+  await expect(chart.getByRole('img', { name: /cutoff at 7\.234 kHz/ })).toBeVisible()
+  expect(await settled()).not.toBe(first)
+  const low = await settled()
+  await page.getByRole('button', { name: 'High-pass' }).click()
+  await expect(chart.getByRole('img', { name: /high-pass filter/ })).toBeVisible()
+  expect(await settled()).not.toBe(low)
+
+  // The curve can be read with the mouse and with the keyboard.
+  const reader = chart.getByRole('slider', { name: 'Read the curve at a frequency' })
+  await reader.hover()
+  await expect(chart.getByRole('tooltip')).toContainText(/dB.*of the input.*with tolerances.*phase/)
+  await page.mouse.move(0, 0)
+  await expect(chart.getByRole('tooltip')).toHaveCount(0)
+  await reader.focus()
+  await reader.press('Home')
+  await expect(reader).toHaveAttribute('aria-valuetext', /^100 Hz: −\d/)
+  await reader.press('End')
+  await expect(reader).toHaveAttribute('aria-valuetext', /^1 MHz: 0 dB, 100% of the input/)
+
+  await chart.getByRole('button', { name: 'Show as a table' }).click()
+  await expect(chart.getByRole('row', { name: /cutoff −3\.0 dB .* 71% 45°/ })).toBeVisible()
+  await page.getByLabel(/Cutoff frequency/).fill('fast')
+  await expect(page.getByRole('alert')).toContainText('cutoff frequency')
+  await expect(chart).toHaveCount(0)
+})
+
 test('every calculator can be used', async ({ page, open }) => {
   await open('/calculators')
   const drawing = page.getByRole('img', { name: /^Circuit/ })

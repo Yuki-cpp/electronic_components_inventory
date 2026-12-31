@@ -9,6 +9,7 @@ import { Circuit, LED_COLORS } from '@/components/circuit'
 import { CompanionFinder } from '@/components/companion-finder'
 import { ConductorFinder, WIDTH } from '@/components/conductor-finder'
 import { Empty, LoadingRows, Page, PageHeader, Problem, Segmented, StockNumber } from '@/components/common'
+import { FilterCurve } from '@/components/filter-curve'
 import { FindButton } from '@/components/find-button'
 import { ValueAndSpecs } from '@/components/part-marks'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -185,6 +186,9 @@ function Calculator({ kind, usable, isFresh }: { kind: CalculatorKind; usable?: 
             </div>
           )}
         </section>
+        {kind === 'filter' && result && calculation?.target && (
+          <FilterCurve result={result} wanted={calculation.target} pass={fields.pass === 'high' ? 'high' : 'low'} />
+        )}
         {!calculation && !error && <LoadingRows rows={4} label="Loading the values" />}
         {calculation?.problem && (
           <Empty icon={CalculatorIcon} title="Nothing to choose from">

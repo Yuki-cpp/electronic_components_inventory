@@ -111,6 +111,20 @@ class CalculatorTests(AppTestCase):
         self.assertEqual((best['output'], best['details']), ('994.7 Hz', [['Time constant', '160 μs']]))
         self.assertIsNone(best['branches'][1]['pieces'][0]['power'])
 
+    def test_a_filter_has_the_numbers_for_its_curve(self):
+        self.add_resistors('16k', tolerance_percent='1')
+        self.add_part('C10n', **{**CAPACITOR, 'capacitance': '10', 'tolerance_percent': '10'})
+        reply = self.calculate('filter', FILTER)
+        best = reply['results'][0]
+        self.assertEqual(reply['target'], 1000)
+        self.assertAlmostEqual(best['value'], 994.718, 3)
+        # The highest cutoff is with the smallest parts.
+        self.assertAlmostEqual(best['value_range'][0], 994.718 / 1.01 / 1.1, 2)
+        self.assertAlmostEqual(best['value_range'][1], 994.718 / 0.99 / 0.9, 2)
+        self.forget('C10n', 'tolerance_percent')
+        self.assertIsNone(self.calculate('filter', FILTER)['results'][0]['value_range'])
+        self.assertIsNone(self.calculate('filter', FILTER, frequency='')['target'])
+
     def test_feedback_with_the_reference_voltage_across_the_upper_resistor(self):
         # The example of the LM317: 1.25 V across 240 Ω, and 720 Ω below it for 5 V.
         self.add_resistors('240', '720')
