@@ -11,6 +11,7 @@ the made-up inventory of the app's browser tests.
 | [Adding parts](adding-parts.md) | Adding a part by hand or from a supplier, importing orders from DigiKey, Mouser and LCSC, scanning bags, and parts from a file |
 | [Labels](labels.md) | Printing labels with a code for parts and storage locations, and scanning them |
 | [Projects](projects.md) | Projects, their parts, building them, projects inside projects, copying them and planning several at once |
+| [Connections](connections.md) | Which chips of a project talk to each other, and the check of their I²C addresses, voltages and pull-up resistors |
 | [Power](power.md) | The power budget, the flow diagram of where the power goes, power sources, power profiles and scripts |
 | [Calculators](calculators.md) | Voltage dividers, LED resistors, RC filters, regulator feedback, crystals and companion parts |
 | [Refill](refill.md) | The refill list, prices, DigiKey lists and Mouser carts |

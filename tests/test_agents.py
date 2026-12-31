@@ -323,6 +323,7 @@ class ReadingTests(AgentTestCase):
             'get_project': {'project_id': project},
             'get_power_budget': {'project_id': project},
             'get_power_flow': {'project_id': project},
+            'get_project_connections': {'project_id': project},
             'get_project_plan': {'projects': [{'id': project, 'units': 2}]},
             'match_parts_list': {'list': 'R1'},
             'calculate': {'kind': 'led', 'supply': '5', 'forward': '2', 'current': '1m'},
@@ -347,6 +348,38 @@ class ProjectTests(AgentTestCase):
         super().setUp()
         self.add_part('R1', quantity=5)
         self.add_part('R2', quantity=5)
+
+    def test_connections_are_set_up_and_put_right(self):
+        parts = [{'part': name, 'quantity': 1} for name in ('BME280', 'BMP280', 'ESP32')]
+        for row in parts:
+            self.add_part(row['part'])
+        project = self.use('create_project', name='Weather', parts=parts)['project_id']
+        lines = {
+            row['part_number']: row['line_id']
+            for row in self.use('get_project_connections', project_id=project)['parts']
+        }
+        chips = [
+            {'line_id': line, 'role': 'controller' if part == 'ESP32' else 'device'} for part, line in lines.items()
+        ]
+        bus = self.use('set_project_connection', project_id=project, kind='i2c', name='Sensors', parts=chips)['id']
+        place = {'project_id': project, 'connection_id': bus}
+
+        def look():
+            [found] = self.use('get_project_connections', project_id=project)['connections']
+            return found
+
+        self.assertIn('both have the address 0x76', look()['checks'][0]['text'])
+        self.use('fix_project_connection', **place, kind='addresses')
+        self.assertNotIn('0x76', str(look()['checks']))
+        self.use('set_connection_part', **place, line_id=lines['BME280'], voltage_v='3.3 V', address='')
+        self.assertEqual(next(part for part in look()['parts'] if part['line_id'] == lines['BME280'])['signal_v'], 3.3)
+        self.use('set_project_connection', **place, speed_khz=400)
+        self.assertEqual(look()['speed_khz'], 400)
+        self.assertIn('set_connection_part', self.use_wrongly('set_project_connection', **place, parts=chips))
+        self.use('remove_project_connection', **place, line_id=lines['BMP280'])
+        self.assertEqual(len(look()['parts']), 2)
+        self.use('remove_project_connection', **place)
+        self.assertEqual(self.use('get_project_connections', project_id=project)['connections'], [])
 
     def create(self, **more):
         parts = [

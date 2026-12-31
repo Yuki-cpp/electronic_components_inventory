@@ -13,6 +13,7 @@ import type { Session } from '@/lib/types'
 import { BuildPage } from '@/pages/build'
 import { CalculatorsPage } from '@/pages/calculators'
 import { CatalogPage } from '@/pages/catalog'
+import { ConnectionsPage } from '@/pages/connections'
 import { HomePage } from '@/pages/home'
 import { ChoicesPage } from '@/pages/choices'
 import { ImportPage } from '@/pages/import'
@@ -118,6 +119,7 @@ function SignedIn() {
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/build" element={<BuildPage />} />
         <Route path="/projects/:id/power" element={<PowerPage />} />
+        <Route path="/projects/:id/connections" element={<ConnectionsPage />} />
         <Route path="/projects/:id/companions" element={<ProjectCompanionsPage />} />
         <Route path="/projects/:id/calculators" element={<ProjectCalculatorsPage />} />
         <Route path="/projects/:id/profile" element={<ProjectProfilePage />} />

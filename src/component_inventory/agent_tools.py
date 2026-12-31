@@ -15,6 +15,8 @@ from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
 from .api.common import ApiError, is_yes, read_form
+from .api.connections import apply_fix, change_connection, delete_connection, new_connection, save_part
+from .api.connections import remove_part as take_off_connection
 from .api.parts import adjust, list_attachments, read_tags, save_tags
 from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
 from .api.profiles import cover, read_place, skip
@@ -36,6 +38,8 @@ from .api.refill import add_item, look_up_prices
 from .calculators import CALCULATORS
 from .calculators import calculate as run_calculator
 from .categories import show_category
+from .connections import BUS_ROLES, SIGNAL_ROLES, look_at_project
+from .connections import KINDS as CONNECTIONS
 from .database import get_db
 from .exchange import export_parts as save_parts
 from .forms import whole_number
@@ -1307,6 +1311,129 @@ def set_part_power(form, _agent):
     if not changes:
         raise ToolError('Choose what to change.')
     return set_load(project_id(form), line_id(form), changes, field(form, 'input') or None)
+
+
+CONNECTION = number('The number of the connection, from get_project_connections')
+ROLE = text(
+    'controller or device on an I2C or SPI bus. both, sends or listens for the others',
+    enum=[*BUS_ROLES, *SIGNAL_ROLES],
+)
+PIECE = number('Which piece, from 1, if the project has several of the part', minimum=1)
+
+
+@tool('Show the connections of a project', ['project_id'], is_reading=True, project_id=PROJECT)
+def get_project_connections(form, _agent):
+    """Get which chips of a project talk to each other, over I2C, SPI, a UART or single signals, with checks: I2C
+    address clashes, voltages that do not go together, and missing or unsuitable pull-up resistors. level is problem,
+    warning, or unknown for what is not filled in yet. A check with fix can be put right with fix_project_connection,
+    and its choices are in stock. signal_v is the voltage of a chip's signals, from its rail in the power budget or its
+    datasheet values. through_id is the line of the level shifter or multiplexer that a chip is behind. parts at the end
+    lists what else the project has. Addresses with is_usual come from a short list of well-known chips in the app, so
+    check them in the datasheet and save them with set_datasheet_values as i2c_addresses."""
+    found = project_id(form)
+    require_project(found)
+    shown = look_at_project(found)
+    return {
+        'connections': shown['connections'],
+        'parts': [without_empty(part) for part in shown['parts'] if not part['is_passive']],
+    }
+
+
+@tool(
+    'Add or change a connection',
+    ['project_id'],
+    project_id=PROJECT,
+    connection_id=number('The connection to change. Leave it out to add one'),
+    name=text('Such as Sensor bus'),
+    kind=text('What connects the chips. Needed for a new one', enum=list(CONNECTIONS)),
+    speed_khz=number('For I2C: 100, 400 or 1000'),
+    parts=rows(
+        'The chips on a new connection, one row for each piece',
+        ['line_id'],
+        line_id=LINE,
+        piece=PIECE,
+        role=ROLE,
+        address=text('Its I2C address, such as 0x68. Without one, the usual one of the chip counts'),
+    ),
+)
+def set_project_connection(form, _agent):
+    """Say which chips of a project talk to each other, or change the name, kind or speed of a connection. The app then
+    checks their addresses and voltages, which get_project_connections shows. Change its chips with
+    set_connection_part."""
+    changes = {key: value for key, value in form.items() if key not in ('project_id', 'connection_id')}
+    if 'connection_id' not in form:
+        return new_connection(project_id(form), changes)
+    if 'parts' in changes:
+        raise ToolError('Change the chips of a connection with set_connection_part.')
+    return change_connection(project_id(form), connection_id(form), changes)
+
+
+def connection_id(form):
+    found = whole_number(form['connection_id'])
+    if found is None:
+        raise ToolError('connection_id must be a number from get_project_connections.')
+    return found
+
+
+@tool(
+    'Set a chip on a connection',
+    ['project_id', 'connection_id', 'line_id'],
+    is_repeatable=True,
+    project_id=PROJECT,
+    connection_id=CONNECTION,
+    line_id=LINE,
+    piece=PIECE,
+    role=ROLE,
+    address=text('Its I2C address, such as 0x68. An empty text goes back to the usual one'),
+    voltage_v=text('The voltage of its signals. An empty text goes back to that of its rail'),
+    through_id=number('The line_id of the level shifter or multiplexer that it is behind'),
+    channel=number('Its channel on the multiplexer, from 0', minimum=0),
+)
+def set_connection_part(form, _agent):
+    """Put one piece of a part on a connection of a project, or change its role, address, voltage or what it is
+    behind. What you leave out stays."""
+    line_id(form)
+    changes = {key: value for key, value in form.items() if key not in ('project_id', 'connection_id')}
+    return save_part(project_id(form), connection_id(form), changes)
+
+
+@tool(
+    'Remove a connection or a chip on it',
+    ['project_id', 'connection_id'],
+    is_removing=True,
+    is_repeatable=True,
+    project_id=PROJECT,
+    connection_id=CONNECTION,
+    line_id=number('Only take this part off the connection'),
+    piece=PIECE,
+)
+def remove_project_connection(form, _agent):
+    """Remove a connection of a project, or with line_id, only take one chip off it. The parts stay in the project."""
+    if 'line_id' not in form:
+        return delete_connection(project_id(form), connection_id(form))
+    piece = read_number(form, 'piece', 1, MAX_QUANTITY)
+    return take_off_connection(project_id(form), connection_id(form), line_id(form), piece)
+
+
+@tool(
+    'Put a connection right',
+    ['project_id', 'connection_id', 'kind'],
+    project_id=PROJECT,
+    connection_id=CONNECTION,
+    kind=text('The kind of the fix that a check has', enum=['addresses', 'shifter', 'multiplexer', 'pull-ups']),
+    part=text('Add this part of the inventory for it, one of the choices'),
+    line_id=number('Use this part that the project has already instead'),
+    through_id=number('For pull-ups behind a level shifter or multiplexer: the through_id of the fix'),
+    channel=number('For pull-ups behind a multiplexer: the channel of the fix', minimum=0),
+)
+def fix_project_connection(form, _agent):
+    """Do what a check of get_project_connections suggests as its fix: use other I2C addresses, or add a level
+    shifter, a multiplexer or two pull-up resistors to the project and to the connection. Without part or line_id, the
+    part is listed as one to buy. Prefer a part in stock."""
+    changes = {key: value for key, value in form.items() if key not in ('project_id', 'connection_id', 'part')}
+    if field(form, 'part'):
+        changes['component_id'] = find_part(field(form, 'part'))['id']
+    return apply_fix(project_id(form), connection_id(form), changes)
 
 
 PROFILE_SCHEMA = (

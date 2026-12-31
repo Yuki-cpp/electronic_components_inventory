@@ -102,6 +102,16 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `set_part_outputs` | Choose which outputs of a part a project uses, such as the one pin of a microcontroller that supplies a sensor. |
 | `set_part_parameters` | Choose what a part's profile leaves to each project, such as the output voltage of an adjustable regulator or the clock of a microcontroller. |
 
+### Connections
+
+| Tool | What it does |
+|---|---|
+| `get_project_connections` | Get which chips of a project talk to each other, over I2C, SPI, a UART or single signals, with checks: I2C address clashes, voltages that do not go together, and missing or unsuitable pull-up resistors. |
+| `set_project_connection` | Say which chips of a project talk to each other, or change the name, kind or speed of a connection. |
+| `set_connection_part` | Put one piece of a part on a connection of a project, or change its role, address, voltage or what it is behind. |
+| `fix_project_connection` | Do what a check suggests: use other I2C addresses, or add a level shifter, a multiplexer or two pull-up resistors. |
+| `remove_project_connection` | Remove a connection of a project, or only take one chip off it. |
+
 ### Power profiles
 
 | Tool | What it does |

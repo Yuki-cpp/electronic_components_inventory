@@ -157,6 +157,11 @@ test('the documentation screenshots', async ({ page, open }) => {
   await expect(page.getByRole('region', { name: 'What the plan needs' })).toContainText('short')
   await shot(page, 'plan', { full: true })
 
+  // A project of its own, so that the others stay as they are.
+  await open(`/projects/${await sensors(api)}/connections`)
+  await expect(page.getByRole('group', { name: 'Behind the level shifter TXS0102DCUR' })).toBeVisible()
+  await shot(page, 'connections', { full: true })
+
   // Calculators and refill
   await open('/calculators')
   await page.getByLabel('Output voltage').fill('3.3')
@@ -232,6 +237,30 @@ async function setUp(api: Api) {
   await take('GRM155R71H104KE14D', -12, 'Test board for the logger')
   await take('LTST-C191KGKT', -4, 'Desk lamp')
   await take('SS14', 20, 'Found a reel in the drawer')
+}
+
+/** A sensor board with something to put right, and its ID. */
+async function sensors(api: Api) {
+  const chips = [
+    ['BME280', 'SENSOR PRESSURE HUMIDITY TEMP I2C/SPI', '3.3'],
+    ['ICM-20948', 'IMU 9-AXIS I2C/SPI 24QFN', '3.3'],
+    ['DS3231SN#', 'IC RTC CLK/CALENDAR I2C 16SOIC', '5'],
+    ['TXS0102DCUR', 'IC LEVEL TRANSLATOR BIDIR 8VSSOP', ''],
+  ]
+  for (const [id, description] of chips) {
+    await api('POST', 'parts', { id, description, component_type: 'Others', quantity: 6, location: 'Drawer D1' })
+  }
+  const { id } = await api('POST', 'projects', { name: 'Weather station', description: 'Measures the weather beside the window' })
+  const ids = ['ATMEGA328P-AU', ...chips.map(([id]) => id)]
+  const { ids: lines } = await api('POST', `projects/${id}/parts`, { parts: ids.map((component_id) => ({ component_id, quantity: 1 })) })
+  const parts = chips.slice(0, 3).map(([, , voltage_v], index) => ({ line_id: lines[index + 1], role: 'device', voltage_v }))
+  const bus = await api('POST', `projects/${id}/connections`, {
+    name: 'Sensor bus',
+    kind: 'i2c',
+    parts: [{ line_id: lines[0], role: 'controller', voltage_v: '3.3' }, ...parts],
+  })
+  await api('POST', `projects/${id}/connections/${bus.id}/fix`, { kind: 'shifter', line_id: lines[4] })
+  return id
 }
 
 /** Two parts as another inventory would save them: one that is new, one that differs from this one. */

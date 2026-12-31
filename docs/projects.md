@@ -6,7 +6,7 @@ Projects have their own group in the menu, next to the inventory. It lists up to
 away. The **Home** page shows them with what runs low. **All projects** lists every project with its first photo, its status and whether
 the stock is enough to build it. **New project** starts one.
 
-Each project has four tabs: **Parts**, **Power**, **Companions** and **Calculators**.
+Each project has five tabs: **Parts**, **Power**, **Connections**, **Companions** and **Calculators**.
 
 ![The projects, each with its status and whether the stock is enough](screenshots/projects.png)
 
@@ -57,13 +57,13 @@ Besides its parts, a project's page has:
   what it needs around it there.
 - buttons to copy and delete it.
 
-The **Power**, **Companions** and **Calculators** tabs are explained in [Power](power.md),
-[Companion parts](calculators.md#companion-parts) and [Calculators](calculators.md#from-a-project).
+The **Power**, **Connections**, **Companions** and **Calculators** tabs are explained in [Power](power.md),
+[Connections](connections.md), [Companion parts](calculators.md#companion-parts) and [Calculators](calculators.md#from-a-project).
 
 ## Copy a project
 
 The copy button beside **Edit** makes a new project from this one, such as for the next version of a board. It gets the
-parts, the power budget, the companions, the notes, the links and the photos and files, and starts as an idea. The builds stay
+parts, the power budget, the connections, the companions, the notes, the links and the photos and files, and starts as an idea. The builds stay
 with the old project. Its name ends in "(copy)", which you can change with **Edit**. An [agent](agents.md) can copy a project
 too.
 
