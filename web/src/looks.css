@@ -228,8 +228,11 @@
   background-color: var(--copper);
   mask: url('./assets/board-traces.svg') repeat 0 0 / 360px 360px;
 }
+/* On a phone the menu is a sheet that is fixed over the page, so its position must stay as it is. */
 :root[data-look='board'] [data-sidebar='sidebar'] {
   isolation: isolate;
+}
+:root[data-look='board'] [data-slot='sidebar-inner'] {
   position: relative;
 }
 :root[data-look='board'] [data-sidebar='sidebar']::before {

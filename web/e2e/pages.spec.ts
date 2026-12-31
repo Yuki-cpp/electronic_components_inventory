@@ -403,6 +403,20 @@ test('the menu opens on a phone', async ({ page, open }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
+for (const look of ['graphite', 'blueprint', 'solder', 'phosphor', 'contrast', 'sketch', 'board', 'datasheet', 'retro', 'pop', 'cloud']) {
+  test(`the menu opens over the page on a phone in the ${look} look`, async ({ page, open }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript((name) => localStorage.setItem('look', name), look)
+    await open('/parts')
+    await expect(page.locator('html')).toHaveAttribute('data-look', look)
+    await page.getByRole('button', { name: 'Open the menu' }).click()
+    const menu = page.getByRole('dialog')
+    await expect(menu.getByRole('link', { name: 'Home' })).toBeInViewport()
+    // It covers the page from the top to the bottom, instead of standing below it.
+    await expect.poll(async () => menu.boundingBox()).toMatchObject({ x: 0, y: 0, height: 844 })
+  })
+}
+
 test('the dark appearance is remembered', async ({ page, open }) => {
   await open('/parts')
   await page.getByRole('button', { name: 'Appearance' }).click()
