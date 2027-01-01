@@ -33,6 +33,14 @@ current of everything active at once and on average. Each rail shows its load ag
 heat, and the parts on it. Edit a rail with its pencil, or delete it with its bin. The parts below choose the rail of each of
 their inputs. Resistors, capacitors and inductors usually draw no current of their own, so they are folded away at the end.
 
+- **Find a part:** **Go to a part** stays at the top of the page while you scroll. Type part of a name and press Enter to jump to
+  its settings. Clicking a part on a rail does the same, and so does the lightning bolt beside a part in the parts list.
+- **Minimize a part:** the arrow beside its name leaves only its rail and current. **Minimize all** does so for every part. The
+  browser remembers it for each project.
+- **Different rails for the same part:** press **Split** on a part with several pieces, and choose how many go on another rail.
+  They get a panel of their own, and a line of their own in the parts list. The stock still counts all of them together. A
+  regulator makes one rail for each group. **Join** puts a group back with the first one.
+
 ## Where the power goes
 
 ![The flow of the power of a project, from the car battery through two regulators to the parts](screenshots/power-flow.png)

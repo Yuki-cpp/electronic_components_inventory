@@ -53,20 +53,44 @@ def list_links(project_id):
 
 
 def list_power(project_id):
-    """Return which block supplies which, from the rails of the project: once for each rail and pair of blocks."""
+    """Return which block supplies which, from the rails of the project: once for each rail and pair of blocks.
+
+    A rail that no part makes is a block of its own, as in list_supplies.
+    """
     return [
         dict(row)
         for row in get_db().execute(
             """WITH fed (rail_id, line_id) AS (
                 SELECT rail_id, line_id FROM project_loads UNION SELECT rail_id, line_id FROM project_inputs
                 UNION SELECT fed_by, line_id FROM project_rails
+            ), makes (rail_id, block_id) AS (
+                SELECT id, block_id FROM project_rails JOIN block_parts USING (line_id)
+                UNION SELECT id, -id FROM project_rails WHERE line_id IS NULL
+            ), takes (rail_id, block_id) AS (
+                SELECT rail_id, block_id FROM fed JOIN block_parts USING (line_id)
+                UNION SELECT fed_by, -id FROM project_rails WHERE line_id IS NULL
             )
-            SELECT DISTINCT project_rails.id AS rail_id, name, voltage_v, makes.block_id AS from_block,
+            SELECT project_rails.id AS rail_id, name, voltage_v, makes.block_id AS from_block,
                 takes.block_id AS to_block
-            FROM project_rails JOIN block_parts AS makes ON makes.line_id = project_rails.line_id
-            JOIN fed ON fed.rail_id = project_rails.id JOIN block_parts AS takes ON takes.line_id = fed.line_id
+            FROM project_rails JOIN makes ON makes.rail_id = project_rails.id
+            JOIN takes ON takes.rail_id = project_rails.id
             WHERE project_id = ? AND makes.block_id != takes.block_id
             ORDER BY rail_id, from_block, to_block""",
+            (project_id,),
+        )
+    ]
+
+
+def list_supplies(project_id):
+    """Return the rails that no part of the project makes, such as a USB port that is not in its parts list. The diagram
+    draws each as a block. Its ID there is that of the rail below zero, so that it is never the ID of a block. x and y
+    are None until the user moves it."""
+    return [
+        dict(row)
+        for row in get_db().execute(
+            """SELECT -id AS id, id AS rail_id, name, kind, voltage_v, max_current_a, battery_mah,
+                diagram_x AS x, diagram_y AS y
+            FROM project_rails WHERE project_id = ? AND line_id IS NULL ORDER BY project_rails.id""",
             (project_id,),
         )
     ]
@@ -112,7 +136,7 @@ def fill_block(db, project_id, block_id, line):
     that a part of the parts list is not counted twice. Takes the line like add_line, and returns its ID too."""
     component, part_number, description, note, quantity, module = line
     known = find_line(
-        db, project_id, component['id'] if component else None, part_number, module['id'] if module else None
+        db, project_id, component['id'] if component else None, part_number, module['id'] if module else None, True
     )
     found = min(count_free(db, known['id']), quantity) if known else 0
     if found < quantity:

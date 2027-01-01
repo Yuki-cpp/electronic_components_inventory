@@ -31,7 +31,17 @@ from .api.connections import apply_fix, change_connection, delete_connection, ne
 from .api.connections import remove_part as take_off_connection
 from .api.parts import adjust, list_attachments, read_tags, save_tags
 from .api.pins import read_piece, set_pins
-from .api.power import choose_outputs, connect_inputs, delete_rail, new_rail, replace_rail, set_load, show_power
+from .api.power import (
+    choose_outputs,
+    connect_inputs,
+    delete_rail,
+    join_pieces,
+    new_rail,
+    replace_rail,
+    set_load,
+    show_power,
+    split_pieces,
+)
 from .api.profiles import cover, read_place, skip
 from .api.project_compare import compare, compare_prices
 from .api.projects import MAX_NAME as MAX_PROJECT_NAME
@@ -54,7 +64,7 @@ from .api.supply_designer import start as start_design
 from .api.symbol_pins import find_symbol, show
 from .api.symbol_pins import set_pins as change_symbol
 from .blocks import KINDS as BLOCK_KINDS
-from .blocks import LINK_KINDS, list_blocks, list_links, list_power
+from .blocks import LINK_KINDS, list_blocks, list_links, list_power, list_supplies
 from .calculators import CALCULATORS
 from .calculators import calculate as run_calculator
 from .categories import show_category
@@ -1398,12 +1408,14 @@ def change_project_part(form, _agent):
 @tool('Show the block diagram of a project', ['project_id'], is_reading=True, project_id=PROJECT)
 def get_block_diagram(form, _agent):
     """Get the block diagram of a project: its blocks, such as power or sensors, with the parts in each and how many are
-    missing for one unit, the lines that the user drew between blocks, and which block supplies which. not_in_a_block
-    has the parts that are in none, or have pieces that are in none."""
+    missing for one unit, the lines that the user drew between blocks, and which block supplies which. supplies has the
+    rails that no part of the project makes, such as a USB port, which the diagram draws as blocks of their own.
+    not_in_a_block has the parts that are in none, or have pieces that are in none."""
     found = project_id(form)
     require_project(found)
     lines = {line['id']: line for line in list_lines(found, 1)}
-    names = {block['id']: block['name'] for block in list_blocks(found)}
+    supplies = list_supplies(found)
+    names = {block['id']: block['name'] for block in [*list_blocks(found), *supplies]}
     left = {key: line['quantity'] for key, line in lines.items()}
 
     def describe_piece(line_id, quantity):
@@ -1428,6 +1440,7 @@ def get_block_diagram(form, _agent):
             {'rail': row['name'], 'from': names[row['from_block']], 'to': names[row['to_block']]}
             for row in list_power(found)
         ],
+        'supplies': [{key: row[key] for key in ('rail_id', 'name', 'kind', 'voltage_v')} for row in supplies],
         'not_in_a_block': [describe_piece(key, quantity) for key, quantity in left.items() if quantity > 0],
     }
 
@@ -2068,6 +2081,35 @@ def set_part_power(form, _agent):
     if not changes:
         raise ToolError('Choose what to change.')
     return set_load(project_id(form), line_id(form), changes, field(form, 'input') or None)
+
+
+@tool(
+    'Split the pieces of a part',
+    ['project_id', 'line_id', 'pieces'],
+    project_id=PROJECT,
+    line_id=number('The line_id of the part, from get_power_budget'),
+    pieces=number('How many pieces get a line of their own. The others stay'),
+    rail_id=number('The rail that supplies the split pieces. The one they have now if left out'),
+    input=text('The key of the input that goes on that rail. The first one if left out'),
+)
+def split_part_pieces(form, _agent):
+    """Give some pieces of a part a line of their own, so that they can be on another rail than the
+    others, or draw another current. The project still needs as many as before. id is the line_id of the
+    split pieces, which set_part_power takes. A regulator makes a rail of its own for each line."""
+    return split_pieces(project_id(form), line_id(form), form)
+
+
+@tool(
+    'Join the pieces of a part',
+    ['project_id', 'line_id', 'other'],
+    project_id=PROJECT,
+    line_id=number('The line_id that stays, with its rails and currents'),
+    other=number('The line_id of the same part whose pieces go on that line'),
+)
+def join_part_pieces(form, _agent):
+    """Put the pieces of two lines with the same part on one line again, which undoes split_part_pieces. The rails and
+    currents of the other line are lost."""
+    return join_pieces(project_id(form), line_id(form), form)
 
 
 CONNECTION = number('The number of the connection, from get_project_connections')

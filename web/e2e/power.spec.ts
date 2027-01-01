@@ -197,3 +197,60 @@ test('each rail shows the width of its trace and its cable', async ({ page, open
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/power#trace-widths`))
   await expect(rail).toBeInViewport()
 })
+
+test('the pieces of a part are split over two rails and joined again', async ({ page, open }) => {
+  const id = await openBudget(page, open, 'Two voltages', [{ part_number: 'LAMP', quantity: 5 }])
+  const post = async (path: string, data: object) =>
+    (await page.request.post(new URL(`/api/${path}`, page.url()).href, { data, headers: { 'X-Inventory': '1' } })).json()
+  await post(`projects/${id}/power/rails`, { name: 'USB', kind: 'source', voltage_v: '5' })
+  await post(`projects/${id}/power/rails`, { name: 'Cell', kind: 'source', voltage_v: '3' })
+  await page.reload()
+  await page.getByLabel('Rail of LAMP').selectOption('USB')
+  await page.getByLabel('Current of LAMP', { exact: true }).fill('10 mA')
+  await page.keyboard.press('Enter')
+  const rail = (name: string) => page.getByRole('region', { name: 'Supply rails' }).getByRole('listitem', { name, exact: true })
+  await expect(rail('USB')).toContainText('50 mA')
+
+  await page.getByRole('button', { name: 'Split LAMP' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Split LAMP' })
+  await dialog.getByLabel('Pieces to split off').fill('2')
+  // The first rail that the part is not on yet is chosen already.
+  await expect(dialog.getByLabel('Their rail').locator('option:checked')).toHaveText('Cell')
+  await dialog.getByRole('button', { name: 'Split into 3 and 2' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('listitem', { name: 'LAMP (group 2)' })).toBeFocused()
+  await expect(rail('USB')).toContainText('3 × LAMP (group 1) · 30 mA')
+  await expect(rail('Cell')).toContainText('2 × LAMP (group 2) · 20 mA')
+
+  await page.getByRole('button', { name: 'Join LAMP (group 2) with group 1' }).click()
+  await page.getByRole('button', { name: 'Join them' }).click()
+  await expect(page.getByRole('listitem', { name: 'LAMP', exact: true })).toBeVisible()
+  await expect(rail('USB')).toContainText('5 × LAMP · 50 mA')
+})
+
+test('panels are minimized, and any part is one jump away', async ({ page, open }) => {
+  const names = Array.from({ length: 8 }, (_, index) => `CHIP-${index + 1}`)
+  const id = await openBudget(page, open, 'Many parts', names.map((part_number) => ({ part_number, quantity: 1 })))
+  const panel = (name: string) => page.getByRole('listitem', { name, exact: true })
+  await page.getByRole('button', { name: 'Settings of CHIP-2' }).click()
+  await expect(page.getByLabel('Rail of CHIP-2')).toBeHidden()
+  await expect(page.getByLabel('Rail of CHIP-3')).toBeVisible()
+  // It stays so after a reload.
+  await page.reload()
+  await expect(panel('CHIP-2')).toContainText('On no rail')
+  await expect(page.getByLabel('Rail of CHIP-2')).toBeHidden()
+  await page.getByRole('button', { name: 'Minimize all' }).click()
+  await expect(page.getByLabel('Rail of CHIP-7')).toBeHidden()
+
+  await page.getByLabel('Go to a part').fill('chip-7')
+  await page.keyboard.press('Enter')
+  await expect(panel('CHIP-7')).toBeFocused()
+  await expect(page.getByLabel('Rail of CHIP-7')).toBeInViewport()
+  await expect(page.getByLabel('Rail of CHIP-2')).toBeHidden()
+
+  // From the parts list of the project, also when its panel is minimized.
+  await open(`/projects/${id}`)
+  await page.getByRole('link', { name: 'Power settings of CHIP-8' }).click()
+  await expect(panel('CHIP-8')).toBeFocused()
+  await expect(page.getByLabel('Rail of CHIP-8')).toBeInViewport()
+})

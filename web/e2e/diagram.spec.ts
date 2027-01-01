@@ -100,6 +100,40 @@ test('blocks are moved, linked by hand, and come back after Undo', async ({ page
   await expect(line).toBeVisible()
 })
 
+test('a supply that is no part of the project is drawn as a block of its own', async ({ page, open }) => {
+  await newProject(page, open, 'Fed from outside')
+  await page.getByRole('button', { name: 'Start with the usual blocks' }).click()
+  const controller = blockOf(page, 'Microcontroller')
+  await controller.getByRole('button').click()
+  await page.getByLabel('Find a part for the diagram').fill('CHIP')
+  await page.getByRole('button', { name: 'Put CHIP in Microcontroller, as a part you do not own' }).click()
+  await expect(controller).toContainText('CHIP')
+  await page.getByRole('link', { name: 'Power settings of CHIP' }).click()
+  await page.getByRole('button', { name: 'Add the power source' }).click()
+  await page.getByLabel('Name').fill('Wall plug')
+  await page.getByLabel('Voltage (V)').fill('12')
+  await page.getByRole('button', { name: 'Add the source' }).click()
+  await page.getByLabel('Rail of CHIP').selectOption('Wall plug')
+  await expect(page.getByRole('region', { name: 'Supply rails' })).toContainText('CHIP · no current')
+
+  await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Diagram' }).click()
+  const supply = page.locator('[data-supply]')
+  await expect(supply).toContainText('Power source · 12 V')
+  await expect(page.getByRole('button', { name: 'Wall plug, from Wall plug to Microcontroller' })).toBeVisible()
+  await supply.getByRole('button').click()
+  await expect(page.getByRole('region', { name: 'Wall plug' })).toContainText('Power source: 12 V')
+  // It is moved like a block, and stays there.
+  const top = await supply.evaluate((element) => Number.parseInt(element.style.top))
+  const saved = page.waitForResponse((reply) => reply.request().method() === 'PATCH')
+  await supply.getByRole('button').press('ArrowDown')
+  await saved
+  await page.reload()
+  await expect(supply).toHaveCSS('top', `${top + 20}px`)
+  await supply.getByRole('button').click()
+  await page.getByRole('link', { name: 'Change it under Power' }).click()
+  await expect(page.getByRole('region', { name: 'Supply rails' }).getByRole('listitem', { name: 'Wall plug', exact: true })).toBeFocused()
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 

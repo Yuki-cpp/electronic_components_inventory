@@ -48,6 +48,7 @@ FEATURES = {
             'Add what powers the project, such as a battery or a USB port, and its regulators to the parts list. With '
             'its datasheet values, a source makes its own rail. You can also add a rail by hand.',
             'Choose for each part the rail that it is on. A regulator makes its own rail after that.',
+            'Press Split on a part with several pieces to put some of them on another rail.',
             'Enter what one piece draws, unless its power profile says so already.',
             'Look at the bar of each rail and at the list of checks. They change as you type.',
         ),
@@ -77,7 +78,8 @@ FEATURES = {
                 False,
             ),
         ),
-        ('get_power_budget', 'set_supply_rail', 'connect_power', 'set_part_power', 'set_datasheet_values'),
+        ('get_power_budget', 'set_supply_rail', 'connect_power', 'set_part_power', 'split_part_pieces')
+        + ('join_part_pieces', 'set_datasheet_values'),
     ),
     'widths': Feature(
         'Trace and wire width',
@@ -224,7 +226,8 @@ FEATURES = {
                 'links',
                 'Connections and rails',
                 'Lines such as I²C come from the Connections tab, and lines for power from the Power tab. They appear '
-                'by themselves between blocks that have those parts.',
+                'by themselves between blocks that have those parts. A supply that no part makes, such as a USB port '
+                'you entered by hand, is a dashed block of its own.',
                 False,
             ),
         ),

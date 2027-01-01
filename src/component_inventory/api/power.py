@@ -6,7 +6,7 @@ from decimal import Decimal
 from flask import Blueprint, request
 
 from ..database import get_db
-from ..forms import ABOVE_ZERO, decimal_input
+from ..forms import ABOVE_ZERO, decimal_input, whole_number
 from ..power import LOAD_COLUMNS, feeding_order, get_load, known_currents, list_loads, list_rails
 from ..power_flow import MODES, power_flow
 from ..power_sources import (
@@ -37,6 +37,7 @@ from ..project_power import (
     stored_key,
     unused_outputs,
 )
+from ..project_split import SplitError, join_lines, split_line
 from ..projects import touch
 from ..units import decimal_text
 from .common import ApiError, body, is_yes, text_field
@@ -47,6 +48,8 @@ bp = Blueprint('power', __name__, url_prefix='/api/projects/<int:project_id>/pow
 MAX_VOLTAGE = 1000
 MAX_CURRENT = 1000
 MAX_BATTERY = 10_000_000
+# The columns of a rail that only matter to the app itself, or to the block diagram.
+HIDDEN = ('typed', 'diagram_x', 'diagram_y')
 NO_RAIL = 'That rail is no longer in the project.'
 # A number without a unit is in milliamperes, as in most datasheets of small parts.
 CURRENT = re.compile(r'(\d+\.?\d*|\.\d+)\s*(?:([munµμ]?)A|([munµμ]))?')
@@ -75,7 +78,7 @@ def show_power(project_id):
         'name': project['name'],
         'rails': [
             {
-                **{key: value for key, value in rail.items() if key != 'typed'},
+                **{key: value for key, value in rail.items() if key not in HIDDEN},
                 **as_floats(figures.get(rail['id'], EMPTY_FIGURES)),
                 # The part that makes it.
                 'made_by': names.get(rail['line_id']),
@@ -459,6 +462,14 @@ def set_load(project_id, line_id, form, input_key=None):
     db = get_db()
     # Two changes at once must not both start from the same values, or the second one would undo the first.
     db.execute('BEGIN IMMEDIATE')
+    write_load(db, project_id, line_id, form, input_key)
+    touch(db, project_id)
+    db.commit()
+    return {'message': 'The power budget was changed.'}
+
+
+def write_load(db, project_id, line_id, form, input_key=None):
+    """Do the work of set_load, in a transaction of the caller."""
     require_project(project_id)
     require_line(project_id, line_id)
     rails = list_rails(project_id)
@@ -496,9 +507,54 @@ def set_load(project_id, line_id, form, input_key=None):
         index = next((index for index, row in enumerate(profile['outputs']) if row['key'] == wanted), 0)
         set_opted_out(db, line_id, False, stored_key(index, wanted) if wanted else '')
     sync_rails(db, project_id)
+
+
+@bp.post('/split/<int:line_id>')
+def split_part(project_id, line_id):
+    return split_pieces(project_id, line_id, body()), 201
+
+
+def split_pieces(project_id, line_id, form):
+    """Give some pieces of a part a line of their own, so that they can be on another rail than the others."""
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    require_project(project_id)
+    line = require_line(project_id, line_id)
+    pieces = whole_number(form.get('pieces'))
+    if pieces is None:
+        raise ApiError('Enter how many pieces to split off.')
+    try:
+        new_id = split_line(db, project_id, line, pieces)
+    except SplitError as error:
+        raise ApiError(str(error)) from None
+    if 'rail_id' in form:
+        write_load(db, project_id, new_id, {'rail_id': form['rail_id']}, text_field(form, 'input') or None)
+    else:
+        sync_rails(db, project_id)
     touch(db, project_id)
     db.commit()
-    return {'message': 'The power budget was changed.'}
+    return {'id': new_id, 'message': f'{pieces:,} × {line["component_id"] or line["part_number"]} can differ now.'}
+
+
+@bp.post('/join/<int:line_id>')
+def join_part(project_id, line_id):
+    return join_pieces(project_id, line_id, body())
+
+
+def join_pieces(project_id, line_id, form):
+    """Undo a split: put the pieces of another line with the same part on this one, with its rails and currents."""
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')
+    require_project(project_id)
+    line, other = require_line(project_id, line_id), require_line(project_id, whole_number(form.get('other')))
+    try:
+        join_lines(db, project_id, line, other)
+    except SplitError as error:
+        raise ApiError(str(error), status=409) from None
+    sync_rails(db, project_id)
+    touch(db, project_id)
+    db.commit()
+    return {'message': f'All {line["quantity"] + other["quantity"]:,} pieces have the same settings again.'}
 
 
 @bp.put('/outputs/<int:line_id>')

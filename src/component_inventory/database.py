@@ -299,7 +299,10 @@ def init_db(db):
             output_key TEXT NOT NULL DEFAULT '',
             -- How long its trace and its cable are, to work out their size.
             trace_mm TEXT,
-            cable_mm TEXT
+            cable_mm TEXT,
+            -- Where the user put it in the block diagram, which only draws it while no part makes it.
+            diagram_x INTEGER,
+            diagram_y INTEGER
         );
         -- What counts for the size of all traces and cables of a project. The options are in conductors.py.
         CREATE TABLE IF NOT EXISTS project_conductors (
@@ -622,6 +625,8 @@ def init_db(db):
         # Added after v2.0.0.
         ('project_rails', 'trace_mm', 'TEXT'),
         ('project_rails', 'cable_mm', 'TEXT'),
+        ('project_rails', 'diagram_x', 'INTEGER'),
+        ('project_rails', 'diagram_y', 'INTEGER'),
     ):
         if column not in {row['name'] for row in db.execute(f'PRAGMA table_info({table})')}:
             db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')

@@ -615,6 +615,14 @@ class ProjectTests(AgentTestCase):
         flow = self.use('get_power_flow', project_id=project)
         self.assertAlmostEqual(flow['heat_w'], 0.04)
         self.assertIn('active or average', self.use_wrongly('get_power_flow', project_id=project, mode='peak'))
+        # One of the two pieces on another rail, and back.
+        split = self.use('split_part_pieces', project_id=project, line_id=line, pieces=1, rail_id=source)['id']
+        rails = self.use('get_power_budget', project_id=project)['rails']
+        self.assertEqual([rail['current_a'] for rail in rails], [0.1, 0.05])
+        self.assertIn('only one', self.use_wrongly('split_part_pieces', project_id=project, line_id=line, pieces=1))
+        self.use('join_part_pieces', project_id=project, line_id=line, other=split)
+        supplies = self.use('get_block_diagram', project_id=project)['supplies']
+        self.assertEqual([supply['name'] for supply in supplies], ['Battery', '3V3'])
         self.use('set_supply_rail', **regulator, rail_id=rail, max_current_a='80 mA')
         self.assertEqual(self.use('get_power_budget', project_id=project)['rails'][1]['state'], 'over')
         self.assertIn('Delete that first', self.use_wrongly('remove_supply_rail', project_id=project, rail_id=source))

@@ -113,7 +113,7 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `add_project_parts` | Add parts to the parts list of a project. |
 | `change_project_part` | Change the quantity or the note of a part in a project, or replace it by another part of the inventory. |
 | `remove_project_part` | Remove a part from the parts list of a project. |
-| `get_block_diagram` | Get the block diagram of a project: its blocks, such as power or sensors, with the parts in each and how many are missing for one unit, the lines that the user drew between blocks, and which block supplies which. |
+| `get_block_diagram` | Get the block diagram of a project: its blocks, such as power or sensors, with the parts in each and how many are missing for one unit, the lines that the user drew between blocks, which block supplies which, and the supplies that no part of the project makes. |
 | `add_diagram_blocks` | Add blocks to the block diagram of a project. |
 | `put_part_in_block` | Put a part of the project's parts list in a block of its diagram, with all pieces that are in no block yet. |
 | `link_blocks` | Draw a line between two blocks of a diagram, as a plan. |
@@ -141,6 +141,8 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `set_supply_rail` | Add a supply rail to the power budget of a project, or replace one. |
 | `remove_supply_rail` | Remove a supply rail from the power budget of a project. |
 | `set_part_power` | Set what one piece of a part in a project draws on one of its inputs, and from which supply rail. |
+| `split_part_pieces` | Give some pieces of a part a line of their own, so that they can be on another rail than the others, or draw another current. |
+| `join_part_pieces` | Put the pieces of two lines with the same part on one line again. |
 | `set_project_supply` | Say what a project gives, such as a buck converter that makes 5 V from 7 to 24 V. |
 | `set_part_outputs` | Choose which outputs of a part a project uses, such as the one pin of a microcontroller that supplies a sensor. |
 | `set_part_parameters` | Choose what a part's profile leaves to each project, such as the output voltage of an adjustable regulator or the clock of a microcontroller. |

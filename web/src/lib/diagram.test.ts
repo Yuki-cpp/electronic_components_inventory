@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { blockOf, chipsOf, freeSpot, heightOf, leftOver, listWires, placeWires, planConnection, stateOf, WIDTH, type Block, type Connection, type Diagram } from './diagram'
+import { blockOf, chipsOf, freeSpot, heightOf, leftOver, listWires, placeSupplies, placeWires, planConnection, stateOf, WIDTH, type Block, type Connection, type Diagram, type Supply } from './diagram'
 import type { ProjectLine } from './types'
 
 const line = (id: number, quantity = 1, missing = 0, type = 'Others') =>
@@ -21,7 +21,7 @@ const bus = (id: number, kind: Connection['kind'], ...parts: [number, number, st
   parts: parts.map(([line_id, piece, role]) => ({ line_id, piece, role, part_number: `P${line_id}` })),
   checks: [],
 })
-const diagram = (blocks: Block[], more: Partial<Diagram> = {}): Diagram => ({ blocks, links: [], power: [], ...more })
+const diagram = (blocks: Block[], more: Partial<Diagram> = {}): Diagram => ({ blocks, links: [], power: [], supplies: [], ...more })
 const linesOf = (...lines: ProjectLine[]) => new Map(lines.map((one) => [one.id, one]))
 
 describe('the blocks of a diagram', () => {
@@ -41,6 +41,37 @@ describe('the blocks of a diagram', () => {
     const first = block(1, [], freeSpot([]))
     const second = freeSpot([first])
     expect(second.x >= first.x + WIDTH || second.y >= first.y + heightOf(first)).toBe(true)
+  })
+})
+
+describe('a supply that no part makes', () => {
+  const supply = (rail_id: number, more: Partial<Supply> = {}): Supply => ({
+    id: -rail_id, rail_id, name: 'USB', kind: 'source', voltage_v: '5', max_current_a: null, battery_mah: null, x: null, y: null, ...more,
+  })
+
+  it('gets a free place at the left, unless the user moved it', () => {
+    const blocks = [block(1, [], { x: 40, y: 40 }), block(2, [], { x: 340, y: 40 })]
+    const [first, second, moved] = placeSupplies([supply(1), supply(2), supply(3, { x: 600, y: 20 })], blocks)
+    expect([first.x, second.x]).toEqual([40, 40])
+    expect(first.y).toBeGreaterThanOrEqual(40 + heightOf(blocks[0]))
+    expect(second.y).toBeGreaterThanOrEqual(first.y + heightOf(first))
+    expect([moved.x, moved.y]).toEqual([600, 20])
+  })
+
+  it('is not placed where its wire would run behind another block', () => {
+    const blocks = [block(1, [], { x: 40, y: 40 }), block(2, [], { x: 40, y: 260 })]
+    const power = [{ rail_id: 7, name: 'USB', voltage_v: '5', from_block: -7, to_block: 1 }]
+    // Below block 2, the wire to block 1 would look as if it came from block 2.
+    expect(placeSupplies([supply(7)], [blocks[0], { ...blocks[1], y: 140 }], power)[0].x).toBe(340)
+    // Between the two there is room.
+    expect(placeSupplies([supply(7)], [blocks[0], { ...blocks[1], y: 400 }], power)[0].x).toBe(40)
+  })
+
+  it('is joined to the blocks it supplies', () => {
+    const blocks = [block(1)]
+    const supplies = [supply(7)]
+    const wires = listWires(diagram(blocks, { supplies, power: [{ rail_id: 7, name: 'USB', voltage_v: '5', from_block: -7, to_block: 1 }] }))
+    expect(placeWires(wires, [...blocks, ...placeSupplies(supplies, blocks)]).map(({ from, to, label }) => [from, to, label])).toEqual([[-7, 1, 'USB']])
   })
 })
 
