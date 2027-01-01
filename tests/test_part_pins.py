@@ -130,6 +130,37 @@ class PinTableTests(AgentTestCase):
         symbol = {pin['number']: pin for pin in self.get('part/pins', id='MCU')['pins']}
         self.assertEqual((symbol['1']['type'], symbol['2']['can_be']), ('bidirectional', ['SPI1_SCK']))
 
+    def test_the_symbol_keeps_its_functions_up_to_the_limit(self):
+        self.add_symbol(alternates={'PB6': [f'OLD{index}' for index in range(40)]})
+        self.save([{'pin': '2', 'functions': [f'NEW{index}' for index in range(30)]}])
+        reply = self.post('part/pin-table/to-symbol', id='MCU')
+        self.assertEqual((reply['changed'], reply['cut']), (1, ['2']))
+        self.assertIn('too many functions', reply['message'])
+        can_be = {pin['number']: pin for pin in self.get('part/pins', id='MCU')['pins']}['2']['can_be']
+        self.assertEqual((len(can_be), can_be[0], can_be[-1]), (60, 'OLD0', 'NEW19'))
+        # Nothing new, nothing changed.
+        self.save([{'pin': '2', 'functions': ['old0']}])
+        self.assertEqual(self.post('part/pin-table/to-symbol', id='MCU')['changed'], 0)
+
+    def test_a_change_to_a_pin_that_the_file_renamed_no_longer_holds_it_back(self):
+        self.add_symbol()
+        self.call('PUT', 'part/pins', data={'pins': [{'pin': '2', 'functions': ['SPI1_SCK']}]}, id='MCU')
+        renamed = chip_symbol('MCU', ['VCC', 'PB6/SCL', *NAMES[2:]])
+        self.call('POST', 'part/files', files={'files': [(io.BytesIO(renamed), 'chip.kicad_sym')]}, id='MCU')
+        self.save([{'pin': '2', 'functions': ['USART1_TX']}])
+        reply = self.post('part/pin-table/to-symbol', id='MCU')
+        self.assertEqual((reply['changed'], reply['kept']), (1, []))
+
+    def test_a_function_with_a_comma_is_refused(self):
+        self.assertIn('comma', self.save([{'pin': '1', 'functions': ['ADC1_INP14,INN13']}], 400)['error'])
+
+    def test_a_table_pin_goes_into_a_symbol_pin_of_another_case(self):
+        content = chip_symbol('MCU', NAMES).replace(b'(number "1"', b'(number "A1"')
+        self.call('POST', 'part/files', files={'files': [(io.BytesIO(content), 'chip.kicad_sym')]}, id='MCU')
+        self.save([{'pin': 'a1', 'functions': ['TIM2_CH1']}])
+        reply = self.post('part/pin-table/to-symbol', id='MCU')
+        self.assertEqual((reply['changed'], reply['not_on_symbol']), (1, []))
+
     def test_pin_numbers_match_in_any_case(self):
         pins = [{'number': 'A1', 'name': 'PA0', 'type': 'passive', 'can_be': [], 'places': []}]
         [pin] = with_table(pins, [{'pin': 'a1', 'name': '', 'type': 'bidirectional', 'functions': ['TIM2_CH1']}])
@@ -242,6 +273,22 @@ class DataOnlyImportTests(AgentTestCase):
         self.assertEqual(len(self.get('part/pin-table', id='U1')['pins']), 4)
         # An empty list is a table without rows.
         self.assertEqual(self.get('part/data', id='U1')['companions'], [])
+
+    def test_a_file_without_a_table_is_no_conflict_and_replacing_keeps_mine(self):
+        data = json.loads(self.export())
+        del data['parts'][0]['part_pins']
+        [reviewed] = self.send('review', json.dumps(data).encode())['parts']
+        self.assertEqual(reviewed['status'], 'same')
+        self.send('import', json.dumps(data).encode(), choices={'U1': {'action': 'replace', 'stock': 'keep'}})
+        self.assertEqual(len(self.get('part/pin-table', id='U1')['pins']), 4)
+
+    def test_a_file_has_at_most_as_many_pins_as_a_table(self):
+        data = json.loads(self.export())
+        data['parts'][0]['part_pins'] = [{'pin': str(number), 'name': 'P'} for number in range(1, 1100)]
+        self.database = self.folder / 'other.sqlite3'
+        self.restart()
+        self.send('import', json.dumps(data).encode(), choices={})
+        self.assertEqual(len(self.get('part/pin-table', id='U1')['pins']), 1000)
 
     def test_a_new_part_cannot_take_only_the_data(self):
         content = self.export()

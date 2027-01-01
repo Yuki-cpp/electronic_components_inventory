@@ -16,6 +16,7 @@ from .database import get_db
 from .kicad_preview import pin_functions
 from .part_data import DataError, read_origin
 from .stock_history import write_time
+from .symbol_pins import MAX_FUNCTIONS as MAX_SYMBOL_FUNCTIONS
 from .symbol_pins import PIN_TYPES, save_symbol_pins
 
 MAX_PINS = 1000
@@ -39,15 +40,12 @@ def load_pins(component_id):
 
 
 def read_list(text):
-    if isinstance(text, list):
-        found = text
-    elif not isinstance(text, (str, bytes)):
+    if not isinstance(text, (str, bytes)):
         return []
-    else:
-        try:
-            found = json.loads(text or '[]')
-        except ValueError:
-            return []
+    try:
+        found = json.loads(text or '[]')
+    except ValueError:
+        return []
     return [item for item in found if isinstance(item, str)] if isinstance(found, list) else []
 
 
@@ -96,6 +94,8 @@ def read_pin(row):
     found = {}
     for function in functions:
         if function := clean(function, 'function', MAX_FUNCTION):
+            if re.search(r'[,;]', function):
+                raise DataError(f'Pin {pin}: a function cannot have a comma or a semicolon. Give each one on its own.')
             found.setdefault(function.casefold(), function)
     if len(found) > MAX_FUNCTIONS:
         raise DataError(f'Pin {pin} can have at most {MAX_FUNCTIONS} functions.')
@@ -235,22 +235,27 @@ def put_into_symbol(db, component_id, source, symbol_pins, edits, agent=''):
     """Give the pins of a symbol the functions of the table, and its type where the symbol's is vague.
 
     It goes by pin number. The drawing stays as it is, a name is only taken where the symbol has none, and the functions
-    of the symbol stay, with those of the table added. What the user changed in the symbol stays too. Return what
-    happened, with what stayed as [{'pin', 'field'}].
+    of the symbol stay, with those of the table added, up to the most that a pin can have. What the user changed in the
+    symbol stays too. edits are the changes that still apply to the symbol. Return what happened, with what stayed as
+    [{'pin', 'field'}] and the pins whose functions were cut.
     """
     table = {row['pin'].casefold(): row for row in load_pins(component_id)}
     if not table:
         raise DataError('This part has no pin table yet.')
     numbers = {pin['number'].casefold() for pin in symbol_pins}
-    rows, kept = [], []
+    rows, kept, cut = [], [], []
     for pin in symbol_pins:
         row = table.get(pin['number'].casefold())
         if row is None:
             continue
         change = {}
-        functions = [name for name in dict.fromkeys([*pin['alternates'], *row['functions']]) if name != pin['name']]
-        if row['functions'] and functions != pin['alternates']:
-            change['functions'] = functions
+        have = {name.casefold() for name in pin['alternates']}
+        added = [name for name in row['functions'] if name.casefold() not in have and name != pin['name']]
+        if added:
+            functions = [*pin['alternates'], *added]
+            if len(functions) > MAX_SYMBOL_FUNCTIONS:
+                cut.append(pin['number'])
+            change['functions'] = functions[:MAX_SYMBOL_FUNCTIONS]
         if row['type'] and pin['type'] in VAGUE_TYPES and row['type'] != pin['type']:
             change['type'] = row['type']
         if row['name'] and not pin['name']:
@@ -270,4 +275,5 @@ def put_into_symbol(db, component_id, source, symbol_pins, edits, agent=''):
         'not_on_symbol': [row['pin'] for key, row in table.items() if key not in numbers],
         'not_in_table': [pin['number'] for pin in symbol_pins if pin['number'].casefold() not in table],
         'kept': kept,
+        'cut': cut,
     }

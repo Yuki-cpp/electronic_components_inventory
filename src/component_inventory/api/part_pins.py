@@ -55,6 +55,8 @@ def table_to_symbol():
     parts = [f'{result["changed"]} pins of the symbol got functions or types from the pin table.']
     if result['not_on_symbol']:
         parts.append(f'The symbol has no pin {", ".join(result["not_on_symbol"][:10])}.')
+    if result['cut']:
+        parts.append(f'Pins {", ".join(result["cut"][:10])} had too many functions, so the last ones were left out.')
     if result['kept']:
         parts.append(f'{len(result["kept"])} changes that you made to the symbol stayed as they were.')
     return {'message': ' '.join(parts), **result, **show(component_id)}
@@ -67,7 +69,10 @@ def to_symbol(component_id, agent=''):
         raise ApiError(f'{component_id} has no KiCad symbol to put the pin table into.', status=404)
     try:
         edits = load_edits(component_id, source)
+        names = {pin['number']: pin['name'] for pin in read_pins(files['symbol'][1])}
         pins = read_pins(edit_symbol(files['symbol'][1], edits))
+        # A change for a pin that the file has since renamed no longer applies.
+        edits = {number: edit for number, edit in edits.items() if names.get(number) == edit['old_name']}
     except KicadError as error:
         raise ApiError(f'The symbol cannot be used: {error}') from None
     try:

@@ -473,7 +473,9 @@ def differences(own, own_rows, theirs, with_files):
             found.append({'field': LABELS.get(column, column), 'mine': show(mine), 'theirs': show(other)})
     compared = ('component_datasheet', 'cad_sources', 'component_cad', 'symbol_pins', 'part_files')
     tables = DETAIL_TABLES + (compared if with_files else ())
-    for table in tables:
+    # A file from before a table existed says nothing about it.
+    missing = [table for table in DATA_TABLES if table not in theirs.get('present', DATA_TABLES)]
+    for table in (table for table in tables if table not in missing):
         if fingerprint(table, own_rows.get(table, [])) != fingerprint(table, theirs['tables'].get(table, [])):
             label = LABELS.get(table, LABELS['cad_sources'])
             if not any(row['field'] == label for row in found):
@@ -735,7 +737,13 @@ def update_part(db, part, own, action, stock, has_files, note):
                 f'UPDATE components SET {", ".join(f"{column} = ?" for column in columns)} WHERE id = ?',
                 [*columns.values(), component_id],
             )
-        tables = (*DETAIL_TABLES, *(FILE_TABLES if has_files else ()))
+        present = part.get('present', DATA_TABLES)
+        # What a file from before a table existed lacks stays as it is.
+        tables = [
+            table
+            for table in (*DETAIL_TABLES, *(FILE_TABLES if has_files else ()))
+            if table not in DATA_TABLES or table in present
+        ]
         before = companion_ids(db, component_id)
         for table in reversed(tables):
             db.execute(f'DELETE FROM {table} WHERE component_id = ?', (component_id,))
