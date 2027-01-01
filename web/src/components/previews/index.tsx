@@ -1,11 +1,12 @@
 /** Pictures of a part's KiCad files. This and everything it uses is only loaded once it comes into view. */
-import { Maximize2Icon, Move3dIcon } from 'lucide-react'
+import { Maximize2Icon, Move3dIcon, PencilIcon } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Segmented } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { editPinsUrl } from '@/lib/pins'
 import { useApp } from '@/lib/queries'
 import type { FileKind, Part } from '@/lib/types'
 import DrawingPreview from './drawing-preview'
@@ -53,6 +54,13 @@ export default function Previews({ part }: { part: Part }) {
         <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
           <Link to={`/parts/model?${new URLSearchParams({ id: part.id })}`}>
             <Move3dIcon /> Adjust position
+          </Link>
+        </Button>
+      )}
+      {kind === 'symbol' && (
+        <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
+          <Link to={editPinsUrl(part.id)}>
+            <PencilIcon /> Edit pins
           </Link>
         </Button>
       )}

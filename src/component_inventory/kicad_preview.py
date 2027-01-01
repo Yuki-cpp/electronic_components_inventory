@@ -316,6 +316,7 @@ def read_units(root):
 def read_pins(data):
     """Return the pins of a symbol, also those that it hides, in the order of their numbers.
 
+    alternates has the functions that the symbol lists for a pin, and can_be also those in its name.
     places has where each is drawn: the view, its tip, where it meets the body, and to which side it points.
     """
     root = parse(EMBEDDED_RE.sub(b'', data))
@@ -339,9 +340,11 @@ def find_pins(root):
                     continue
                 name = plain_text(unquote(name[0][1])) if name else ''
                 name = '' if name == '~' else name
-                functions = pin_functions(name, item)
+                alternates = [plain_text(unquote(other[1])) for other in children(item, 'alternate')]
+                functions = pin_functions(name, alternates)
                 kind = item[1] if isinstance(item[1], str) else ''
                 new = {'number': key, 'name': name, 'type': kind, 'can_be': functions, 'places': []}
+                new['alternates'] = [text for text in dict.fromkeys(alternates) if text]
                 pin = pins.setdefault(key, new)
                 at = numbers(item, 'at')
                 if at and len(at) > 1 and not is_hidden(item):
@@ -367,9 +370,8 @@ def plain_text(text):
     return ''.join(run for run, _bar in read_markup(text)).strip()
 
 
-def pin_functions(name, pin):
+def pin_functions(name, alternates):
     """Return what a pin can be: the alternates in the symbol, and the pieces of a name such as PB6/SCL."""
-    alternates = [plain_text(unquote(item[1])) for item in children(pin, 'alternate')]
     pieces = [piece.strip() for piece in re.split(r'[/,|]', name)]
     return [text for text in dict.fromkeys((*alternates, *pieces)) if text and text != name]
 

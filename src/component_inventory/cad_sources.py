@@ -1,6 +1,7 @@
 """The KiCad files of a part. They can come from several sources, whose files are never mixed. One source is in use."""
 
 import re
+import zlib
 
 from . import kicad
 from .database import MY_FILES, get_db
@@ -30,10 +31,18 @@ def list_sources(component_ids):
                 'license': row['license'],
                 'url': row['url'],
                 'files': {},
+                'edited_pins': 0,
+                # Changes whenever the pins are changed, so that the interface knows when to draw the symbol again.
+                'pins_version': 0,
             }
     for row in db.execute('SELECT component_id, source, kind, filename FROM component_cad'):
         if row['component_id'] in sources:
             sources[row['component_id']][row['source'].casefold()]['files'][row['kind']] = row['filename']
+    for row in db.execute('SELECT * FROM symbol_pins ORDER BY component_id, source, pin'):
+        if row['component_id'] in sources:
+            source = sources[row['component_id']][row['source'].casefold()]
+            source['edited_pins'] += 1
+            source['pins_version'] = zlib.crc32(repr(tuple(row)).encode(), source['pins_version'])
     return {component_id: list(found.values()) for component_id, found in sources.items()}
 
 
@@ -118,7 +127,9 @@ def remove_file(component_id, source, kind):
     get_db().execute(
         'DELETE FROM component_cad WHERE component_id = ? AND source = ? AND kind = ?', (component_id, source, kind)
     )
-    if kind != 'symbol':
+    if kind == 'symbol':
+        get_db().execute('DELETE FROM symbol_pins WHERE component_id = ? AND source = ?', (component_id, source))
+    else:
         forget_placement(component_id, source)
 
 

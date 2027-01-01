@@ -17,6 +17,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Edit the pins of a symbol:** **Edit pins**, under the symbol of a part, lets you say what each pin can be, such as
+  `I2C1_SCL` and `TIM4_CH1`, when the symbol does not. The pin planner then offers and checks these functions. You can also
+  correct the name and the electrical type of a pin. The drawing and the file stay as they are, each change can be undone, and
+  the KiCad library you download has the changes. Agents can fill in all pins from the datasheet with `set_symbol_pins`, and
+  leave what you typed or checked as it is.
 - **Calculators the other way round:** choose what to **Work out**, and enter the rest. The LED resistor gives the current
   for the resistor you have, or the supply voltage that a current needs. The voltage divider and the regulator feedback give
   their output from both resistors, or one resistor from the other, and the divider also the input voltage. The RC filter gives

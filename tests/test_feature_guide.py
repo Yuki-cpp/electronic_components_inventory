@@ -120,6 +120,11 @@ class ReadinessTests(AgentTestCase):
         self.call('POST', 'part/files', files={'files': files}, id='MCU')
         self.assertEqual(self.guide('pins')['missing'], 0)
         self.assertTrue(self.readiness('MCU')['pins']['is_ready'])
+        # What the pins can be is optional, and can be added.
+        [part] = self.states('pins')['functions']['parts']
+        self.assertEqual((part['component_id'], part['go']), ('MCU', 'pins'))
+        self.call('PUT', 'part/pins', data={'pins': [{'pin': '1', 'functions': ['VBAT']}]}, id='MCU')
+        self.ready('pins', 'functions')
 
     def test_connections_need_voltages_and_addresses(self):
         self.assertIn('two chips', self.states('connections')['chips']['text'])

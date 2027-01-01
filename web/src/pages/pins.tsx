@@ -1,21 +1,19 @@
 /** The pin planner of a project: what each pin of a chip does, chosen on the drawing of its symbol. */
 import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { ArrowLeftIcon, CpuIcon, InfoIcon, PlusIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { ArrowLeftIcon, CpuIcon, InfoIcon, PencilIcon, PlusIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import { Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
 import { HelpButton, MissingNotice } from '@/components/feature-guide'
-import Drawing from '@/components/previews/drawing'
 import { ProjectNav } from '@/components/project-nav'
+import { SymbolWithPins } from '@/components/symbol-with-pins'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
-import {
-  findPins, LABEL_GAP, pinArea, pinFrame, pinsToCheck, pinTitle, pitchOf, shortLabel, textBox, textsOf, withRoom, type Chip, type ChipPins, type Pin, type PinCheck, type PinPlace, type Side,
-} from '@/lib/pins'
+import { editPinsUrl, findPins, pinsToCheck, pinTitle, shortLabel, type Chip, type ChipPins, type Pin, type PinCheck } from '@/lib/pins'
 import { useChange } from '@/lib/queries'
 import { count, partUrl } from '@/lib/text'
 
@@ -92,6 +90,8 @@ export default function PinsPage() {
   )
 }
 
+const labelOf = ({ functions }: Pin) => shortLabel(functions)
+
 function Planner({ project, chip, piece }: { project: string; chip: Chip; piece: number }) {
   const path = `projects/${encodeURIComponent(project)}/pins/${chip.line_id}`
   const { data, error } = useQuery({
@@ -136,7 +136,18 @@ function Planner({ project, chip, piece }: { project: string; chip: Chip; piece:
         )}
         {data.views.length > 0 ? (
           <div className="h-[60dvh] overflow-hidden rounded-xl border bg-card lg:h-[calc(100dvh-19rem)] lg:min-h-96">
-            <SymbolWithPins key={unit} data={data} unit={unit} selected={selected} onSelect={select} />
+            <SymbolWithPins
+              key={unit}
+              name={data.part_number}
+              views={data.views}
+              pins={data.pins}
+              labelOf={labelOf}
+              fullLabel={({ functions }) => functions.join(', ')}
+              toCheck={pinsToCheck(data.checks)}
+              unit={unit}
+              selected={selected}
+              onSelect={select}
+            />
           </div>
         ) : (
           <Problem error={[data.problem || 'This part has no symbol any more, so only its plan is shown.']} />
@@ -149,6 +160,7 @@ function Planner({ project, chip, piece }: { project: string; chip: Chip; piece:
             pin={pin}
             pins={data.pins}
             checks={data.checks.filter(({ pins }) => pins.includes(pin.number))}
+            editUrl={data.views.length ? editPinsUrl(chip.part_number, { pin: pin.number, back: `/projects/${project}/pins?chip=${chip.line_id}&piece=${piece}` }) : ''}
             isBusy={change.isPending}
             onChange={(functions) => change.mutate([{ pin: pin.number, functions }])}
             onSelect={select}
@@ -163,132 +175,18 @@ function Planner({ project, chip, piece }: { project: string; chip: Chip; piece:
   )
 }
 
-interface SymbolProps {
-  data: ChipPins
-  unit: number
-  selected: string
-  onSelect: (pin: string) => void
-}
-
-interface TextLengths {
-  /** In the order of the texts of the symbol. */
-  symbol: number[]
-  labels: Record<string, number>
-}
-
-/** How long the texts of the drawing came out. That depends on the font, so only the browser knows it. */
-function useTextLengths(marks: RefObject<SVGGElement | null>) {
-  const [lengths, setLengths] = useState<TextLengths>({ symbol: [], labels: {} })
-  const measure = useCallback(() => {
-    const svg = marks.current?.ownerSVGElement
-    if (!svg) return
-    const lengthOf = (text: SVGTextElement) => Math.round(text.getComputedTextLength() * 100) / 100
-    const next: TextLengths = {
-      symbol: [...svg.querySelectorAll<SVGTextElement>(':scope > text')].map(lengthOf),
-      labels: Object.fromEntries([...svg.querySelectorAll<SVGTextElement>('[data-label]')].map((text) => [text.dataset.label!, lengthOf(text)])),
-    }
-    setLengths((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next))
-  }, [marks])
-  // Every change of the plan can change a label. Nothing happens if all lengths are the same.
-  useLayoutEffect(measure)
-  useEffect(() => {
-    // The font can arrive after the drawing, and another look has another font.
-    void document.fonts.ready.then(measure)
-    document.fonts.addEventListener('loadingdone', measure)
-    return () => document.fonts.removeEventListener('loadingdone', measure)
-  }, [measure])
-  return lengths
-}
-
-function SymbolWithPins({ data, unit, selected, onSelect }: SymbolProps) {
-  const places = data.pins.flatMap((pin) => pin.places.filter((place) => place.view === unit))
-  const pitch = pitchOf(places)
-  const sides = [...new Set(places.map(({ side }) => side))].sort().join(' ')
-  // It stays the same while only the plan changes, so that the symbol is not drawn again.
-  const view = useMemo(() => withRoom(data.views[unit], new Set(sides.split(' ') as Side[])), [data.views, unit, sides])
-  const toCheck = pinsToCheck(data.checks)
-  const marks = useRef<SVGGElement>(null)
-  const lengths = useTextLengths(marks)
-  const shapeOf = (pin: Pin, place: PinPlace, key: string) => {
-    const labelSize = Math.min(1.6, pitch * 0.75)
-    const boxes = textsOf(place, view.texts).map((at) => textBox(view.texts[at], lengths.symbol[at] ?? 0))
-    const label = pin.functions.length ? (lengths.labels[key] ?? 0) : 0
-    return { boxes, labelSize, frame: pinFrame(place, boxes, label, labelSize, pitch) }
-  }
-  const chosen = data.pins.find(({ number }) => number === selected)
-  return (
-    <Drawing
-      view={view}
-      kind="symbol"
-      label={`Symbol of ${data.part_number}. Its pins are in the list beside it.`}
-      isLarge
-      behindTexts={
-        chosen && (
-          <g className={cn('plan-pin', toCheck.has(chosen.number) && 'has-warning')}>
-            {chosen.places
-              .filter((place) => place.view === unit)
-              .map((place, index) => (
-                <rect key={index} className="plan-chosen" rx={0.4} {...shapeOf(chosen, place, `${chosen.number} ${index}`).frame} />
-              ))}
-          </g>
-        )
-      }
-      onTap={(target) => {
-        const number = target.closest('[data-pin]')?.getAttribute('data-pin')
-        if (number) onSelect(number)
-      }}
-    >
-      <g ref={marks}>
-      {data.pins.flatMap((pin) =>
-        pin.places
-          .filter((place) => place.view === unit)
-          .map((place, index) => {
-            const { tip, side } = place
-            const isSide = side === 'left' || side === 'right'
-            const hasWarning = toCheck.has(pin.number)
-            const gap = side === 'left' || side === 'bottom' ? -LABEL_GAP : LABEL_GAP
-            const key = `${pin.number} ${index}`
-            const { boxes, frame, labelSize } = shapeOf(pin, place, key)
-            return (
-              <g key={key} data-pin={pin.number} className={cn('plan-pin', pin.number === selected && 'is-selected', hasWarning && 'has-warning')}>
-                <title>{pin.functions.length ? `${pinTitle(pin)}: ${pin.functions.join(', ')}` : pinTitle(pin)}</title>
-                <rect className="plan-area" {...pinArea(place, pitch, boxes)} />
-                <rect className="plan-frame" rx={0.4} {...frame} />
-                {pin.functions.length > 0 && (
-                  <>
-                    <circle className="plan-dot" cx={tip[0]} cy={tip[1]} r={0.45} />
-                    <text
-                      className="plan-label"
-                      data-label={key}
-                      transform={`translate(${tip[0]} ${tip[1]}) rotate(${isSide ? 0 : -90})`}
-                      x={gap}
-                      y={0.45}
-                      fontSize={labelSize}
-                      textAnchor={gap < 0 ? 'end' : 'start'}
-                    >
-                      {shortLabel(pin.functions)}
-                    </text>
-                  </>
-                )}
-              </g>
-            )
-          }),
-      )}
-      </g>
-    </Drawing>
-  )
-}
-
 interface EditorProps {
   pin: Pin
   pins: Pin[]
   checks: PinCheck[]
+  /** Where to change what the symbol says about the pin. */
+  editUrl: string
   isBusy: boolean
   onChange: (functions: string[]) => void
   onSelect: (pin: string) => void
 }
 
-function PinEditor({ pin, pins, checks, isBusy, onChange, onSelect }: EditorProps) {
+function PinEditor({ pin, pins, checks, editUrl, isBusy, onChange, onSelect }: EditorProps) {
   const [text, setText] = useState('')
   const has = (one: Pin, wanted: string) => one.functions.some((used) => used.toLowerCase() === wanted.toLowerCase())
   const add = (wanted: string) => {
@@ -367,9 +265,19 @@ function PinEditor({ pin, pins, checks, isBusy, onChange, onSelect }: EditorProp
           </ul>
         </div>
       )}
-      <Button variant="ghost" size="sm" className="-ml-2 pointer-coarse:h-10" onClick={() => onSelect('')}>
-        Done
-      </Button>
+      {!pin.can_be.length && !pin.is_missing && <p className="text-xs text-muted-foreground">The symbol does not say what else this pin can be.</p>}
+      <div className="-ml-2 flex flex-wrap gap-1">
+        <Button variant="ghost" size="sm" className="pointer-coarse:h-10" onClick={() => onSelect('')}>
+          Done
+        </Button>
+        {editUrl && !pin.is_missing && (
+          <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-10">
+            <Link to={editUrl}>
+              <PencilIcon /> Edit the symbol&rsquo;s pins
+            </Link>
+          </Button>
+        )}
+      </div>
     </section>
   )
 }

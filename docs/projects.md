@@ -103,7 +103,8 @@ Nothing is refused, but these are marked, and counted on the tab:
 
 The same function on two pins is only mentioned, since that can be on purpose. If the project has several pieces of a chip,
 each has a plan of its own. A chip without a symbol needs one first: see [KiCad files](kicad.md). How much the app knows about
-other functions depends on the symbol: those of the KiCad library often list them, others mostly do not.
+other functions depends on the symbol: those of the KiCad library often list them, others mostly do not. **Edit the symbol's
+pins**, under a chosen pin, lets you [add them](kicad.md#edit-the-pins-of-a-symbol).
 
 ## Try the parts on a board
 

@@ -28,6 +28,8 @@ from .profiles import ProfileError, read_profile
 from .scripting import check_formula
 from .specs import COMPONENT_TYPES, SPEC_COLUMNS, TEXT_FIELDS
 from .stock_history import record_change
+from .symbol_pins import FIELDS as PIN_FIELDS
+from .symbol_pins import is_edit
 from .units import decimal_text
 
 FORMAT = 'component-inventory-parts'
@@ -43,7 +45,14 @@ LARGEST = Decimal('1e18')
 SMALLEST = Decimal('1e-18')
 # The tables of a part that a file carries, and the column that names the part. The details come first.
 DETAIL_TABLES = ('component_fields', 'part_values', 'part_companions', 'part_profiles', 'part_tags')
-FILE_TABLES = ('cad_sources', 'component_cad', 'component_placement', 'component_datasheet', 'part_files')
+FILE_TABLES = (
+    'cad_sources',
+    'component_cad',
+    'component_placement',
+    'symbol_pins',
+    'component_datasheet',
+    'part_files',
+)
 HISTORY_TABLES = ('stock_changes',)
 # Columns that belong to this inventory, not to the part.
 LOCAL_COLUMNS = {'id', 'component_id'}
@@ -256,6 +265,17 @@ def read_part(part, number, known):
         for row in tables['component_placement']
         if str(row.get('source', '')).casefold() in sources and is_placement(row.get('placement'))
     ]
+    # Later rows for the same pin could not be saved.
+    edits = {
+        (str(row.get('source', '')).casefold(), row['pin']): {
+            **row,
+            'agent': str(row.get('agent') or ''),
+            'agent_fields': ' '.join(field for field in PIN_FIELDS if field in str(row.get('agent_fields') or '')),
+        }
+        for row in tables['symbol_pins']
+        if str(row.get('source', '')).casefold() in sources and is_edit(row)
+    }
+    tables['symbol_pins'] = list(edits.values())
     return {'component': component, 'tables': tables}
 
 
@@ -382,7 +402,8 @@ def fingerprint(table, rows):
                 key: hashlib.sha256(value).hexdigest() if isinstance(value, bytes) else value
                 for key, value in row.items()
                 # Who filled it in and when do not make it another part.
-                if key not in ('agent', 'changed_at', 'is_checked', 'source', 'page', 'is_fetched', 'is_used')
+                if key
+                not in ('agent', 'agent_fields', 'changed_at', 'is_checked', 'source', 'page', 'is_fetched', 'is_used')
             },
             sort_keys=True,
             default=str,
@@ -404,7 +425,7 @@ def differences(own, own_rows, theirs, with_files):
             if column in ('is_favorite', 'needs_review'):
                 mine, other = ('Yes' if value else 'No' for value in (mine, other))
             found.append({'field': LABELS.get(column, column), 'mine': show(mine), 'theirs': show(other)})
-    compared = ('component_datasheet', 'cad_sources', 'component_cad', 'part_files')
+    compared = ('component_datasheet', 'cad_sources', 'component_cad', 'symbol_pins', 'part_files')
     tables = DETAIL_TABLES + (compared if with_files else ())
     for table in tables:
         if fingerprint(table, own_rows.get(table, [])) != fingerprint(table, theirs['tables'].get(table, [])):
@@ -696,7 +717,7 @@ def update_part(db, part, own, action, stock, has_files, note):
             component_id,
             [{**row, 'is_used': 0 if has_used else row.get('is_used', 0)} for row in new],
         )
-        for table in ('component_cad', 'component_placement'):
+        for table in ('component_cad', 'component_placement', 'symbol_pins'):
             insert_rows(
                 db,
                 table,

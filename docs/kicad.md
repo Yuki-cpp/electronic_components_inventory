@@ -40,6 +40,23 @@ they are. A new footprint or 3D model starts over with the supplier's placement.
 
 ![The enlarged 3D model of a chip on its footprint](screenshots/3d-viewer.png)
 
+## Edit the pins of a symbol
+
+![The pins of a microcontroller's symbol, with the functions of one being changed](screenshots/symbol-pins.png)
+
+Many symbols only name their pins, and do not say that a pin can also be `I2C1_SCL` or `TIM4_CH1`. Choose **Edit pins** under the
+symbol, or under **Files and history**, to add that. The [pin planner](projects.md#plan-the-pins) then offers these functions in
+every project, and marks one that is on a pin that does not have it.
+
+- Click a pin on the drawing or in the list, and type what it can be. Separate several functions with commas.
+- You can also correct its **name** and its **electrical type**. Nothing else of the drawing changes.
+- An [AI agent](agents.md) can read the datasheet and fill in all pins at once, with `set_symbol_pins`. It does not replace what
+  you typed or checked, and its name stays on the page until you choose **They are right**.
+
+The file itself stays as it was, so **Undo changes** brings back what it has. Your changes belong to the source in use, and stay
+when its files are fetched again or replaced, for every pin that still has the same number and name in the new symbol. They are
+in the KiCad library that you download, where KiCad shows the functions as alternate pin functions.
+
 ## The KiCad library
 
 Tick **Library** next to the parts you want, or **In the KiCad library** in their details, then open **KiCad library** in the

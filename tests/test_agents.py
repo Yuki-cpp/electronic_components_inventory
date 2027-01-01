@@ -9,6 +9,7 @@ from unittest.mock import patch
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.t2CharStringPen import T2CharStringPen
 from helpers import CAPACITOR, RESISTOR, AppTestCase
+from made_up_cad import chip_symbol
 from pypdf import PdfWriter
 from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 from test_digikey_import import make_pdf
@@ -343,6 +344,8 @@ class ReadingTests(AgentTestCase):
         project = self.use('create_project', name='Lamp', parts=[{'part': 'R1', 'quantity': 1}])['project_id']
         self.allow_stock()
         other = self.use('copy_project', project_id=project)['project_id']
+        files = [(io.BytesIO(chip_symbol('R1', ['A', 'B'])), 'r1.kicad_sym')]
+        self.call('POST', 'part/files', files={'files': files}, id='R1')
         arguments = {
             'compare_projects': {'first_id': project, 'second_id': other},
             'get_part': {'part': 'R1'},
@@ -352,6 +355,7 @@ class ReadingTests(AgentTestCase):
             'get_power_flow': {'project_id': project},
             'get_project_connections': {'project_id': project},
             'get_pin_plan': {'project_id': project},
+            'get_symbol_pins': {'part': 'R1'},
             'get_feature_guide': {'feature': 'power', 'project_id': project},
             'calculate_trace_width': {'current': '1 A'},
             'calculate_trace_current': {'width': '0.3 mm', 'awg': '22'},

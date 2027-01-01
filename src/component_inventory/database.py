@@ -39,6 +39,23 @@ CAD_TABLES = {
         PRIMARY KEY (component_id, source),
         FOREIGN KEY (component_id, source) REFERENCES cad_sources ON DELETE CASCADE ON UPDATE CASCADE
     )""",
+    # What was changed about the pins of a symbol, which stays as it is. old_name is what the symbol calls the pin, so
+    # that a change never ends up on another pin of a new symbol. What is NULL was not changed, functions is a JSON
+    # list, and agent names the agent that filled in agent_fields, such as 'name functions', until the user has
+    # checked them.
+    'symbol_pins': """CREATE TABLE symbol_pins (
+        component_id TEXT NOT NULL,
+        source TEXT NOT NULL COLLATE NOCASE,
+        pin TEXT NOT NULL,
+        old_name TEXT NOT NULL,
+        name TEXT,
+        type TEXT,
+        functions TEXT,
+        agent TEXT NOT NULL DEFAULT '',
+        agent_fields TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (component_id, source, pin),
+        FOREIGN KEY (component_id, source) REFERENCES cad_sources ON DELETE CASCADE ON UPDATE CASCADE
+    )""",
 }
 
 

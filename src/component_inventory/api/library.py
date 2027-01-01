@@ -5,9 +5,10 @@ import json
 
 from flask import Blueprint, request, send_file
 
-from .. import cad_sources, kicad
+from .. import kicad
 from ..database import get_db, get_setting, save_settings
 from ..parts import find_components
+from ..symbol_pins import read_edited_files
 from .common import ApiError, body, text_field
 from .parts import NOT_FOUND, describe_part
 
@@ -68,7 +69,7 @@ def export_library():
         )
     }
     parts = [
-        {**part, 'files': cad_sources.read_files(part['id']), 'placement': placements.get(part['id'])}
+        {**part, 'files': read_edited_files(part['id']), 'placement': placements.get(part['id'])}
         for part in find_library_parts()
         if can_export(part)
     ]

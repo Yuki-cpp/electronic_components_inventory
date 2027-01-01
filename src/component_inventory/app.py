@@ -38,6 +38,7 @@ from .api import (
     settings,
     statistics,
     supply_designer,
+    symbol_pins,
     tray,
 )
 from .api import backups as backups_api
@@ -112,6 +113,7 @@ def create_app(config=None):
         projects,
         blocks,
         pins,
+        symbol_pins,
         project_compare,
         plan,
         power,
