@@ -43,6 +43,7 @@ import { SupplyDesignerPage } from '@/pages/supply-designer'
 // With the previews, which no other page needs at once.
 const AdjustModelPage = lazy(() => import('@/pages/adjust-model'))
 const SymbolPinsPage = lazy(() => import('@/pages/symbol-pins'))
+const PinTablePage = lazy(() => import('@/pages/pin-table'))
 const PinsPage = lazy(() => import('@/pages/pins'))
 const ProjectTrayPage = lazy(() => import('@/pages/project-tray'))
 const ComparePage = lazy(() => import('@/pages/compare'))
@@ -123,6 +124,14 @@ function SignedIn() {
           element={
             <Suspense>
               <SymbolPinsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/parts/pin-table"
+          element={
+            <Suspense>
+              <PinTablePage />
             </Suspense>
           }
         />

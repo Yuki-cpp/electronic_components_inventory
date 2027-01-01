@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { request } from '@/lib/api'
-import { editPinsUrl, findPins, pinsToCheck, pinTitle, shortLabel, type Chip, type ChipPins, type Pin, type PinCheck } from '@/lib/pins'
+import { editPinsUrl, findPins, pinsToCheck, pinTableUrl, pinTitle, shortLabel, type Chip, type ChipPins, type Pin, type PinCheck } from '@/lib/pins'
 import { useChange } from '@/lib/queries'
 import { count, partUrl } from '@/lib/text'
 
@@ -108,9 +108,13 @@ function Planner({ project, chip, piece }: { project: string; chip: Chip; piece:
   if (!data.pins.length) {
     return (
       <Empty icon={CpuIcon} title={`${chip.part_number} has no pins to show`}>
-        {data.problem || 'It has no KiCad symbol yet.'} Fetch or add one under{' '}
+        {data.problem || 'It has no KiCad symbol and no pin table yet.'} Fetch or add a symbol under{' '}
         <Link to={partUrl(chip.part_number)} className="font-medium text-foreground underline underline-offset-4">
           the part&rsquo;s KiCad files
+        </Link>
+        , or fill in{' '}
+        <Link to={pinTableUrl(chip.part_number)} className="font-medium text-foreground underline underline-offset-4">
+          its pin table
         </Link>
         , and its pins show up here.
       </Empty>
@@ -150,7 +154,19 @@ function Planner({ project, chip, piece }: { project: string; chip: Chip; piece:
             />
           </div>
         ) : (
-          <Problem error={[data.problem || 'This part has no symbol any more, so only its plan is shown.']} />
+          <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+            {chip.has_pin_table ? (
+              <>
+                {data.problem || `${chip.part_number} has no KiCad symbol to draw.`} Its pins come from{' '}
+                <Link to={pinTableUrl(chip.part_number)} className="font-medium text-foreground underline underline-offset-4">
+                  its pin table
+                </Link>
+                : choose one in the list.
+              </>
+            ) : (
+              data.problem || 'This part has no symbol any more, so only its plan is shown.'
+            )}
+          </p>
         )}
       </section>
       <div className="flex min-w-0 flex-col gap-4">

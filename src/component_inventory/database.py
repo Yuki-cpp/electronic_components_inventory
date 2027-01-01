@@ -363,7 +363,30 @@ def init_db(db):
             condition TEXT NOT NULL DEFAULT '',
             -- The value worked out in each project, instead of value and highest.
             formula TEXT NOT NULL DEFAULT '',
-            tolerance_percent TEXT
+            tolerance_percent TEXT,
+            -- How to choose it when the datasheet leaves that to the design, such as a capacitor that depends on
+            -- the regulator.
+            note TEXT NOT NULL DEFAULT ''
+        );
+        -- The pins of a part as its datasheet lists them, one row for each pin number: its name, its electrical type
+        -- as KiCad calls it, what else it can be (a JSON list), its I/O structure, such as FT for 5 V tolerant, and a
+        -- note. They do not depend on a KiCad symbol. agent names the agent that filled a row in until the user has
+        -- checked it.
+        CREATE TABLE IF NOT EXISTS part_pins (
+            component_id TEXT NOT NULL REFERENCES components(id) ON DELETE CASCADE ON UPDATE CASCADE,
+            pin TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            name TEXT NOT NULL DEFAULT '',
+            type TEXT NOT NULL DEFAULT '',
+            functions TEXT NOT NULL DEFAULT '[]',
+            structure TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            agent TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT '',
+            page INTEGER,
+            is_checked INTEGER NOT NULL DEFAULT 1,
+            changed_at TEXT NOT NULL,
+            PRIMARY KEY (component_id, pin)
         );
         -- What a part needs and gives in projects, as JSON: its inputs, outputs, parameters and script. A part without
         -- one has the profile that its datasheet values stand for.
@@ -413,6 +436,7 @@ def init_db(db):
             condition TEXT NOT NULL DEFAULT '',
             formula TEXT NOT NULL DEFAULT '',
             tolerance_percent TEXT,
+            note TEXT NOT NULL DEFAULT '',
             agent TEXT NOT NULL DEFAULT '',
             source TEXT NOT NULL DEFAULT '',
             page INTEGER,
@@ -622,6 +646,8 @@ def init_db(db):
         ('part_companions', 'condition', "TEXT NOT NULL DEFAULT ''"),
         ('part_companions', 'formula', "TEXT NOT NULL DEFAULT ''"),
         ('part_companions', 'tolerance_percent', 'TEXT'),
+        ('part_companions', 'note', "TEXT NOT NULL DEFAULT ''"),
+        ('project_companions', 'note', "TEXT NOT NULL DEFAULT ''"),
         # Added after v2.0.0.
         ('project_rails', 'trace_mm', 'TEXT'),
         ('project_rails', 'cable_mm', 'TEXT'),

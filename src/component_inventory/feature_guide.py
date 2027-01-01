@@ -11,6 +11,7 @@ from .connections import look_at_project
 from .database import get_db
 from .i2c import usual_addresses
 from .part_data import KINDS, describe_kinds, guess_regulator, kind_of, load_values
+from .part_pins import load_pins
 from .part_profiles import part_profile
 from .parts import find_components
 from .pins import list_chips
@@ -194,20 +195,29 @@ FEATURES = {
             ),
             Need(
                 'symbols',
-                'A KiCad symbol for each chip',
-                'The pins and their names come from it. Add one on the part, under Files and history: the app can find '
-                'it, or you add a file. This has nothing to do with the datasheet values.',
+                'A KiCad symbol or a pin table for each chip',
+                'The pins and their names come from its symbol. Add one on the part, under Files and history: the app '
+                'can find it, or you add a file. Without a symbol, the pin table of the part, under Specifications, '
+                'lists its pins too.',
             ),
             Need(
                 'functions',
-                'A symbol that names what each pin can do',
+                'Pins that say what each can do',
                 'Only some symbols list functions such as I2C1_SCL. Without them you can still type any function, but '
-                'the app cannot suggest or check it. Add them with Edit pins on the part, under Files and history, or '
-                'ask an AI agent to read them from the datasheet.',
+                'the app cannot suggest or check it. Add them to the pin table of the part, or with Edit pins under '
+                'Files and history, or ask an AI agent to read them from the datasheet.',
                 False,
             ),
         ),
-        ('get_pin_plan', 'set_pin_functions', 'get_symbol_pins', 'set_symbol_pins'),
+        (
+            'get_pin_plan',
+            'set_pin_functions',
+            'get_pin_table',
+            'set_pin_table',
+            'get_symbol_pins',
+            'set_symbol_pins',
+            'set_symbol_pins_from_table',
+        ),
     ),
     'diagram': Feature(
         'Block diagram',
@@ -479,7 +489,7 @@ KIND_NOTES = {
     'the reference voltage.',
     'crystal': 'Only the load capacitance is needed.',
     'chip': 'What it draws is not asked here, since that depends on what it does: enter it on the Power tab of a '
-    'project, or in its power profile. The pin planner needs its KiCad symbol instead.',
+    'project, or in its power profile. The pin planner needs its KiCad symbol or its pin table instead.',
 }
 
 
@@ -605,8 +615,14 @@ def part_readiness(component, values):
         cad = component['cad']
         if kind in ('chip', '') or 'symbol' in cad:
             has_symbol = 'symbol' in cad
-            text = 'It has a KiCad symbol.' if has_symbol else 'Missing: a KiCad symbol, which has its pins.'
-            add('pins', has_symbol, text, 'files')
+            has_table = bool(load_pins(component['id']))
+            if has_symbol:
+                text = 'It has a KiCad symbol.'
+            elif has_table:
+                text = 'It has a pin table, but no KiCad symbol.'
+            else:
+                text = 'Missing: a KiCad symbol or a pin table, which list its pins.'
+            add('pins', has_symbol or has_table, text, 'files')
         has_size = bool({'footprint', 'model'} & set(cad)) or bool(find_part_package(as_tray_part(component)))
         text = 'Its size is known.' if has_size else 'Missing: a KiCad footprint or 3D model, or a package name.'
         add('tray', has_size, text, 'files')
@@ -830,14 +846,15 @@ def check_pins(project_id):
     ]
     # Boards and connectors are among these parts too, so one with pins is enough to work with.
     status = 'missing' if len(without) == len(chips) else 'unknown'
-    symbols = state(status, 'No pins to plan, since the symbol is missing for:', without) if without else state('ready')
+    text = 'No pins to plan, since the symbol and the pin table are missing for:'
+    symbols = state(status, text, without) if without else state('ready')
     bare = [
         {'name': row['part_number'], 'component_id': row['part_number'], 'go': 'pins', 'text': ''}
         for row in chips
         if row['pins'] and not row['pins_with_options']
     ]
     if bare:
-        functions = state('missing', 'The symbol names no functions for the pins of:', bare)
+        functions = state('missing', 'Neither the symbol nor the pin table names functions for the pins of:', bare)
     else:
         functions = state('unknown' if len(without) == len(chips) else 'ready')
     return {'chips': state('ready'), 'symbols': symbols, 'functions': functions}

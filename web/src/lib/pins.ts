@@ -8,6 +8,8 @@ export interface Chip {
   note: string
   pieces: number
   has_symbol: boolean
+  /** Its pins come from its pin table when it has no symbol. */
+  has_pin_table: boolean
   /** Why its symbol cannot be used. */
   problem: string
   pins: number
@@ -118,6 +120,7 @@ export function addFunctions(functions: string[], added: string[]) {
 
 /** The page where the pins of a part's symbol are changed. */
 export const editPinsUrl = (id: string, more: { pin?: string; back?: string } = {}) => `/parts/pins?${new URLSearchParams({ id, ...more })}`
+export const pinTableUrl = (id: string) => `/parts/pin-table?${new URLSearchParams({ id })}`
 
 /** The numbers of the pins with a warning. */
 export const pinsToCheck = (checks: PinCheck[]) => new Set(checks.filter((check) => check.is_warning).flatMap((check) => check.pins))
@@ -229,4 +232,26 @@ export function findPins<Shown extends SymbolPin & { functions?: string[] }>(pin
     const text = [pin.number, pin.name, ...(pin.functions ?? []), ...pin.can_be].join(' ').toLowerCase()
     return words.every((word) => text.includes(word))
   })
+}
+
+/** A pin of the pin table of a part, as its datasheet lists it. */
+export interface TablePin {
+  pin: string
+  name: string
+  type: string
+  functions: string[]
+  structure: string
+  note: string
+  agent: string
+  source: string
+  page: number | null
+  is_checked: boolean
+}
+
+export interface PinTable {
+  part_number: string
+  pins: TablePin[]
+  unchecked_by: string[]
+  has_symbol: boolean
+  types: { key: string; label: string }[]
 }

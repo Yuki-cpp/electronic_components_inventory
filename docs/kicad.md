@@ -53,9 +53,32 @@ every project, and marks one that is on a pin that does not have it.
 - An [AI agent](agents.md) can read the datasheet and fill in all pins at once, with `set_symbol_pins`. It does not replace what
   you typed or checked, and its name stays on the page until you choose **They are right**.
 
+A [pin table](#the-pin-table-of-a-part) can also do this in one go: **Put it into the symbol** gives the pins of the symbol the
+types and functions of the table.
+
 The file itself stays as it was, so **Undo changes** brings back what it has. Your changes belong to the source in use, and stay
 when its files are fetched again or replaced, for every pin that still has the same number and name in the new symbol. They are
 in the KiCad library that you download, where KiCad shows the functions as alternate pin functions.
+
+## The pin table of a part
+
+![The pin table of a microcontroller, with the name, type, functions and I/O structure of each pin](screenshots/pin-table.png)
+
+**Pin table**, under **Specifications** in the details of a part of the type Others, lists every pin of its package as the
+datasheet has it, whether or not the part has a KiCad symbol:
+
+- the **pin** number in this package, and its **name**, such as `PB7/PC14-OSCX_IN` for a pin that several pads share
+- its electrical **type**, as KiCad calls it, such as **Power input**
+- **what else it can be**, such as `USART1_TX, TIM2_CH3`, separated by commas
+- its **I/O structure**, such as `FT` for a 5 V tolerant pin, and a **note**, such as "Must not source current"
+
+The [pin planner](projects.md#plan-the-pins) uses the table when a part has no symbol, and adds its functions to those of the
+symbol when it has one. **Put it into the symbol** gives the pins of the symbol the types and functions of the table, for the
+pin numbers that both have, as [Edit pins](#edit-the-pins-of-a-symbol) would. The table goes with the part into a
+[file of parts](adding-parts.md#parts-from-a-file).
+
+An [AI agent](agents.md) can fill in the table from the datasheet with `set_pin_table`. It does not replace pins that you typed or
+checked, and its name and the place in the datasheet stay under each pin until you choose **Mark as checked**.
 
 ## The KiCad library
 

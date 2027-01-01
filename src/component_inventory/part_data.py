@@ -22,6 +22,8 @@ from .values import read_value, split_search
 
 MAX_SOURCE = 200
 MAX_PURPOSE = 200
+# How to choose a companion, when the datasheet leaves it to the design.
+MAX_NOTE = 2000
 MAX_PAGE = 100_000
 MAX_COMPANIONS = 100
 MAX_PIECES = 1000
@@ -490,6 +492,9 @@ def read_companion(form):
     companion = dict.fromkeys(('value', 'highest', 'rating', 'part_id'))
     companion |= {'type': kind, 'purpose': (form.get('purpose') or '').strip()}
     companion['name'] = (form.get('name') or '').strip()
+    companion['note'] = (form.get('note') or '').replace('\r\n', '\n').strip()
+    if len(companion['note']) > MAX_NOTE:
+        errors.append(f'The note can have at most {MAX_NOTE:,} characters.')
     if not companion['purpose']:
         errors.append('Enter what the part is for, such as "Decoupling, one at each VDD pin".')
     for name in ('purpose', 'name'):
@@ -629,7 +634,17 @@ def companion_form(companion):
     return {
         **{
             name: companion.get(name) or ''
-            for name in ('type', 'name', 'purpose', 'source', 'part_id', 'condition', 'formula', 'tolerance_percent')
+            for name in (
+                'type',
+                'name',
+                'purpose',
+                'note',
+                'source',
+                'part_id',
+                'condition',
+                'formula',
+                'tolerance_percent',
+            )
         },
         **texts,
         'rating': rating,
@@ -660,6 +675,7 @@ def match_companions(component_id, units=1, size=''):
                 'type': companion['type'],
                 'text': companion_text(companion),
                 'purpose': companion['purpose'],
+                'note': companion['note'],
                 'quantity': companion['quantity'],
                 'needed': needed,
                 'missing': needed - taken,

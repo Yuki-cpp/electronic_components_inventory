@@ -121,7 +121,7 @@ the whole inventory. Use it to share parts with a friend, to merge two inventori
 
 Choose **Save to a file** in the parts list for the parts it shows, in the bar of the parts you ticked, or under **Settings >
 Data > Parts in a file** for all of them. The file is a `.json` file with every detail of each part: its specifications, custom
-fields, datasheet values, companion parts, power profile and tags. Two boxes add more:
+fields, datasheet values, companion parts, pin table, power profile and tags. Two boxes add more:
 
 - **With their datasheets and KiCad files:** also the saved datasheet PDFs, the symbols, footprints and 3D models with their
   placement, and the photos and files of each part. The file can get large.
@@ -138,6 +138,8 @@ fields, datasheet values, companion parts, power profile and tags. Two boxes add
 - Parts that are **different** from yours show each field that differs, with your value and the file's. Choose for each one:
   - **Keep mine:** your part stays as it is. Only what yours lacks is added, such as a missing datasheet or values.
   - **Take the file's:** your part gets the values of the file. With files in it, its KiCad files and datasheet replace yours.
+  - **Take only the file's datasheet data:** its datasheet values, companion parts, pin table and power profile become those of
+    the file. Everything else stays yours: the description, location, custom fields, tags, files and the stock.
   - **Add it under a new ID**, such as `RC0603FR-0710KL (2)`, to keep both.
   - **Skip it.**
 

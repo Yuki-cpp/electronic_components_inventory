@@ -73,5 +73,5 @@ test('the pins of a chip are planned on its symbol, and one that is used twice i
   await page.getByLabel('Piece').fill('2')
   await expect(all).toContainText('0 of 48 planned')
   await page.getByLabel('Chip', { exact: true }).selectOption({ label: 'USB4105-GF-A (no symbol)' })
-  await expect(page.getByRole('main')).toContainText('It has no KiCad symbol yet.')
+  await expect(page.getByRole('main')).toContainText('It has no KiCad symbol and no pin table yet.')
 })

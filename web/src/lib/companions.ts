@@ -16,6 +16,8 @@ export interface NeededCompanion {
   /** The value that its formula gave, before the tolerance. */
   ideal: string | null
   purpose: string
+  /** How to choose or size it. */
+  note: string
   condition: string
   formula: string
   /** Its condition is true here. */

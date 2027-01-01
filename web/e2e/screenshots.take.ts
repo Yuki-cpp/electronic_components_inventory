@@ -162,6 +162,21 @@ test('the documentation screenshots', async ({ page, open, expected }) => {
   await open('/parts/pins?id=STM32F103C8T6&pin=32')
   await expect(page.getByRole('region', { name: 'PB6' })).toBeVisible()
   await shot(page, 'symbol-pins')
+  await api('PUT', 'part/pin-table?id=STM32F103C8T6', {
+    pins: [
+      { pin: '1', name: 'VBAT', type: 'power_in', structure: 'S', note: 'To VDD when there is no backup battery' },
+      { pin: '2', name: 'PC13-TAMPER-RTC', type: 'bidirectional', functions: ['TAMPER-RTC'], structure: 'I/O', note: 'Sinks 3 mA at most. Must not drive an LED' },
+      { pin: '3', name: 'PC14-OSC32_IN', type: 'bidirectional', functions: ['OSC32_IN'], structure: 'I/O' },
+      { pin: '4', name: 'PC15-OSC32_OUT', type: 'bidirectional', functions: ['OSC32_OUT'], structure: 'I/O' },
+      { pin: '5', name: 'OSC_IN', type: 'input', functions: ['PD0'], structure: 'I' },
+      { pin: '6', name: 'OSC_OUT', type: 'output', functions: ['PD1'], structure: 'O' },
+      { pin: '7', name: 'NRST', type: 'input', structure: 'I/O', note: '100 nF to ground' },
+      { pin: '8', name: 'VSSA', type: 'power_in', structure: 'S' },
+    ],
+  })
+  await open('/parts/pin-table?id=STM32F103C8T6')
+  await expect(page.getByLabel('Name of pin 8')).toHaveValue('VSSA')
+  await shot(page, 'pin-table')
   await open('/projects/plan')
   await page.getByLabel('Plan CAN bus logger').check()
   await page.getByLabel('Plan Desk lamp').check()

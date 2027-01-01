@@ -1,0 +1,228 @@
+"""The pin table of a part, companion notes, and taking only the datasheet data of a file."""
+
+import io
+import json
+
+from helpers import RESISTOR
+from made_up_cad import chip_symbol
+from test_agents import AgentTestCase
+
+NAMES = ['VCC', 'PB6', 'PB7', 'GND']
+TABLE = [
+    {'pin': '1', 'name': 'VDD', 'type': 'power_in', 'note': '2.0 V to 3.6 V'},
+    {'pin': '2', 'name': 'PB6', 'type': 'bidirectional', 'functions': ['USART1_TX', 'I2C1_SCL'], 'structure': 'FT'},
+    {'pin': '3', 'name': 'PB7/PC14', 'type': 'bidirectional', 'functions': 'USART1_RX, I2C1_SDA', 'structure': 'FTa'},
+    {'pin': '4', 'name': 'VSS', 'type': 'power_in'},
+]
+ORIGIN = {'source': 'Table 12, SO8N column', 'page': 30}
+
+
+class PinTableTests(AgentTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add_part('MCU')
+
+    def table(self, part='MCU'):
+        return self.get('part/pin-table', id=part)
+
+    def save(self, pins, status=None, part='MCU'):
+        return self.call('PUT', 'part/pin-table', status, {'pins': pins}, id=part)
+
+    def add_symbol(self, part='MCU'):
+        self.call(
+            'POST',
+            'part/files',
+            files={'files': [(io.BytesIO(chip_symbol(part, NAMES)), 'chip.kicad_sym')]},
+            id=part,
+        )
+
+    def plan_path(self):
+        project = self.post('projects', {'name': 'Board'})['id']
+        [line] = self.post(f'projects/{project}/parts', {'parts': [{'component_id': 'MCU', 'quantity': 1}]})['ids']
+        return project, f'projects/{project}/pins/{line}'
+
+    def test_the_user_saves_a_table_and_it_is_theirs(self):
+        reply = self.save(TABLE)
+        pins = reply['pins']
+        self.assertEqual([pin['pin'] for pin in pins], ['1', '2', '3', '4'])
+        self.assertEqual(pins[2]['functions'], ['USART1_RX', 'I2C1_SDA'])
+        self.assertEqual((pins[1]['structure'], pins[0]['note']), ('FT', '2.0 V to 3.6 V'))
+        self.assertTrue(all(pin['is_checked'] for pin in pins))
+        self.assertEqual((reply['unchecked_by'], reply['has_symbol']), ([], False))
+        self.assertIn('power_in', [kind['key'] for kind in reply['types']])
+        self.assertEqual(self.save([])['pins'], [])
+
+    def test_wrong_tables_are_refused(self):
+        self.assertIn('twice', self.save([{'pin': '1'}, {'pin': '1'}], 400)['error'])
+        self.assertIn('needs its number', self.save([{'name': 'VDD'}], 400)['error'])
+        self.assertIn('type must be one of', self.save([{'pin': '1', 'type': 'power'}], 400)['error'])
+        self.assertIn('at most 500', self.save([{'pin': '1', 'note': 'x' * 501}], 400)['error'])
+        self.assertIn('must be a list', self.save('1', 400)['error'])
+        self.assertEqual(self.table()['pins'], [])
+
+    def test_an_agent_fills_it_in_and_keeps_what_the_user_checked(self):
+        self.save([{'pin': '1', 'name': 'VDD', 'type': 'power_in'}])
+        self.assertIn('source', self.use_wrongly('set_pin_table', part='MCU', pins=TABLE))
+        reply = self.use('set_pin_table', part='MCU', pins=[{**TABLE[0], 'name': 'VCC'}, *TABLE[1:]], **ORIGIN)
+        self.assertEqual(reply['kept'], ['1'])
+        self.assertEqual([pin['name'] for pin in reply['pins']], ['VDD', 'PB6', 'PB7/PC14', 'VSS'])
+        self.assertEqual(reply['pins'][1]['filled_in_by'], 'Claude Code')
+        self.assertNotIn('filled_in_by', reply['pins'][0])
+        table = self.table()
+        self.assertEqual(table['unchecked_by'], ['Claude Code'])
+        self.assertEqual((table['pins'][1]['source'], table['pins'][1]['page']), ('Table 12, SO8N column', 30))
+        # A second go replaces what the agent filled in before.
+        again = self.use('set_pin_table', part='MCU', pins=TABLE[:2], **ORIGIN)
+        self.assertEqual([pin['pin'] for pin in again['pins']], ['1', '2'])
+        self.post('part/pin-table/checked', id='MCU')
+        self.assertEqual(self.table()['unchecked_by'], [])
+        self.assertTrue(self.use('get_pin_table', part='MCU')['checked_by_user'])
+
+    def test_the_planner_uses_the_table_without_a_symbol(self):
+        self.save(TABLE)
+        project, path = self.plan_path()
+        [chip] = self.get(f'projects/{project}/pins')['chips']
+        self.assertEqual((chip['pins'], chip['has_symbol'], chip['has_pin_table']), (4, False, True))
+        pins = self.get(path)['pins']
+        self.assertEqual(pins[1]['can_be'], ['USART1_TX', 'I2C1_SCL'])
+        self.assertIn('PC14', pins[2]['can_be'])
+        reply = self.call('PUT', path, data={'pins': [{'pin': '2', 'functions': ['USART1_RX']}]})
+        self.assertEqual(reply['checks'][0]['text'], 'PB6 (pin 2) cannot be USART1_RX. Only PB7/PC14 can.')
+        reply = self.call('PUT', path, data={'pins': [{'pin': '2', 'functions': ['USART1_TX']}]})
+        self.assertEqual(reply['checks'], [])
+
+    def test_the_planner_adds_the_table_to_the_symbol(self):
+        self.add_symbol()
+        self.save(TABLE)
+        _project, path = self.plan_path()
+        pins = {pin['number']: pin for pin in self.get(path)['pins']}
+        self.assertEqual(pins['2']['can_be'], ['USART1_TX', 'I2C1_SCL'])
+        # The symbol keeps its own names.
+        self.assertEqual(pins['1']['name'], 'VCC')
+
+    def test_the_table_goes_into_the_symbol(self):
+        self.save([*TABLE, {'pin': '9', 'name': 'NC'}])
+        self.assertIn('no KiCad symbol', self.refused('POST', 'part/pin-table/to-symbol', status=404, id='MCU'))
+        self.add_symbol()
+        reply = self.post('part/pin-table/to-symbol', id='MCU')
+        self.assertEqual((reply['changed'], reply['not_on_symbol']), (4, ['9']))
+        symbol = {pin['number']: pin for pin in self.get('part/pins', id='MCU')['pins']}
+        self.assertEqual(symbol['1']['type'], 'power_in')
+        self.assertEqual(symbol['2']['can_be'], ['USART1_TX', 'I2C1_SCL'])
+        self.assertEqual(symbol['1']['name'], 'VCC')
+        answer = self.use('set_symbol_pins_from_table', part='MCU')
+        self.assertEqual(answer['not_on_symbol'], ['9'])
+
+    def test_a_deleted_part_takes_its_table(self):
+        self.save(TABLE)
+        self.delete('part', id='MCU')
+        self.assertEqual(self.rows('SELECT COUNT(*) AS n FROM part_pins'), [{'n': 0}])
+
+    def test_the_tools_are_listed(self):
+        tools = self.tools()
+        for name in ('get_pin_table', 'set_pin_table', 'set_symbol_pins_from_table'):
+            self.assertIn(name, tools)
+
+
+class CompanionNoteTests(AgentTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add_part('CAN1')
+
+    def test_a_note_says_how_to_choose_a_companion(self):
+        note = 'Size it for the regulator that makes 5 V.\nAt least what its datasheet asks for.'
+        form = {'type': 'Capacitors', 'value': '22uF', 'purpose': 'Bulk, on the 5 V rail', 'note': note + '  '}
+        self.post('part/companions', form, id='CAN1')
+        [row] = self.get('part/data', id='CAN1')['companions']
+        self.assertEqual(row['note'], note)
+        [told] = self.use('get_companion_parts', part='CAN1')['companions']
+        self.assertEqual(told['how_to_choose'], note)
+        refused = self.post('part/companions', {**form, 'note': 'x' * 2001}, 400, id='CAN1')
+        self.assertIn('at most 2,000', refused['error'])
+
+    def test_an_agent_adds_a_note(self):
+        rows = [{'type': 'Capacitors', 'value': '22uF', 'purpose': 'Bulk', 'note': 'Depends on the regulator.'}]
+        self.use('set_companion_parts', part='CAN1', companions=[{**rows[0], 'source': 'Figure 2-1', 'page': 9}])
+        [row] = self.get('part/data', id='CAN1')['companions']
+        self.assertEqual(row['note'], 'Depends on the regulator.')
+
+    def test_a_project_used_as_a_part_has_notes_too(self):
+        project = self.post('projects', {'name': 'Module'})['id']
+        rows = [{'type': 'Capacitors', 'value': '10uF', 'purpose': 'Input', 'note': 'Low ESR.'}]
+        self.use('add_project_companions', project_id=project, companions=rows)
+        [row] = self.get(f'projects/{project}/own-companions')['companions']
+        self.assertEqual((row['note'], row['form']['note']), ('Low ESR.', 'Low ESR.'))
+
+
+class DataOnlyImportTests(AgentTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add_part('R1', **RESISTOR)
+        self.add_part('U1', quantity=3, description='IC MCU', location='Box 2')
+        self.call('PUT', 'part/pin-table', data={'pins': TABLE}, id='U1')
+        companion = {'type': 'Capacitors', 'value': '100nF', 'purpose': 'Decoupling', 'note': 'One per VDD pin.'}
+        self.post('part/companions', companion, id='U1')
+
+    def export(self):
+        response = self.client.post('/api/exchange/export', json={'ids': ['U1']}, headers={'X-Inventory': '1'})
+        self.assertEqual(response.status_code, 200)
+        return response.get_data()
+
+    def send(self, path, content, status=None, choices=None):
+        files = {'file': (io.BytesIO(content), 'parts.json')}
+        if choices is not None:
+            files['choices'] = json.dumps(choices)
+        return self.call('POST', f'exchange/{path}', status, files=files)
+
+    def test_the_file_carries_the_table_and_the_note(self):
+        content = self.export()
+        data = json.loads(content)
+        [part] = data['parts']
+        self.assertEqual([row['pin'] for row in part['part_pins']], ['1', '2', '3', '4'])
+        self.assertEqual(part['part_companions'][0]['note'], 'One per VDD pin.')
+        self.database = self.folder / 'other.sqlite3'
+        self.restart()
+        self.send('import', content, choices={})
+        self.assertEqual(len(self.get('part/pin-table', id='U1')['pins']), 4)
+        self.assertEqual(self.get('part/data', id='U1')['companions'][0]['note'], 'One per VDD pin.')
+
+    def test_only_the_datasheet_data_of_the_file_is_taken(self):
+        content = self.export()
+        # Mine has another description, place, stock, pin table and companion by now.
+        self.call(
+            'PUT',
+            'part',
+            data={'id': 'U1', 'component_type': 'Others', 'description': 'Mine', 'location': 'Shelf', 'quantity': '7'},
+            id='U1',
+        )
+        self.call('PUT', 'part/pin-table', data={'pins': [{'pin': '1', 'name': 'WRONG'}]}, id='U1')
+        self.post('part/companions', {'type': 'Resistors', 'value': '10k', 'purpose': 'Wrong'}, id='U1')
+        [reviewed] = self.send('review', content)['parts']
+        self.assertIn('Pin table', [row['field'] for row in reviewed['differences']])
+        self.send('import', content, choices={'U1': {'action': 'data', 'stock': 'replace'}})
+        part = self.part('U1')
+        self.assertEqual((part['description'], part['location'], part['quantity']), ('Mine', 'Shelf', 7))
+        self.assertEqual([pin['name'] for pin in self.get('part/pin-table', id='U1')['pins']][0], 'VDD')
+        companions = self.get('part/data', id='U1')['companions']
+        self.assertEqual([row['purpose'] for row in companions], ['Decoupling'])
+
+    def test_a_new_part_cannot_take_only_the_data(self):
+        content = self.export()
+        self.database = self.folder / 'other.sqlite3'
+        self.restart()
+        reply = self.send('import', content, 400, choices={'U1': {'action': 'data'}})
+        self.assertIn('can only be added or skipped', reply['error'])
+
+    def test_broken_pins_of_a_file_are_left_out(self):
+        data = json.loads(self.export())
+        pins = data['parts'][0]['part_pins']
+        pins.append({**pins[0]})
+        pins.append({'pin': '', 'name': 'x'})
+        pins.append({'pin': '9', 'type': 'nonsense'})
+        pins.append({'pin': '8', 'functions': 'not json', 'page': -3, 'agent': 'A' * 300})
+        self.database = self.folder / 'other.sqlite3'
+        self.restart()
+        self.send('import', json.dumps(data).encode(), choices={})
+        table = self.get('part/pin-table', id='U1')
+        self.assertEqual([pin['pin'] for pin in table['pins']], ['1', '2', '3', '4', '8'])
+        self.assertEqual((table['pins'][4]['functions'], table['pins'][4]['page']), ([], None))

@@ -356,6 +356,7 @@ class ReadingTests(AgentTestCase):
             'get_project_connections': {'project_id': project},
             'get_pin_plan': {'project_id': project},
             'get_symbol_pins': {'part': 'R1'},
+            'get_pin_table': {'part': 'R1'},
             'get_feature_guide': {'feature': 'power', 'project_id': project},
             'calculate_trace_width': {'current': '1 A'},
             'calculate_trace_current': {'width': '0.3 mm', 'awg': '22'},

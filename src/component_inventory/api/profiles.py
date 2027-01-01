@@ -354,6 +354,7 @@ def show_own_companions(project_id):
                 'type': row['type'],
                 'text': companion_text(row),
                 'purpose': row['purpose'],
+                'note': row['note'],
                 'quantity': row['quantity'],
                 'form': companion_form(row),
             }

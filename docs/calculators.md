@@ -103,6 +103,10 @@ needs around it: a value or a range, the lowest rating, how many, and what for. 
 them from your stock for the number of pieces you enter. Each piece in stock is only counted once, and a part whose rating is
 not filled in is marked. The app does not compare notes such as X7R, so check those yourself.
 
+Some datasheets leave a companion to the design, such as a bulk capacitor whose size depends on the regulator that feeds the
+part. **How to choose it** holds that explanation, in a few sentences. It shows under the companion, on the part and in every
+project that needs it, and agents read it too.
+
 ![The parts that a microcontroller needs around it, with what is in stock](screenshots/companions.png)
 
 ### The companions of a project

@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 
 import { BusyButton, Empty, LoadingRows, Page, PageHeader, Problem, StockNumber } from '@/components/common'
 import { FindButton } from '@/components/find-button'
+import { CompanionNote } from '@/components/part-data'
 import { ValueAndSpecs } from '@/components/part-marks'
 import { ProjectNav } from '@/components/project-nav'
 import { Input } from '@/components/ui/input'
@@ -166,6 +167,11 @@ function Row({ companion, choice, lines, busy, onAdd, onSkip, onPick, onCover }:
           {companion.purpose}
           {companion.is_from_script && ' · from its script'}
         </p>
+        {companion.note && (
+          <p>
+            <CompanionNote note={companion.note} />
+          </p>
+        )}
         {companion.formula && <p className="font-mono text-[0.7rem] text-muted-foreground wrap-anywhere">= {companion.formula}</p>}
         {companion.problem && (
           <p className="flex items-start gap-1.5 text-xs text-destructive">
