@@ -243,12 +243,19 @@ def refill_missing(lines):
     return count
 
 
-def find_line(db, project_id, component_id, part_number, module_id):
-    """Return the line that has this part, or this other project, already."""
+def find_line(db, project_id, component_id, part_number, module_id, has_free=False):
+    """Return the line that has this part, or this other project, already. Of several, it is the first, or with has_free
+    the first with pieces that are in no block."""
+    order = (
+        'quantity > (SELECT COALESCE(SUM(quantity), 0) FROM block_parts WHERE line_id = project_parts.id) DESC, '
+        if has_free
+        else ''
+    )
     return db.execute(
-        """SELECT id, note, quantity FROM project_parts WHERE project_id = ? AND module_id IS ?
+        f"""SELECT id, note, quantity FROM project_parts WHERE project_id = ? AND module_id IS ?
         AND (component_id = ? OR module_id IS NOT NULL
-            OR (component_id IS NULL AND ? IS NULL AND part_number = ? COLLATE NOCASE))""",
+            OR (component_id IS NULL AND ? IS NULL AND part_number = ? COLLATE NOCASE))
+        ORDER BY {order}id LIMIT 1""",
         (project_id, module_id, component_id, component_id, part_number),
     ).fetchone()
 

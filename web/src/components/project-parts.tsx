@@ -1,6 +1,6 @@
 /** The parts of a project, and whether the stock is enough for them. */
 import { cn } from 'cn'
-import { ArrowRightLeftIcon, CheckIcon, FolderKanbanIcon, HammerIcon, ShoppingCartIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
+import { ArrowRightLeftIcon, CheckIcon, FolderKanbanIcon, HammerIcon, ShoppingCartIcon, TriangleAlertIcon, XIcon, ZapIcon } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -11,7 +11,7 @@ import { QuantityInput } from '@/components/quantity-input'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { request } from '@/lib/api'
-import { loadInput, saveLoad, type SavedLoad } from '@/lib/power'
+import { loadInput, partId, powerUrl, saveLoad, type SavedLoad } from '@/lib/power'
 import { allParts, MAX_PER_UNIT, MAX_UNITS } from '@/lib/projects'
 import { useChange } from '@/lib/queries'
 import { count, partUrl } from '@/lib/text'
@@ -111,6 +111,7 @@ export function ProjectParts({ data }: { data: ProjectDetails }) {
       {lines.map((line) => (
         <Line
           key={line.id}
+          project={project.id}
           line={line}
           units={units}
           onQuantity={(quantity) => change.mutate({ id: line.id, quantity })}
@@ -135,6 +136,7 @@ export function ProjectParts({ data }: { data: ProjectDetails }) {
 }
 
 function Line({
+  project,
   line,
   units,
   onQuantity,
@@ -142,6 +144,7 @@ function Line({
   onReplace,
   onRemove,
 }: {
+  project: number
   line: ProjectLine
   units: number
   onQuantity: (quantity: number) => void
@@ -189,15 +192,16 @@ function Line({
           </p>
         </div>
       </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="col-start-2 row-start-1 self-start pointer-coarse:size-11 sm:col-start-4 sm:self-center"
-        aria-label={`Remove ${part_number} from the project`}
-        onClick={onRemove}
-      >
-        <XIcon />
-      </Button>
+      <div className="col-start-2 row-start-1 flex self-start sm:col-start-4 sm:self-center">
+        <Button asChild variant="ghost" size="icon" className="pointer-coarse:size-11">
+          <Link to={powerUrl(project, partId(line.id))} aria-label={`Power settings of ${part_number}`} title="Power settings">
+            <ZapIcon />
+          </Link>
+        </Button>
+        <Button variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={`Remove ${part_number} from the project`} onClick={onRemove}>
+          <XIcon />
+        </Button>
+      </div>
       {substitute && (
         <div className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted/50 px-3 py-2 text-xs">
           <ArrowRightLeftIcon className="size-3.5 shrink-0 text-primary" aria-hidden />

@@ -15,6 +15,7 @@ from ..blocks import (
     list_blocks,
     list_links,
     list_power,
+    list_supplies,
     place,
     set_quantity,
 )
@@ -63,7 +64,27 @@ def read_details(form):
 @bp.get('')
 def show_blocks(project_id):
     require_project(project_id)
-    return {'blocks': list_blocks(project_id), 'links': list_links(project_id), 'power': list_power(project_id)}
+    return {
+        'blocks': list_blocks(project_id),
+        'links': list_links(project_id),
+        'power': list_power(project_id),
+        'supplies': list_supplies(project_id),
+    }
+
+
+@bp.patch('/supplies/<int:rail_id>')
+def move_supply(project_id, rail_id):
+    """Move a supply that no part makes. Everything else about it is changed in the power budget."""
+    require_project(project_id)
+    if all(row['rail_id'] != rail_id for row in list_supplies(project_id)):
+        raise ApiError('That supply is no longer in the diagram.', status=404)
+    form = body()
+    values = read_details({key: form.get(key) for key in ('x', 'y')})
+    db = get_db()
+    db.execute('UPDATE project_rails SET diagram_x = ?, diagram_y = ? WHERE id = ?', (*values.values(), rail_id))
+    touch(db, project_id)
+    db.commit()
+    return {'message': 'The supply was moved.'}
 
 
 @bp.post('')
@@ -82,7 +103,8 @@ def add_blocks(project_id, form):
     if len(rows) + len(list_blocks(project_id)) > MAX_BLOCKS:
         raise ApiError(f'A diagram can have at most {MAX_BLOCKS} blocks.')
     found = [(read_details({'name': '', 'kind': 'other', **read_form(row)}), row) for row in rows]
-    taken = [(block['x'], block['y']) for block in list_blocks(project_id)]
+    shown = [*list_blocks(project_id), *(row for row in list_supplies(project_id) if row['x'] is not None)]
+    taken = [(block['x'], block['y']) for block in shown]
     for values, _row in found:
         if 'x' not in values or 'y' not in values:
             values['x'], values['y'] = find_spot(taken)

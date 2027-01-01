@@ -5,6 +5,9 @@ import {
   ArrowRightIcon,
   BatteryIcon,
   CheckIcon,
+  ChevronDownIcon,
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
   PencilIcon,
   PlugZapIcon,
   PlusIcon,
@@ -15,11 +18,12 @@ import {
   WaypointsIcon,
   ZapIcon,
 } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { BusyButton, ConfirmDialog, Empty, LoadingRows, Page, PageHeader, Problem } from '@/components/common'
+import { Combobox } from '@/components/combobox'
 import { AddParts } from '@/components/project-add'
 import { HelpButton, MissingNotice } from '@/components/feature-guide'
 import { PowerFlowSection } from '@/components/power-flow'
@@ -27,16 +31,21 @@ import { ProjectNav } from '@/components/project-nav'
 import { RailForm } from '@/components/rail-form'
 import { RailWidths } from '@/components/rail-widths'
 import { SavedInput } from '@/components/saved-input'
+import { JoinButton, SplitButton } from '@/components/split-part'
 import { PartValuesForm } from '@/components/values-form'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { request } from '@/lib/api'
+import { useStored } from '@/lib/hooks'
 import {
   currentInput,
   isPassive,
   loadInput,
+  nameLoads,
+  partId,
+  railId,
   railsBelow,
   railTree,
   saveLoad,
@@ -49,6 +58,7 @@ import {
   type LineInput,
   type Load,
   type LoadInput,
+  type NamedLoad,
   type PowerBudget,
   type Rail,
   type RailKind,
@@ -64,10 +74,13 @@ export function PowerPage() {
       <Link to={`/projects/${id}`} className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeftIcon className="size-4" aria-hidden /> {data?.name ?? 'The project'}
       </Link>
-      {data ? <Budget project={id} data={data} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the power budget" />}
+      {data ? <Budget key={id} project={id} data={data} /> : error ? <Problem error={error} /> : <LoadingRows label="Loading the power budget" />}
     </Page>
   )
 }
+
+/** How long the page can take to load everything after it opened. */
+const SETTLES_MS = 3000
 
 function Budget({ project, data }: { project: string; data: PowerBudget }) {
   const { rails, loads } = data
@@ -76,6 +89,46 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
   // The part that makes the new rail.
   const [maker, setMaker] = useState<Load>()
   const sources = rails.filter(({ kind }) => kind === 'source')
+  const named = useMemo(() => nameLoads(loads), [loads])
+  const names = useMemo(() => new Map(named.map(({ load, name }) => [load.line_id, name])), [named])
+  // The parts whose panel only shows its title.
+  const [minimized, setMinimized] = useStored<number[]>(`power-minimized-${project}`, [])
+  const [showsPassive, setShowsPassive] = useState(() => loads.some((load) => isFoldedAway(load) && load.inputs.some(({ effective }) => effective.current_a !== null)))
+  // Where to go once the page shows it. Each is a new object, so that going to the same part twice works.
+  const [target, setTarget] = useState<{ id: string } | null>(null)
+  const goToRail = (rail: number) => setTarget({ id: railId(rail) })
+  const goToPart = (line: number) => {
+    if (minimized.includes(line)) setMinimized(minimized.filter((one) => one !== line))
+    const load = loads.find(({ line_id }) => line_id === line)
+    if (load && isFoldedAway(load)) setShowsPassive(true)
+    setTarget({ id: partId(line) })
+  }
+  useEffect(() => {
+    if (!target) return
+    // After the page went to its top, as it does when it opens.
+    const frame = requestAnimationFrame(() => show(target.id))
+    // What loads later above it, such as the flow, moves it away again. The first touch of the user ends this.
+    const observer = new ResizeObserver(() => document.getElementById(target.id)?.scrollIntoView({ block: 'start' }))
+    observer.observe(document.body)
+    const stop = () => observer.disconnect()
+    const timer = setTimeout(stop, SETTLES_MS)
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+    for (const event of events) window.addEventListener(event, stop, { passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+      stop()
+      for (const event of events) window.removeEventListener(event, stop)
+    }
+  }, [target])
+  // A link such as from the block diagram or the parts list ends with the part or rail.
+  const { hash, key } = useLocation()
+  useEffect(() => {
+    const [, kind, number] = /^#(part|rail)-(\d+)$/.exec(hash) ?? []
+    if (kind === 'part') goToPart(Number(number))
+    else if (kind === 'rail') goToRail(Number(number))
+    // Only when such a link is followed, not when the data changes.
+  }, [hash, key])
   const makeRail = (load: Load) => {
     setMaker(load)
     setEditing('new')
@@ -98,15 +151,23 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
       <ProjectNav project={project} counts={{ Power: data.checks.length }} />
       <Problem error={data.problems.length ? data.problems : null} />
       <MissingNotice feature="power" project={project} />
+      {loads.length > 0 && (
+        <FindPart
+          named={named}
+          minimized={minimized}
+          onGo={goToPart}
+          onMinimizeAll={(isOn) => setMinimized(isOn ? loads.map(({ line_id }) => line_id) : [])}
+        />
+      )}
       {rails.length > 0 && <Connect project={project} loads={loads} />}
-      {rails.length > 0 && <Checks checks={data.checks} />}
+      {rails.length > 0 && <Checks checks={data.checks} names={names} onRail={goToRail} onPart={goToPart} />}
       {rails.length ? (
         <>
           {sources.map((source) => (
             <Figures key={source.id} source={source} isOnly={sources.length === 1} />
           ))}
-          <PowerFlowSection project={project} targets={{ rail: railId, part: partId }} />
-          <Rails project={project} rails={rails} loads={loads} onEdit={setEditing} />
+          <PowerFlowSection project={project} targets={{ rail: goToRail, part: goToPart }} />
+          <Rails project={project} rails={rails} loads={loads} names={names} onEdit={setEditing} onPart={goToPart} />
           <RailWidths project={project} />
         </>
       ) : (
@@ -120,7 +181,17 @@ function Budget({ project, data }: { project: string; data: PowerBudget }) {
           </Button>
         </Empty>
       )}
-      <Parts project={project} rails={rails} loads={loads} onMakeRail={makeRail} />
+      <Parts
+        project={project}
+        rails={rails}
+        named={named}
+        minimized={minimized}
+        showsPassive={showsPassive}
+        onShowPassive={setShowsPassive}
+        onMinimize={(line, isOn) => setMinimized(isOn ? [...minimized, line] : minimized.filter((one) => one !== line))}
+        onGo={goToPart}
+        onMakeRail={makeRail}
+      />
       {editing && (
         <RailForm
           project={project}
@@ -158,17 +229,54 @@ function Connect({ project, loads }: { project: string; loads: Load[] }) {
   )
 }
 
-const partId = (line: number) => `part-${line}`
-const railId = (rail: number) => `rail-${rail}`
-
 function show(id: string) {
   const target = document.getElementById(id)
-  target?.scrollIntoView({ block: 'center' })
+  // The panels leave room for what stays at the top of the page, in their scroll margin.
+  target?.scrollIntoView({ block: 'start' })
   target?.focus({ preventScroll: true })
 }
 
+/** What marks the panel that the page just went to. */
+const TARGET = 'scroll-mt-36 outline-none focus:border-primary focus:ring-[3px] focus:ring-ring/50 md:scroll-mt-20'
+
+/** Stays at the top of the page, to go to any part from anywhere. */
+function FindPart({ named, minimized, onGo, onMinimizeAll }: { named: NamedLoad[]; minimized: number[]; onGo: (line: number) => void; onMinimizeAll: (isOn: boolean) => void }) {
+  const [text, setText] = useState('')
+  const options = named.map(({ load, name }) => ({ line: load.line_id, text: [load.pieces > 1 ? `${load.pieces} × ${name}` : name, load.description].filter(Boolean).join(' · ') }))
+  const go = (line: number) => {
+    setText('')
+    onGo(line)
+  }
+  const areAll = named.every(({ load }) => minimized.includes(load.line_id))
+  return (
+    <div role="group" aria-label="The parts on this page" className="sticky top-14 z-10 -mx-2 flex items-center gap-2 bg-background px-2 py-2 md:top-0">
+      <Combobox
+        aria-label="Go to a part"
+        placeholder="Go to a part…"
+        className="max-w-md min-w-0 flex-1"
+        value={text}
+        options={options.map((option) => option.text)}
+        onChange={(next) => {
+          const chosen = options.find((option) => option.text === next)
+          if (chosen) go(chosen.line)
+          else setText(next)
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return
+          const words = text.toLowerCase().split(/\s+/).filter(Boolean)
+          const first = words.length ? options.find((option) => words.every((word) => option.text.toLowerCase().includes(word))) : undefined
+          if (first) go(first.line)
+        }}
+      />
+      <Button variant="outline" className="pointer-coarse:h-11" onClick={() => onMinimizeAll(!areAll)}>
+        {areAll ? <ChevronsUpDownIcon /> : <ChevronsDownUpIcon />} {areAll ? 'Expand all' : 'Minimize all'}
+      </Button>
+    </div>
+  )
+}
+
 /** Everything that needs attention in one place. Each line leads to its part or rail. */
-function Checks({ checks }: { checks: Check[] }) {
+function Checks({ checks, names, onRail, onPart }: { checks: Check[]; names: Map<number, string>; onRail: (rail: number) => void; onPart: (line: number) => void }) {
   if (!checks.length)
     return (
       <p className="flex items-center gap-1.5 text-sm text-success">
@@ -181,19 +289,22 @@ function Checks({ checks }: { checks: Check[] }) {
         <TriangleAlertIcon className="size-4 shrink-0 text-warning" aria-hidden /> What needs attention
       </h2>
       <ul className="mt-2 space-y-1.5">
-        {checks.map(({ about, text, line_id, rail_id }) => (
-          <li key={`${line_id} ${rail_id} ${text}`} className="wrap-anywhere">
-            <button
-              type="button"
-              aria-label={`Show ${about}`}
-              className="font-medium underline-offset-4 hover:underline pointer-coarse:py-1.5"
-              onClick={() => show(line_id === null ? railId(rail_id!) : partId(line_id))}
-            >
-              {about}
-            </button>
-            : <span className="text-muted-foreground">{text}</span>
-          </li>
-        ))}
+        {checks.map(({ about, text, line_id, rail_id }) => {
+          const name = (line_id !== null && names.get(line_id)) || about
+          return (
+            <li key={`${line_id} ${rail_id} ${text}`} className="wrap-anywhere">
+              <button
+                type="button"
+                aria-label={`Show ${name}`}
+                className="font-medium underline-offset-4 hover:underline pointer-coarse:py-1.5"
+                onClick={() => (line_id === null ? onRail(rail_id!) : onPart(line_id))}
+              >
+                {name}
+              </button>
+              : <span className="text-muted-foreground">{text}</span>
+            </li>
+          )
+        })}
       </ul>
     </section>
   )
@@ -242,7 +353,16 @@ function onRail(rail: Rail, rails: Rail[], loads: Load[]) {
   )
 }
 
-function Rails({ project, rails, loads, onEdit }: { project: string; rails: Rail[]; loads: Load[]; onEdit: (rail: Rail) => void }) {
+interface RailsProps {
+  project: string
+  rails: Rail[]
+  loads: Load[]
+  names: Map<number, string>
+  onEdit: (rail: Rail) => void
+  onPart: (line: number) => void
+}
+
+function Rails({ project, rails, loads, names, onEdit, onPart }: RailsProps) {
   const [deleting, setDeleting] = useState<Rail | null>(null)
   const remove = useChange(
     (rail: Rail) => request<{ message: string }>(`projects/${project}/power/rails/${rail.id}`, { method: 'DELETE' }),
@@ -261,7 +381,7 @@ function Rails({ project, rails, loads, onEdit }: { project: string; rails: Rail
               id={railId(rail.id)}
               tabIndex={-1}
               aria-label={rail.name}
-              className="relative rounded-xl border bg-card p-3 pl-4 text-sm"
+              className={cn('relative rounded-xl border bg-card p-3 pl-4 text-sm', TARGET)}
               style={{ marginLeft: `${Math.min(depth, 4) * 1.5}rem` }}
             >
               {depth > 0 && <span aria-hidden className="absolute top-1/2 -left-4 h-px w-3 bg-border" />}
@@ -309,10 +429,18 @@ function Rails({ project, rails, loads, onEdit }: { project: string; rails: Rail
               {users.length > 0 && (
                 <ul aria-label={`On ${rail.name}`} className="mt-2 flex flex-wrap gap-1.5">
                   {users.map(({ load, input, current }) => (
-                    <li key={`${load.line_id} ${input.key}`} className="rounded-md bg-muted px-2 py-0.5 text-xs">
-                      <span className="font-medium">{load.part_number}</span>
-                      {input.key && load.inputs.length > 1 && <span className="text-muted-foreground"> {input.label}</span>}
-                      <span className="text-muted-foreground tabular-nums"> · {current ? showCurrent(current) : 'no current'}</span>
+                    <li key={`${load.line_id} ${input.key}`}>
+                      <button
+                        type="button"
+                        title="Go to its power settings"
+                        className="rounded-md bg-muted px-2 py-0.5 text-left text-xs outline-none wrap-anywhere hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:py-2"
+                        onClick={() => onPart(load.line_id)}
+                      >
+                        {load.pieces > 1 && <span className="text-muted-foreground">{load.pieces.toLocaleString('en-US')} × </span>}
+                        <span className="font-medium">{names.get(load.line_id)}</span>
+                        {input.key && load.inputs.length > 1 && <span className="text-muted-foreground"> {input.label}</span>}
+                        <span className="text-muted-foreground tabular-nums"> · {current ? showCurrent(current) : 'no current'}</span>
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -383,15 +511,38 @@ function Meter({ rail, feeder }: { rail: Rail; feeder?: string }) {
   )
 }
 
-function Parts({ project, rails, loads, onMakeRail }: { project: string; rails: Rail[]; loads: Load[]; onMakeRail: (load: Load) => void }) {
-  const passive = loads.filter((load) => isPassive(load) && !load.profile.is_own)
-  const others = loads.filter((load) => !passive.includes(load))
-  const blank = others.filter((load) => !load.supply && load.inputs.every(({ effective }) => effective.current_a === null)).length
-  const [isOpen, setIsOpen] = useState(() => passive.some(({ inputs }) => inputs.some(({ effective }) => effective.current_a !== null)))
-  const list = (items: Load[], label: string) => (
+/** Whether a part is among those at the end, which usually need no current. */
+const isFoldedAway = (load: Load) => isPassive(load) && !load.profile.is_own
+
+interface PartsProps {
+  project: string
+  rails: Rail[]
+  named: NamedLoad[]
+  minimized: number[]
+  showsPassive: boolean
+  onShowPassive: (isOpen: boolean) => void
+  onMinimize: (line: number, isOn: boolean) => void
+  onGo: (line: number) => void
+  onMakeRail: (load: Load) => void
+}
+
+function Parts({ project, rails, named, minimized, showsPassive, onShowPassive, onMinimize, onGo, onMakeRail }: PartsProps) {
+  const passive = named.filter(({ load }) => isFoldedAway(load))
+  const others = named.filter(({ load }) => !isFoldedAway(load))
+  const blank = others.filter(({ load }) => !load.supply && load.inputs.every(({ effective }) => effective.current_a === null)).length
+  const list = (items: NamedLoad[], label: string) => (
     <ul aria-label={label} className="space-y-3">
-      {items.map((load) => (
-        <PartPower key={load.line_id} project={project} rails={rails} load={load} onMakeRail={() => onMakeRail(load)} />
+      {items.map((one) => (
+        <PartPower
+          key={one.load.line_id}
+          {...one}
+          project={project}
+          rails={rails}
+          isMinimized={minimized.includes(one.load.line_id)}
+          onMinimize={(isOn) => onMinimize(one.load.line_id, isOn)}
+          onGo={onGo}
+          onMakeRail={() => onMakeRail(one.load)}
+        />
       ))}
     </ul>
   )
@@ -412,14 +563,14 @@ function Parts({ project, rails, loads, onMakeRail }: { project: string; rails: 
           {count(blank, 'part')} without a current.
         </p>
       )}
-      {!loads.length && (
+      {!named.length && (
         <Empty icon={ZapIcon} title="No parts yet">
           Add the parts of the project above, or on <Link to={`/projects/${project}`}>its page</Link>.
         </Empty>
       )}
       {others.length > 0 && list(others, 'Parts and their currents')}
       {passive.length > 0 && (
-        <details open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)} className="rounded-lg border">
+        <details open={showsPassive} onToggle={(event) => onShowPassive(event.currentTarget.open)} className="rounded-lg border">
           <summary className="px-4 py-3 text-sm text-muted-foreground">
             {count(passive.length, 'resistor, capacitor or inductor', 'resistors, capacitors and inductors')}, which usually need no current
           </summary>
@@ -430,7 +581,27 @@ function Parts({ project, rails, loads, onMakeRail }: { project: string; rails: 
   )
 }
 
-function PartPower({ project, rails, load, onMakeRail }: { project: string; rails: Rail[]; load: Load; onMakeRail: () => void }) {
+interface PartProps extends NamedLoad {
+  project: string
+  rails: Rail[]
+  isMinimized: boolean
+  onMinimize: (isOn: boolean) => void
+  onGo: (line: number) => void
+  onMakeRail: () => void
+}
+
+/** What a minimized panel still tells: its rails with what is drawn there, and the rails it makes. */
+function inShort({ inputs, outputs, pieces }: Load, rails: Rail[], isSource: boolean) {
+  const nameOf = (rail: number | null) => rails.find(({ id }) => id === rail)?.name
+  const taken = inputs.map(({ rail_id, effective }) => {
+    const current = Number(effective.current_a ?? 0) * pieces
+    return [nameOf(rail_id) ?? 'On no rail', current ? showCurrent(current) : ''].filter(Boolean).join(': ')
+  })
+  const made = outputs.flatMap(({ rail_id }) => nameOf(rail_id) ?? [])
+  return [...(isSource ? [] : taken), made.length ? `makes ${joinNames(made)}` : ''].filter(Boolean).join(' · ')
+}
+
+function PartPower({ project, rails, load, name, first, isMinimized, onMinimize, onGo, onMakeRail }: PartProps) {
   const { part_number, supply, profile, inputs, outputs, params } = load
   const isSource = supply?.kind === 'source' && !profile.is_own ? true : outputs.length > 0 && outputs.every(({ kind }) => kind === 'source') && !inputs.some(({ key }) => key)
   const back = `/projects/${project}/power`
@@ -440,9 +611,20 @@ function PartPower({ project, rails, load, onMakeRail }: { project: string; rail
       ? `/projects/${load.module_id}/profile?${new URLSearchParams({ back })}`
       : null
   return (
-    <li id={partId(load.line_id)} tabIndex={-1} aria-label={part_number} className="space-y-3 rounded-xl border bg-card p-3 pl-4 text-sm">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
+    <li id={partId(load.line_id)} tabIndex={-1} aria-label={name} className={cn('space-y-3 rounded-xl border bg-card p-3 text-sm', TARGET)}>
+      <div className="flex flex-wrap items-start gap-2">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="pointer-coarse:size-10"
+          aria-expanded={!isMinimized}
+          aria-label={`Settings of ${name}`}
+          title={isMinimized ? 'Expand' : 'Minimize'}
+          onClick={() => onMinimize(!isMinimized)}
+        >
+          <ChevronDownIcon className={cn('transition-transform motion-reduce:transition-none', isMinimized && '-rotate-90')} />
+        </Button>
+        <div className="min-w-0 flex-1 basis-40">
           <p className="wrap-anywhere">
             {load.pieces > 1 && <span className="text-muted-foreground">{load.pieces.toLocaleString('en-US')} × </span>}
             {load.component_id ? (
@@ -456,8 +638,11 @@ function PartPower({ project, rails, load, onMakeRail }: { project: string; rail
             ) : (
               <span className="font-medium">{part_number}</span>
             )}
+            {name !== part_number && <span className="text-muted-foreground">{name.slice(part_number.length)}</span>}
           </p>
-          <p className="truncate text-xs text-muted-foreground">{[load.description, load.note].filter(Boolean).join(' · ')}</p>
+          <p className={cn('text-xs text-muted-foreground', isMinimized ? 'wrap-anywhere tabular-nums' : 'truncate')}>
+            {isMinimized ? inShort(load, rails, isSource) : [load.description, load.note].filter(Boolean).join(' · ')}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {profile.is_own ? (
@@ -465,6 +650,13 @@ function PartPower({ project, rails, load, onMakeRail }: { project: string; rail
           ) : (
             profile.has_values && <Badge variant="outline">From datasheet values</Badge>
           )}
+          {isMinimized && load.problems.length + load.warnings.length > 0 && (
+            <span className="flex items-center gap-1 text-xs text-warning">
+              <TriangleAlertIcon className="size-4 shrink-0" aria-hidden /> {count(load.problems.length + load.warnings.length, 'warning')}
+            </span>
+          )}
+          {load.pieces > 1 && <SplitButton project={project} rails={rails} load={load} name={name} hasInput={!isSource} onDone={onGo} />}
+          {first && <JoinButton project={project} load={load} name={name} first={first} onDone={onGo} />}
           {profileUrl && (
             <Button asChild variant="ghost" size="sm" className="h-7 pointer-coarse:h-10">
               <Link to={profileUrl} aria-label={`Power profile of ${part_number}`}>
@@ -474,20 +666,24 @@ function PartPower({ project, rails, load, onMakeRail }: { project: string; rail
           )}
         </div>
       </div>
-      {params.length > 0 && <Params project={project} load={load} />}
-      {!isSource && (
-        <ul aria-label={`Inputs of ${part_number}`} className="space-y-2">
-          {inputs.map((input, index) => (
-            <InputRow key={input.key || 'main'} project={project} rails={rails} load={load} input={input} isMain={index === 0} />
+      {!isMinimized && (
+        <>
+          {params.length > 0 && <Params project={project} load={load} />}
+          {!isSource && (
+            <ul aria-label={`Inputs of ${part_number}`} className="space-y-2">
+              {inputs.map((input, index) => (
+                <InputRow key={input.key || 'main'} project={project} rails={rails} load={load} partName={name} input={input} isMain={index === 0} />
+              ))}
+            </ul>
+          )}
+          <Outputs project={project} rails={rails} load={load} onMakeRail={onMakeRail} />
+          {[...load.problems.map((text) => ['problem', text]), ...load.warnings.map((text) => ['warning', text])].map(([kind, text]) => (
+            <p key={text} className={cn('flex items-start gap-1.5', kind === 'problem' ? 'text-destructive' : 'text-warning')}>
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> {text}
+            </p>
           ))}
-        </ul>
+        </>
       )}
-      <Outputs project={project} rails={rails} load={load} onMakeRail={onMakeRail} />
-      {[...load.problems.map((text) => ['problem', text]), ...load.warnings.map((text) => ['warning', text])].map(([kind, text]) => (
-        <p key={text} className={cn('flex items-start gap-1.5', kind === 'problem' ? 'text-destructive' : 'text-warning')}>
-          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> {text}
-        </p>
-      ))}
     </li>
   )
 }
@@ -536,14 +732,14 @@ function Params({ project, load }: { project: string; load: Load }) {
 
 const INPUT_GRID = 'grid grid-cols-2 items-end gap-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.3fr)_repeat(3,minmax(0,1fr))]'
 
-function InputRow({ project, rails, load, input, isMain }: { project: string; rails: Rail[]; load: Load; input: LineInput; isMain: boolean }) {
+function InputRow({ project, rails, load, partName, input, isMain }: { project: string; rails: Rail[]; load: Load; partName: string; input: LineInput; isMain: boolean }) {
   // The fields can be filled in faster than they are saved, and a current asleep needs the one while active.
   const change = useChange((values: LoadInput) => saveLoad(project, load.line_id, values, isMain ? '' : input.key), { queue: `load ${load.line_id}` })
-  const { part_number, known } = load
+  const { known } = load
   // A regulator cannot be on a rail that it makes, nor on one behind it.
   const made = load.outputs.filter(({ from, rail_id }) => rail_id !== null && (from === input.key || (!from && isMain)))
   const below = new Set(made.flatMap(({ rail_id }) => [...railsBelow(rails, rail_id!)]))
-  const name = input.key && load.inputs.length > 1 ? `${input.label} of ${part_number}` : part_number
+  const name = input.key && load.inputs.length > 1 ? `${input.label} of ${partName}` : partName
   const fromProfile = input.profile.current_a
   const label = 'text-xs text-muted-foreground'
   const range = input.min_v || input.max_v ? `${input.min_v ?? '…'} to ${input.max_v ?? '…'} V` : ''
@@ -627,7 +823,7 @@ function InputRow({ project, rails, load, input, isMain }: { project: string; ra
             variant="link"
             size="sm"
             className="h-auto justify-start p-0 text-left text-xs whitespace-normal pointer-coarse:py-2"
-            aria-label={`Use the current of ${part_number} from ${known.project}`}
+            aria-label={`Use the current of ${partName} from ${known.project}`}
             onClick={() => {
               const { rail_id: _rail, ...values } = loadInput({ ...known, rail_id: null })
               change.mutate(values)

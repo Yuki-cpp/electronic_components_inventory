@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import { Problem, Spinner, StockNumber } from '@/components/common'
-import { BLOCK_KINDS, startDrag, type Dragged } from '@/components/diagram-canvas'
+import { BLOCK_KINDS, startDrag, supplyKind, type Dragged } from '@/components/diagram-canvas'
 import { LabeledField } from '@/components/part-fields'
 import { ValueAndSpecs } from '@/components/part-marks'
 import { useRemoveLine } from '@/components/project-parts'
@@ -13,8 +13,9 @@ import { QuantityInput } from '@/components/quantity-input'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { leftOver, LINK_KINDS, problemsOf, type Block, type BlockKind, type LinkKind, type Wire } from '@/lib/diagram'
+import { leftOver, LINK_KINDS, problemsOf, type Block, type BlockKind, type LinkKind, type Supply, type Wire } from '@/lib/diagram'
 import { useDebounced } from '@/lib/hooks'
+import { currentInput, partId, powerUrl, railId } from '@/lib/power'
 import { MAX_PER_UNIT } from '@/lib/projects'
 import { usePartList } from '@/lib/queries'
 import { count, partUrl } from '@/lib/text'
@@ -58,6 +59,7 @@ function NameInput({ id, value, isRequired, onSave }: { id: string; value: strin
 }
 
 interface BlockProps {
+  project: string
   block: Block
   others: Block[]
   lines: Map<number, ProjectLine>
@@ -69,7 +71,7 @@ interface BlockProps {
   onClose: () => void
 }
 
-export function BlockPanel({ block, others, lines, onChange, onQuantity, onTakeOut, onLink, onDelete, onClose }: BlockProps) {
+export function BlockPanel({ project, block, others, lines, onChange, onQuantity, onTakeOut, onLink, onDelete, onClose }: BlockProps) {
   return (
     <Section
       title={block.name}
@@ -112,6 +114,13 @@ export function BlockPanel({ block, others, lines, onChange, onQuantity, onTakeO
                   <span className={missing ? 'block text-xs text-warning' : 'block text-xs text-success'}>
                     {module && missing ? `${count(missing, 'part')} short` : missing ? `${missing.toLocaleString('en-US')} missing` : 'Enough in stock'}
                   </span>
+                  <Link
+                    to={powerUrl(project, partId(line_id))}
+                    aria-label={`Power settings of ${part_number}`}
+                    className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground pointer-coarse:py-1.5"
+                  >
+                    Power settings
+                  </Link>
                 </span>
                 <QuantityInput
                   className="h-8 w-16 px-2 pointer-coarse:h-10"
@@ -158,6 +167,30 @@ export function BlockPanel({ block, others, lines, onChange, onQuantity, onTakeO
   )
 }
 
+/** What a supply without a part is. Everything about it is changed on the power page. */
+export function SupplyPanel({ project, supply, onClose }: { project: string; supply: Supply; onClose: () => void }) {
+  const { name, voltage_v, max_current_a, battery_mah } = supply
+  const figures = [`${voltage_v} V`, max_current_a && `at most ${currentInput(max_current_a)}`, battery_mah && `${Number(battery_mah).toLocaleString('en-US')} mAh`]
+  return (
+    <Section
+      title={name}
+      action={
+        <Button variant="ghost" size="icon-sm" className="pointer-coarse:size-10" aria-label="Close the supply" onClick={onClose}>
+          <XIcon />
+        </Button>
+      }
+    >
+      <p className="text-sm">
+        {supplyKind(supply)}: {figures.filter(Boolean).join(', ')}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        It stands for a supply that is no part of the project. Once a part makes this rail, the block of that part takes its place.
+      </p>
+      <PageLink to={powerUrl(project, railId(supply.rail_id))}>Change it under Power</PageLink>
+    </Section>
+  )
+}
+
 interface WireProps {
   project: string
   wire: Wire
@@ -185,7 +218,7 @@ export function WirePanel({ project, wire, names, onChange, onChips, onDelete, o
           <p className="text-sm">
             {names[0]} supplies {names[1]} with {rail.name}.
           </p>
-          <PageLink to={`/projects/${project}/power`}>Change it under Power</PageLink>
+          <PageLink to={powerUrl(project, railId(rail.rail_id))}>Change it under Power</PageLink>
         </>
       )}
       {bus && (

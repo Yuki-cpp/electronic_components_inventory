@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { currentInput, loadInput, railsBelow, railTree, showCurrent, showDuration, showPower, type Rail } from './power'
+import { currentInput, loadInput, nameLoads, railsBelow, railTree, showCurrent, showDuration, showPower, type Load, type Rail } from './power'
 
 const rail = (id: number, fed_by: number | null) => ({ id, fed_by }) as Rail
 
@@ -42,5 +42,20 @@ describe('the rails', () => {
   })
   it('know which ones cannot feed them', () => {
     expect([...railsBelow(rails, 4)]).toEqual([4, 2])
+  })
+})
+
+describe('the panels of the parts', () => {
+  const load = (line_id: number, component_id: string | null, part_number = component_id ?? '') => ({ line_id, component_id, module_id: null, part_number }) as Load
+
+  it('of the same part are next to each other, with a number', () => {
+    const named = nameLoads([load(1, 'LED'), load(2, 'MCU'), load(3, null, 'Motor'), load(4, 'LED'), load(5, null, 'motor')])
+    expect(named.map(({ load: { line_id }, name, first }) => [line_id, name, first?.line_id])).toEqual([
+      [1, 'LED (group 1)', undefined],
+      [4, 'LED (group 2)', 1],
+      [2, 'MCU', undefined],
+      [3, 'Motor (group 1)', undefined],
+      [5, 'motor (group 2)', 3],
+    ])
   })
 })

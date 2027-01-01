@@ -163,6 +163,38 @@ export const saveLoad = (project: number | string, line: number, body: LoadInput
 export const saveParams = (project: number | string, line: number, params: Record<string, string>) =>
   request(`projects/${project}/power/params/${line}`, { method: 'PUT', body: { params } })
 
+/** Gives some pieces of a part a panel of their own, with the same settings except for the rail. */
+export const splitPart = (project: number | string, line: number, body: { pieces: string; rail_id?: string; input?: string }) =>
+  request<{ id: number; message: string }>(`projects/${project}/power/split/${line}`, { method: 'POST', body })
+
+/** Puts the pieces of another panel of the same part on this one. */
+export const joinParts = (project: number | string, line: number, other: number) =>
+  request<{ message: string }>(`projects/${project}/power/join/${line}`, { method: 'POST', body: { other } })
+
+export interface NamedLoad {
+  load: Load
+  /** Its part number, with a number when its pieces are split over several panels. */
+  name: string
+  /** The first panel with the same part, if this is another one. */
+  first: Load | null
+}
+
+const partKey = ({ component_id, module_id, part_number }: Load) => (component_id ? `part ${component_id}` : module_id ? `project ${module_id}` : `other ${part_number.toLowerCase()}`)
+
+/** The parts in their order, but with the panels of the same part one after the other. */
+export function nameLoads(loads: Load[]): NamedLoad[] {
+  const groups = new Map<string, Load[]>()
+  for (const load of loads) groups.set(partKey(load), [...(groups.get(partKey(load)) ?? []), load])
+  return [...groups.values()].flatMap((group) =>
+    group.map((load, index) => ({ load, name: group.length > 1 ? `${load.part_number} (group ${index + 1})` : load.part_number, first: index ? group[0] : null })),
+  )
+}
+
+/** Where a part or a rail is on the power page, as the ID of its element and the end of a link to it. */
+export const partId = (line: number) => `part-${line}`
+export const railId = (rail: number) => `rail-${rail}`
+export const powerUrl = (project: number | string, id: string) => `/projects/${project}/power#${id}`
+
 const PASSIVE = new Set(['Resistors', 'Capacitors', 'Inductors'])
 
 /** Whether a part usually draws nothing that is worth entering. */

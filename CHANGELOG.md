@@ -17,6 +17,14 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Pieces of a part on different rails:** **Split**, on a part with several pieces on the power page, gives some of them a panel
+  of their own with their own rail and currents, such as two of five LEDs on 3.3 V. Each group of a regulator makes its own rail.
+  **Join** puts them back together. Agents use `split_part_pieces` and `join_part_pieces`.
+- **Find your way on the power page:** minimize the panel of a part with the arrow beside its name, or all of them with
+  **Minimize all**. **Go to a part** stays at the top of the page and jumps to the settings of any part. So do the parts on each
+  rail, the lightning bolt in the parts list, and **Power settings** in a block of the diagram.
+- **Supplies in the block diagram:** a rail that no part of the project makes, such as a USB port or a battery you entered by hand,
+  is a dashed block in the diagram, with lines to what it supplies. You can move it like the others.
 - **Edit the pins of a symbol:** **Edit pins**, under the symbol of a part, lets you say what each pin can be, such as
   `I2C1_SCL` and `TIM4_CH1`, when the symbol does not. The pin planner then offers and checks these functions. You can also
   correct the name and the electrical type of a pin. The drawing and the file stay as they are, each change can be undone, and

@@ -10,10 +10,10 @@ import { bandPath, fitText, labelRoom, layoutFlow, NODE_WIDTH, usePowerFlow, typ
 const COLORS = 8
 const color = (index: number | null) => (index === null ? 'var(--flow-other)' : index < COLORS ? `var(--flow-${index + 1})` : 'var(--flow-other)')
 
-/** Says where a node is on the page, so that a click on it can go there. */
+/** Goes to a rail or a part elsewhere on the page. */
 export interface FlowTargets {
-  rail: (id: number) => string
-  part: (line: number) => string
+  rail: (id: number) => void
+  part: (line: number) => void
 }
 
 export function PowerFlowSection({ project, targets }: { project: string; targets: FlowTargets }) {
@@ -106,10 +106,8 @@ function Diagram({ flow, targets }: { flow: PowerFlow; targets: FlowTargets }) {
     setHovered({ text, id, x: event.clientX - bounds.left + box.current!.scrollLeft, y: event.clientY - bounds.top })
   }
   const go = (node: PlacedNode) => {
-    const id = node.rail_id !== undefined ? targets.rail(node.rail_id) : node.line_id !== undefined ? targets.part(node.line_id) : null
-    const target = id ? document.getElementById(id) : null
-    target?.scrollIntoView({ block: 'center' })
-    target?.focus({ preventScroll: true })
+    if (node.rail_id !== undefined) targets.rail(node.rail_id)
+    else if (node.line_id !== undefined) targets.part(node.line_id)
   }
   const describeLink = (link: PlacedLink) =>
     `${names.get(link.source)} to ${names.get(link.target)}: ${showPower(link.power_w)}${link.current_a !== null ? `, ${showCurrent(link.current_a)}` : ''}`

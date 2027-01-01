@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { request } from './api'
+import type { RailKind } from './power'
 import type { ProjectLine } from './types'
 
 export type BlockKind = 'power' | 'controller' | 'sensor' | 'radio' | 'display' | 'input' | 'output' | 'storage' | 'connector' | 'other'
@@ -25,7 +26,28 @@ export interface BlockLink {
   label: string
 }
 
-/** A rail that a part in one block makes and one in another block uses. */
+/** A rail that no part of the project makes, such as a USB port that is not in its parts list. */
+export interface Supply {
+  /** That of the rail below zero, so that it is never the ID of a block. */
+  id: number
+  rail_id: number
+  name: string
+  kind: RailKind
+  voltage_v: string
+  max_current_a: string | null
+  battery_mah: string | null
+  /** Empty until the user moves it. */
+  x: number | null
+  y: number | null
+}
+
+/** A supply where it is drawn. */
+export type PlacedSupply = Supply & { x: number; y: number; parts: [] }
+
+/** What lines can be drawn to. */
+export type Box = Pick<Block, 'id' | 'name' | 'x' | 'y' | 'parts'>
+
+/** A rail that a part in one block makes and one in another block uses. Supplies without a part are blocks here too. */
 export interface PowerLink {
   rail_id: number
   name: string
@@ -47,6 +69,7 @@ export interface Diagram {
   blocks: Block[]
   links: BlockLink[]
   power: PowerLink[]
+  supplies: Supply[]
 }
 
 export const LINK_KINDS: Record<LinkKind, string> = { i2c: 'I²C', spi: 'SPI', uart: 'UART', power: 'Power', other: 'Something else' }
@@ -100,7 +123,7 @@ export function leftOver(lines: ProjectLine[], blocks: Block[]) {
 }
 
 /** The first place of a grid where a new block covers no other. */
-export function freeSpot(blocks: Block[]) {
+export function freeSpot(blocks: Box[]) {
   for (let y = 40; y < MAX_PLACE; y += 220) {
     for (let x = 40; x < 1000; x += 300) {
       const isFree = blocks.every((block) => x + WIDTH + GRID <= block.x || block.x + WIDTH + GRID <= x || y + 120 <= block.y || block.y + heightOf(block) + GRID <= y)
@@ -110,8 +133,37 @@ export function freeSpot(blocks: Block[]) {
   return { x: 40, y: 40 }
 }
 
+/**
+ * Puts each supply that was not moved yet at the left, in the first place where it covers nothing. It goes further right
+ * only where its wires would otherwise run behind another block, as if they went to that one.
+ */
+export function placeSupplies(supplies: Supply[], blocks: Block[], power: PowerLink[] = []): PlacedSupply[] {
+  const isMoved = (supply: Supply): supply is Supply & { x: number; y: number } => supply.x !== null && supply.y !== null
+  const taken: Box[] = [...blocks, ...supplies.filter(isMoved).map((supply) => ({ ...supply, parts: [] }))]
+  return supplies.map((supply) => {
+    if (isMoved(supply)) return { ...supply, parts: [] }
+    const at = (x: number, y: number) => ({ ...supply, x, y, parts: [] as [] })
+    const fed = taken.filter((box) => power.some(({ from_block, to_block }) => from_block === supply.id && to_block === box.id))
+    const countHidden = (placed: Box) =>
+      fed.reduce((sum, to) => sum + taken.filter((box) => box.id !== to.id && CURVE_STEPS.map(curveBetween(placed, to).along).some((spot) => isOn(box, spot, 0, 0))).length, 0)
+    const bottom = Math.max(0, ...taken.map((box) => box.y + heightOf(box))) + 2 * GRID
+    let best: { placed: PlacedSupply; hidden: number } | undefined
+    for (let x = 2 * GRID; x < 1000 && best?.hidden !== 0; x += 300) {
+      for (let y = 2 * GRID; y <= bottom && best?.hidden !== 0; y += GRID) {
+        const placed = at(x, y)
+        if (taken.some((box) => x < box.x + WIDTH + GRID && box.x < x + WIDTH + GRID && y < box.y + heightOf(box) + GRID && box.y < y + heightOf(placed) + GRID)) continue
+        const hidden = countHidden(placed)
+        if (!best || hidden < best.hidden) best = { placed, hidden }
+      }
+    }
+    const placed = best?.placed ?? at(2 * GRID, 2 * GRID)
+    taken.push(placed)
+    return placed
+  })
+}
+
 /** How large the drawing must be to show every block, with room to drag one further. */
-export function extent(blocks: Block[]) {
+export function extent(blocks: Box[]) {
   return {
     width: Math.max(0, ...blocks.map(({ x }) => x + WIDTH)) + 40,
     height: Math.max(0, ...blocks.map((block) => block.y + heightOf(block))) + 40,
@@ -188,8 +240,39 @@ export interface PlacedWire extends Wire {
   y: number
 }
 
+interface Spot {
+  x: number
+  y: number
+}
+
+const CURVE_STEPS = Array.from({ length: 21 }, (_, step) => step / 20)
+
+/** Whether a spot is on a block, or as near to it as the margins. */
+const isOn = (box: Box, { x, y }: Spot, marginX: number, marginY: number) =>
+  x >= box.x - marginX && x <= box.x + WIDTH + marginX && y >= box.y - marginY && y <= box.y + heightOf(box) + marginY
+
+/** The curve from the side of one block that faces the other. */
+function curveBetween(a: Box, b: Box, shift = 0) {
+  const [heightA, heightB] = [heightOf(a), heightOf(b)]
+  const across = b.x - a.x
+  const down = b.y + heightB / 2 - (a.y + heightA / 2)
+  // Beside each other, unless there is only room above or below.
+  const isBeside = Math.abs(across) >= WIDTH || Math.abs(down) < (heightA + heightB) / 2
+  const [x1, y1, x2, y2] = isBeside
+    ? [across > 0 ? a.x + WIDTH : a.x, a.y + heightA / 2 + shift, across > 0 ? b.x : b.x + WIDTH, b.y + heightB / 2 + shift]
+    : [a.x + WIDTH / 2 + shift * 3, down > 0 ? a.y + heightA : a.y, b.x + WIDTH / 2 + shift * 3, down > 0 ? b.y : b.y + heightB]
+  const bend = Math.max(30, (isBeside ? Math.abs(x2 - x1) : Math.abs(y2 - y1)) / 2)
+  const sign = (isBeside ? across : down) > 0 ? 1 : -1
+  const [cx1, cy1, cx2, cy2] = isBeside ? [x1 + sign * bend, y1, x2 - sign * bend, y2] : [x1, y1 + sign * bend, x2, y2 - sign * bend]
+  const along = (t: number): Spot => ({
+    x: (1 - t) ** 3 * x1 + 3 * (1 - t) ** 2 * t * cx1 + 3 * (1 - t) * t ** 2 * cx2 + t ** 3 * x2,
+    y: (1 - t) ** 3 * y1 + 3 * (1 - t) ** 2 * t * cy1 + 3 * (1 - t) * t ** 2 * cy2 + t ** 3 * y2,
+  })
+  return { path: `M${x1} ${y1}C${cx1} ${cy1} ${cx2} ${cy2} ${x2} ${y2}`, along }
+}
+
 /** Gives each wire its curve, from the side of one block that faces the other. Wires between the same blocks lie side by side. */
-export function placeWires(wires: Wire[], blocks: Block[]): PlacedWire[] {
+export function placeWires(wires: Wire[], blocks: Box[]): PlacedWire[] {
   const known = new Map(blocks.map((block) => [block.id, block]))
   const groups = new Map<string, Wire[]>()
   for (const wire of wires) {
@@ -200,27 +283,11 @@ export function placeWires(wires: Wire[], blocks: Block[]): PlacedWire[] {
   return [...groups.values()].flatMap((group) =>
     group.map((wire, index) => {
       const [a, b] = [known.get(wire.from)!, known.get(wire.to)!]
-      const [heightA, heightB] = [heightOf(a), heightOf(b)]
-      const across = b.x + WIDTH / 2 - (a.x + WIDTH / 2)
-      const down = b.y + heightB / 2 - (a.y + heightA / 2)
-      const shift = (index - (group.length - 1) / 2) * 26
-      // Beside each other, unless there is only room above or below.
-      const isBeside = Math.abs(across) >= WIDTH || Math.abs(down) < (heightA + heightB) / 2
-      const [x1, y1, x2, y2] = isBeside
-        ? [across > 0 ? a.x + WIDTH : a.x, a.y + heightA / 2 + shift, across > 0 ? b.x : b.x + WIDTH, b.y + heightB / 2 + shift]
-        : [a.x + WIDTH / 2 + shift * 3, down > 0 ? a.y + heightA : a.y, b.x + WIDTH / 2 + shift * 3, down > 0 ? b.y : b.y + heightB]
-      const bend = Math.max(30, (isBeside ? Math.abs(x2 - x1) : Math.abs(y2 - y1)) / 2)
-      const sign = (isBeside ? across : down) > 0 ? 1 : -1
-      const [cx1, cy1, cx2, cy2] = isBeside ? [x1 + sign * bend, y1, x2 - sign * bend, y2] : [x1, y1 + sign * bend, x2, y2 - sign * bend]
+      const { path, along } = curveBetween(a, b, (index - (group.length - 1) / 2) * 26)
       // The label goes in the middle, or where no block covers it.
-      const along = (t: number) => ({
-        x: (1 - t) ** 3 * x1 + 3 * (1 - t) ** 2 * t * cx1 + 3 * (1 - t) * t ** 2 * cx2 + t ** 3 * x2,
-        y: (1 - t) ** 3 * y1 + 3 * (1 - t) ** 2 * t * cy1 + 3 * (1 - t) * t ** 2 * cy2 + t ** 3 * y2,
-      })
       const spots = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.12, 0.88].map(along)
-      const isFree = ({ x, y }: { x: number; y: number }) =>
-        blocks.every((block) => x < block.x - 15 || x > block.x + WIDTH + 15 || y < block.y - 12 || y > block.y + heightOf(block) + 12)
-      return { ...wire, path: `M${x1} ${y1}C${cx1} ${cy1} ${cx2} ${cy2} ${x2} ${y2}`, ...(spots.find(isFree) ?? spots[0]) }
+      const isFree = (spot: Spot) => !blocks.some((block) => isOn(block, spot, 15, 12))
+      return { ...wire, path, ...(spots.find(isFree) ?? spots[0]) }
     }),
   )
 }

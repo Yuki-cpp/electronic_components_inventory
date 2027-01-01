@@ -39,7 +39,7 @@ blocks**, or **Add a block** of the kind you want. Drag a block by its name to m
   is only a plan. Choose a chip in both blocks, and it becomes a connection of the project, which the app checks. A line
   with a problem is red. Click it to read what is wrong.
 - **Power** needs no lines of its own: once a regulator in one block supplies a part in another under [Power](power.md), the rail
-  is drawn between them.
+  is drawn between them. A supply that no part makes, such as a USB port you entered by hand, is a dashed block of its own.
 
 Deleting a block leaves its parts in the project. **Undo** brings it back with its parts and the lines you drew.
 

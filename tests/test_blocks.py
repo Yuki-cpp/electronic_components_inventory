@@ -160,12 +160,39 @@ class LinkTests(BlockTestCase):
         base = f'projects/{self.project}/power'
         rail = self.post(f'{base}/rails', {'name': '3.3 V', 'kind': 'source', 'voltage_v': '3.3'})['id']
         self.call('PATCH', f'{base}/loads/{sensor}', data={'rail_id': rail})
-        self.assertEqual(self.get(self.path)['power'], [])
+        # As long as no part makes the rail, it is a block of its own.
+        shown = self.get(self.path)
+        [supply] = shown['supplies']
+        self.assertEqual((supply['id'], supply['name'], supply['x']), (-rail, '3.3 V', None))
+        self.assertEqual([(row['from_block'], row['to_block']) for row in shown['power']], [(-rail, self.sensors)])
         with closing(sqlite3.connect(self.database)) as db:
             db.execute('UPDATE project_rails SET line_id = ? WHERE id = ?', (regulator, rail))
             db.commit()
         [power] = self.get(self.path)['power']
         self.assertEqual((power['name'], power['from_block'], power['to_block']), ('3.3 V', self.power, self.sensors))
+        self.assertEqual(self.get(self.path)['supplies'], [])
+
+    def test_a_supply_without_a_part_is_moved_and_feeds_what_is_behind_it(self):
+        regulator, sensor = self.drop(self.power, 'A'), self.drop(self.sensors, 'B')
+        base = f'projects/{self.project}/power'
+        usb = self.post(f'{base}/rails', {'name': 'USB', 'kind': 'source', 'voltage_v': '5'})['id']
+        other = self.post(f'{base}/rails', {'name': '3 V', 'kind': 'linear', 'voltage_v': '3', 'fed_by': str(usb)})[
+            'id'
+        ]
+        self.call('PATCH', f'{base}/loads/{regulator}', data={'rail_id': str(usb)})
+        self.call('PATCH', f'{base}/loads/{sensor}', data={'rail_id': str(other)})
+        power = self.get(self.path)['power']
+        self.assertEqual(
+            {(row['name'], row['from_block'], row['to_block']) for row in power},
+            {('USB', -usb, self.power), ('USB', -usb, -other), ('3 V', -other, self.sensors)},
+        )
+        self.call('PATCH', f'{self.path}/supplies/{usb}', data={'x': 20, 'y': 300})
+        self.assertEqual([(row['x'], row['y']) for row in self.get(self.path)['supplies']], [(20, 300), (None, None)])
+        self.refused('PATCH', f'{self.path}/supplies/{usb}', {'x': -20, 'y': 300})
+        self.refused('PATCH', f'{self.path}/supplies/{usb}', {'x': 20})
+        self.refused('PATCH', f'{self.path}/supplies/999', {'x': 20, 'y': 300}, status=404)
+        copy = self.post(f'projects/{self.project}/copy')['id']
+        self.assertEqual(self.get(f'projects/{copy}/blocks')['supplies'][0]['y'], 300)
 
 
 if __name__ == '__main__':

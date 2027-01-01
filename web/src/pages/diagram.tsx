@@ -10,7 +10,7 @@ import { BusyButton, Empty, LoadingRows, Page, PageHeader, Problem } from '@/com
 import { CompanionOffer, useAddParts, type Offer } from '@/components/companion-offer'
 import { BLOCK_KINDS, DiagramCanvas, type Dragged, type Selection } from '@/components/diagram-canvas'
 import { LinkDialog } from '@/components/diagram-link'
-import { BlockPanel, PartSource, WirePanel } from '@/components/diagram-panel'
+import { BlockPanel, PartSource, SupplyPanel, WirePanel } from '@/components/diagram-panel'
 import { HelpButton } from '@/components/feature-guide'
 import { ProjectNav } from '@/components/project-nav'
 import { QuantityInput } from '@/components/quantity-input'
@@ -22,12 +22,14 @@ import {
   extent,
   freeSpot,
   listWires,
+  placeSupplies,
   stateOf,
   useConnections,
   useDiagram,
   type Block,
   type BlockKind,
   type BlockLink,
+  type Box,
   type Connection,
   type Diagram,
 } from '@/lib/diagram'
@@ -91,15 +93,21 @@ function Editor({ id, data, diagram, connections, units, onUnits }: Props) {
   const { blocks } = diagram
   const path = `projects/${id}/blocks`
   const lines = useMemo(() => new Map(data.lines.map((line) => [line.id, line])), [data.lines])
+  const supplies = useMemo(() => placeSupplies(diagram.supplies, blocks, diagram.power), [diagram.supplies, blocks, diagram.power])
   const wires = listWires(diagram, connections)
   const block = selection && 'block' in selection ? blocks.find((one) => one.id === selection.block) : undefined
   const wire = selection && 'wire' in selection ? wires.find(({ key }) => key === selection.wire) : undefined
+  const supply = selection && 'block' in selection ? supplies.find((one) => one.id === selection.block) : undefined
   const find = (wanted: number) => blocks.find((one) => one.id === wanted)
+  const nameOf = (wanted: number) => [...blocks, ...supplies].find((one) => one.id === wanted)!.name
   const ready = blocks.filter((one) => stateOf(one, lines) === 'ready').length
 
   const add = useChange((body: object[]) => request<{ ids: number[]; message: string }>(path, { method: 'POST', body: { blocks: body } }))
   const change = useChange(({ block: one, ...body }: { block: number; name?: string; kind?: BlockKind; x?: number; y?: number }) => request(`${path}/${one}`, { method: 'PATCH', body }), {
     // One drag after another must not be saved in the wrong order.
+    queue: `diagram ${id}`,
+  })
+  const moveSupply = useChange(({ rail, x, y }: { rail: number; x: number; y: number }) => request(`${path}/supplies/${rail}`, { method: 'PATCH', body: { x, y } }), {
     queue: `diagram ${id}`,
   })
   const remove = useChange((one: number) => request<{ message: string; restore: object }>(`${path}/${one}`, { method: 'DELETE' }))
@@ -115,7 +123,7 @@ function Editor({ id, data, diagram, connections, units, onUnits }: Props) {
   const fit = (smallest = SCALES[0]) => {
     const box = scroller.current
     if (!box) return
-    const size = extent(blocks)
+    const size = extent([...blocks, ...supplies])
     const wanted = Math.min(box.clientWidth / size.width, box.clientHeight / size.height, 1)
     setScale(Math.max(smallest, Math.floor(wanted * 100) / 100))
     box.scrollTo(0, 0)
@@ -128,18 +136,20 @@ function Editor({ id, data, diagram, connections, units, onUnits }: Props) {
     if (hasBlocks) fitOnce.current(READABLE)
   }, [hasBlocks])
 
-  const place = async (one: Block, x: number, y: number) => {
+  const place = async (one: Box, x: number, y: number) => {
     // Shown at once, rather than back at the old place until the answer is there.
     await client.cancelQueries({ queryKey: diagramKey(id) })
-    client.setQueryData<Diagram>(diagramKey(id), (old) => old && { ...old, blocks: old.blocks.map((other) => (other.id === one.id ? { ...other, x, y } : other)) })
-    change.mutate({ block: one.id, x, y })
+    const put = <Moved extends { id: number }>(other: Moved) => (other.id === one.id ? { ...other, x, y } : other)
+    client.setQueryData<Diagram>(diagramKey(id), (old) => old && { ...old, blocks: old.blocks.map(put), supplies: old.supplies.map(put) })
+    if (one.id < 0) moveSupply.mutate({ rail: -one.id, x, y })
+    else change.mutate({ block: one.id, x, y })
   }
   const put = (to: Block, dragged: Dragged) => {
     if ('part' in dragged) addParts.mutate({ project: id, parts: [{ component_id: dragged.part, quantity: 1, block_id: to.id }] })
     else if (dragged.from !== to.id) move.mutate({ to: to.id, line: dragged.line, from: dragged.from })
   }
   const addBlock = (kind: BlockKind) =>
-    add.mutate([{ kind, name: BLOCK_KINDS[kind].label, ...freeSpot(blocks) }], { onSuccess: ({ ids }) => setSelection({ block: ids[0] }) })
+    add.mutate([{ kind, name: BLOCK_KINDS[kind].label, ...freeSpot([...blocks, ...supplies]) }], { onSuccess: ({ ids }) => setSelection({ block: ids[0] }) })
   const deleteBlock = (one: Block) =>
     remove.mutate(one.id, {
       onSuccess: ({ message, restore }) => void toast.success(message, { duration: 15_000, action: { label: 'Undo', onClick: () => add.mutate([restore]) } }),
@@ -213,6 +223,7 @@ function Editor({ id, data, diagram, connections, units, onUnits }: Props) {
             <DiagramCanvas
               scroller={scroller}
               blocks={blocks}
+              supplies={supplies}
               wires={wires}
               lines={lines}
               scale={scale}
@@ -226,6 +237,7 @@ function Editor({ id, data, diagram, connections, units, onUnits }: Props) {
               {block && (
                 <BlockPanel
                   key={block.id}
+                  project={id}
                   block={block}
                   others={blocks.filter((one) => one.id !== block.id)}
                   lines={lines}
@@ -237,12 +249,13 @@ function Editor({ id, data, diagram, connections, units, onUnits }: Props) {
                   onClose={() => setSelection(null)}
                 />
               )}
+              {supply && <SupplyPanel project={id} supply={supply} onClose={() => setSelection(null)} />}
               {wire && (
                 <WirePanel
                   key={wire.key}
                   project={id}
                   wire={wire}
-                  names={[find(wire.from)!.name, find(wire.to)!.name]}
+                  names={[nameOf(wire.from), nameOf(wire.to)]}
                   onChange={(changes) => changeLink.mutate({ link: wire.link!.id, ...changes })}
                   onChips={() => setJoining({ ends: [wire.from, wire.to], planned: wire.link })}
                   onDelete={() => deleteLink(wire.link!)}

@@ -9,6 +9,7 @@ import {
   FanIcon,
   HardDriveIcon,
   MonitorIcon,
+  PlugIcon,
   ThermometerIcon,
   ToggleLeftIcon,
   TriangleAlertIcon,
@@ -32,8 +33,10 @@ import {
   stateOf,
   WIDTH,
   type Block,
+  type Box,
   type BlockKind,
   type LinkKind,
+  type PlacedSupply,
   type Wire,
 } from '@/lib/diagram'
 import type { ProjectLine } from '@/lib/types'
@@ -74,38 +77,54 @@ export function startDrag(event: DragEvent, dragged: Dragged) {
 
 const isPart = (event: DragEvent) => event.dataTransfer.types.includes(TYPE)
 
+/** The ID of a block, or that of a supply without a part, which is below zero. */
 export type Selection = { block: number } | { wire: string } | null
 
 interface Props {
   scroller: RefObject<HTMLDivElement | null>
   blocks: Block[]
+  supplies: PlacedSupply[]
   wires: Wire[]
   lines: Map<number, ProjectLine>
   scale: number
   selection: Selection
   onSelect: (selection: Selection) => void
-  onMove: (block: Block, x: number, y: number) => void
+  onMove: (box: Box, x: number, y: number) => void
   onLink: (from: number, to: number) => void
   onDrop: (block: Block, dragged: Dragged) => void
 }
 
-export function DiagramCanvas({ scroller, blocks, wires, lines, scale, selection, onSelect, onMove, onLink, onDrop }: Props) {
+export function DiagramCanvas({ scroller, blocks, supplies, wires, lines, scale, selection, onSelect, onMove, onLink, onDrop }: Props) {
   const drawing = useRef<HTMLDivElement>(null)
   const [moving, setMoving] = useState<{ id: number; x: number; y: number } | null>(null)
   const [pulling, setPulling] = useState<{ from: number; x: number; y: number } | null>(null)
-  const shown = blocks.map((block) => (block.id === moving?.id ? { ...block, x: moving.x, y: moving.y } : block))
-  const placed = placeWires(wires, shown)
-  const { width, height } = extent(shown)
+  const move = <Shown extends Box>(box: Shown) => (box.id === moving?.id ? { ...box, x: moving.x, y: moving.y } : box)
+  const shown = blocks.map(move)
+  const shownSupplies = supplies.map(move)
+  const everything = [...shown, ...shownSupplies]
+  const placed = placeWires(wires, everything)
+  const { width, height } = extent(everything)
   const at = (event: PointerEvent) => {
     const box = drawing.current!.getBoundingClientRect()
     return { x: (event.clientX - box.left) / scale, y: (event.clientY - box.top) / scale }
   }
+  const dragging = (box: Box) => ({
+    place: at,
+    onChoose: () => onSelect({ block: box.id }),
+    onDrag: (x: number, y: number) => setMoving({ id: box.id, x, y }),
+    onMove: (x: number, y: number) => {
+      setMoving(null)
+      if (x !== box.x || y !== box.y || moving) onMove(box, x, y)
+    },
+    onCancel: () => setMoving(null),
+  })
+  const isChosen = ({ id }: Box) => !!selection && 'block' in selection && selection.block === id
   const start = pulling && shown.find(({ id }) => id === pulling.from)
   return (
     <div
       ref={scroller}
       className="diagram power-flow relative h-[50svh] min-h-80 overflow-auto md:h-[62svh] rounded-xl border"
-      onPointerDown={(event) => !(event.target as Element).closest('[data-block], button') && onSelect(null)}
+      onPointerDown={(event) => !(event.target as Element).closest('[data-block], [data-supply], button') && onSelect(null)}
     >
       <div style={{ width: width * scale, height: height * scale }} className="min-h-full min-w-full">
         <div ref={drawing} role="group" aria-label="Block diagram" className="absolute top-0 left-0 origin-top-left" style={{ width, height, transform: `scale(${scale})` }}>
@@ -132,7 +151,7 @@ export function DiagramCanvas({ scroller, blocks, wires, lines, scale, selection
           </svg>
           {placed.map((wire) => {
             const level = levelOf(wire)
-            const names = [wire.from, wire.to].map((id) => blocks.find((block) => block.id === id)!.name)
+            const names = [wire.from, wire.to].map((id) => everything.find((box) => box.id === id)!.name)
             return (
               <button
                 key={wire.key}
@@ -157,16 +176,9 @@ export function DiagramCanvas({ scroller, blocks, wires, lines, scale, selection
               key={block.id}
               block={block}
               lines={lines}
-              isChosen={!!selection && 'block' in selection && selection.block === block.id}
+              isChosen={isChosen(block)}
               isTarget={pulling !== null && pulling.from !== block.id}
-              place={at}
-              onChoose={() => onSelect({ block: block.id })}
-              onDrag={(x, y) => setMoving({ id: block.id, x, y })}
-              onMove={(x, y) => {
-                setMoving(null)
-                if (x !== block.x || y !== block.y || moving) onMove(block, x, y)
-              }}
-              onCancel={() => setMoving(null)}
+              {...dragging(block)}
               onPull={(x, y) => setPulling({ from: block.id, x, y })}
               onPulled={(target) => {
                 setPulling(null)
@@ -175,22 +187,28 @@ export function DiagramCanvas({ scroller, blocks, wires, lines, scale, selection
               onDrop={(dragged) => onDrop(block, dragged)}
             />
           ))}
+          {shownSupplies.map((supply) => (
+            <SupplyCard key={supply.id} supply={supply} isChosen={isChosen(supply)} {...dragging(supply)} />
+          ))}
         </div>
       </div>
     </div>
   )
 }
 
-interface CardProps {
-  block: Block
-  lines: Map<number, ProjectLine>
-  isChosen: boolean
-  isTarget: boolean
+interface DragProps {
   place: (event: PointerEvent) => { x: number; y: number }
   onChoose: () => void
   onDrag: (x: number, y: number) => void
   onMove: (x: number, y: number) => void
   onCancel: () => void
+}
+
+interface CardProps extends DragProps {
+  block: Block
+  lines: Map<number, ProjectLine>
+  isChosen: boolean
+  isTarget: boolean
   onPull: (x: number, y: number) => void
   /** With the block that the line ended on, if any. */
   onPulled: (target: number | null) => void
@@ -200,21 +218,77 @@ interface CardProps {
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-GRID, 0], ArrowRight: [GRID, 0], ArrowUp: [0, -GRID], ArrowDown: [0, GRID] }
 const inside = (value: number) => Math.min(MAX_PLACE, Math.max(0, value))
 
-function BlockCard({ block, lines, isChosen, isTarget, place, onChoose, onDrag, onMove, onCancel, onPull, onPulled, onDrop }: CardProps) {
-  // Where the pointer holds the block. It only moves after a few pixels, so that a click stays a click.
+/** What makes a button the handle of a box: a click chooses it, and dragging or the arrow keys move it. */
+function useHandle(box: Box, { place, onChoose, onDrag, onMove, onCancel }: DragProps) {
+  // Where the pointer holds the box. It only moves after a few pixels, so that a click stays a click.
   const grip = useRef<{ x: number; y: number; startX: number; startY: number; hasMoved: boolean } | null>(null)
+  return {
+    title: 'Drag to move, or use the arrow keys',
+    onClick: () => !grip.current?.hasMoved && onChoose(),
+    onKeyDown: (event: KeyboardEvent) => {
+      const step = ARROWS[event.key]
+      if (!step) return
+      event.preventDefault()
+      const [x, y] = [snap(box.x + step[0]), snap(box.y + step[1])]
+      if (x !== box.x || y !== box.y) onMove(x, y)
+    },
+    onPointerDown: (event: PointerEvent) => {
+      if (event.button) return
+      const { x, y } = place(event)
+      grip.current = { x: x - box.x, y: y - box.y, startX: event.clientX, startY: event.clientY, hasMoved: false }
+      event.currentTarget.setPointerCapture(event.pointerId)
+    },
+    onPointerMove: (event: PointerEvent) => {
+      const held = grip.current
+      if (!held || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+      if (!held.hasMoved && Math.hypot(event.clientX - held.startX, event.clientY - held.startY) < 5) return
+      held.hasMoved = true
+      const { x, y } = place(event)
+      onDrag(inside(x - held.x), inside(y - held.y))
+    },
+    onPointerUp: () => grip.current?.hasMoved && onMove(snap(box.x), snap(box.y)),
+    onPointerCancel: onCancel,
+  }
+}
+
+const HANDLE =
+  'flex w-full cursor-grab touch-none items-center gap-2.5 rounded-t-[0.6rem] px-2.5 text-left outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:cursor-grabbing'
+
+/** Stands for a supply that is no part of the project. Its dashed outline tells it from a block. */
+function SupplyCard({ supply, isChosen, ...drag }: DragProps & { supply: PlacedSupply; isChosen: boolean }) {
+  const handle = useHandle(supply, drag)
+  const Icon = supply.kind === 'source' ? PlugIcon : ZapIcon
+  return (
+    <div
+      data-supply={supply.rail_id}
+      className={cn('absolute rounded-xl border-2 border-dashed bg-card text-card-foreground shadow-sm', isChosen && 'z-10 ring-[3px] ring-ring/60')}
+      style={{ left: supply.x, top: supply.y, width: WIDTH, height: heightOf(supply), borderColor: WIRE_COLORS.power }}
+    >
+      <button type="button" aria-label={`${supply.name}, ${supplyKind(supply)}, not a part`} aria-pressed={isChosen} className={HANDLE} style={{ height: HEADER - 4 }} {...handle}>
+        <span className="grid size-7 shrink-0 place-items-center rounded-md text-white" style={{ background: WIRE_COLORS.power }}>
+          <Icon className="size-4" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{supply.name}</span>
+      </button>
+      <p className="flex items-center px-2.5 text-xs text-muted-foreground" style={{ height: ROW }}>
+        <span className="truncate">
+          {supplyKind(supply)} · {supply.voltage_v} V
+        </span>
+      </p>
+    </div>
+  )
+}
+
+export const supplyKind = ({ kind }: Pick<PlacedSupply, 'kind'>) => (kind === 'source' ? 'Power source' : kind === 'passthrough' ? 'Passed on' : 'Regulator')
+
+function BlockCard({ block, lines, isChosen, isTarget, onPull, onPulled, onDrop, ...drag }: CardProps) {
+  const handle = useHandle(block, drag)
+  const { place } = drag
   const [isOver, setIsOver] = useState(false)
   const { icon: Icon, color, label } = BLOCK_KINDS[block.kind]
   const state = stateOf(block, lines)
   const parts = block.parts.length > SHOWN ? block.parts.slice(0, SHOWN) : block.parts
   const status = state === 'ready' ? 'everything in stock' : state === 'short' ? 'parts are missing' : 'no parts yet'
-  const move = (event: KeyboardEvent) => {
-    const step = ARROWS[event.key]
-    if (!step) return
-    event.preventDefault()
-    const [x, y] = [snap(block.x + step[0]), snap(block.y + step[1])]
-    if (x !== block.x || y !== block.y) onMove(x, y)
-  }
   return (
     <div
       data-block={block.id}
@@ -245,31 +319,13 @@ function BlockCard({ block, lines, isChosen, isTarget, place, onChoose, onDrag, 
         type="button"
         aria-label={`${block.name}, ${label}: ${status}`}
         aria-pressed={isChosen}
-        title="Drag to move, or use the arrow keys"
         className={cn(
-          'flex w-full cursor-grab touch-none items-center gap-2.5 rounded-t-[0.6rem] px-2.5 text-left outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:cursor-grabbing',
+          HANDLE,
           state === 'ready' && 'bg-success/12',
           state === 'short' && 'bg-warning/10',
         )}
         style={{ height: HEADER - 4 }}
-        onClick={() => !grip.current?.hasMoved && onChoose()}
-        onKeyDown={move}
-        onPointerDown={(event) => {
-          if (event.button) return
-          const { x, y } = place(event)
-          grip.current = { x: x - block.x, y: y - block.y, startX: event.clientX, startY: event.clientY, hasMoved: false }
-          event.currentTarget.setPointerCapture(event.pointerId)
-        }}
-        onPointerMove={(event) => {
-          const held = grip.current
-          if (!held || !event.currentTarget.hasPointerCapture(event.pointerId)) return
-          if (!held.hasMoved && Math.hypot(event.clientX - held.startX, event.clientY - held.startY) < 5) return
-          held.hasMoved = true
-          const { x, y } = place(event)
-          onDrag(inside(x - held.x), inside(y - held.y))
-        }}
-        onPointerUp={() => grip.current?.hasMoved && onMove(snap(block.x), snap(block.y))}
-        onPointerCancel={onCancel}
+        {...handle}
       >
         <span className="grid size-7 shrink-0 place-items-center rounded-md text-white" style={{ background: color }}>
           <Icon className="size-4" aria-hidden />

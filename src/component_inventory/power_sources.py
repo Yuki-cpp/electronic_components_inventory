@@ -184,6 +184,11 @@ def sync_rails(db, project_id):
                 name = f'{name[: max(10, MAX_RAIL_NAME - 1 - len(part))]} {part}'[:MAX_RAIL_NAME]
             if name in names and key:
                 name = f'{columns["voltage_v"]} V {row["label"]}'[:MAX_RAIL_NAME]
+            base, number = name, 2
+            while name in names:
+                # A third line with the same regulator.
+                name = f'{base[: MAX_RAIL_NAME - 1 - len(str(number))]} {number}'
+                number += 1
             names.append(name)
             db.execute(
                 f"""INSERT INTO project_rails (project_id, line_id, output_key, fed_by, {', '.join(FOLLOWING)})
