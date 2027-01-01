@@ -53,8 +53,8 @@ every project, and marks one that is on a pin that does not have it.
 - An [AI agent](agents.md) can read the datasheet and fill in all pins at once, with `set_symbol_pins`. It does not replace what
   you typed or checked, and its name stays on the page until you choose **They are right**.
 
-A [pin table](#the-pin-table-of-a-part) can also do this in one go: **Put it into the symbol** gives the pins of the symbol the
-types and functions of the table.
+A [pin table](#the-pin-table-of-a-part) can also do this in one go: **Put it into the symbol** adds its functions to the pins of
+the symbol.
 
 The file itself stays as it was, so **Undo changes** brings back what it has. Your changes belong to the source in use, and stay
 when its files are fetched again or replaced, for every pin that still has the same number and name in the new symbol. They are
@@ -73,8 +73,9 @@ datasheet has it, whether or not the part has a KiCad symbol:
 - its **I/O structure**, such as `FT` for a 5 V tolerant pin, and a **note**, such as "Must not source current"
 
 The [pin planner](projects.md#plan-the-pins) uses the table when a part has no symbol, and adds its functions to those of the
-symbol when it has one. **Put it into the symbol** gives the pins of the symbol the types and functions of the table, for the
-pin numbers that both have, as [Edit pins](#edit-the-pins-of-a-symbol) would. The table goes with the part into a
+symbol when it has one. **Put it into the symbol** adds the functions of the table to the pins of the symbol with the same
+number, as [Edit pins](#edit-the-pins-of-a-symbol) would, and gives them the type of the table where the symbol only says
+**Unspecified** or **Passive**. What the symbol has and what you changed in it stay. The table goes with the part into a
 [file of parts](adding-parts.md#parts-from-a-file).
 
 An [AI agent](agents.md) can fill in the table from the datasheet with `set_pin_table`. It does not replace pins that you typed or

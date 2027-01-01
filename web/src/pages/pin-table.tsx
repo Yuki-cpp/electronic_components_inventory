@@ -100,9 +100,9 @@ function Editor({ id, data }: { id: string; data: PinTable }) {
             <tr className="[&>th]:px-2 [&>th]:py-2 [&>th]:font-medium">
               <th className="w-20">Pin</th>
               <th className="w-44">Name</th>
-              <th className="w-40">Type</th>
+              <th className="w-52">Type</th>
               <th>What else it can be</th>
-              <th className="w-28">I/O structure</th>
+              <th className="w-24">I/O structure</th>
               <th className="w-72">Note</th>
               <th className="w-10">
                 <span className="sr-only">Remove</span>
@@ -134,7 +134,7 @@ function Editor({ id, data }: { id: string; data: PinTable }) {
                   <td>
                     <Input
                       aria-label={`Functions of pin ${label}`}
-                      placeholder="e.g. USART2_TX, TIM2_CH3"
+                      placeholder={row.pin ? undefined : 'e.g. USART2_TX, TIM2_CH3'}
                       spellCheck={false}
                       className="font-mono text-[0.8rem]"
                       value={row.functions}
@@ -142,7 +142,7 @@ function Editor({ id, data }: { id: string; data: PinTable }) {
                     />
                   </td>
                   <td>
-                    <Input aria-label={`I/O structure of pin ${label}`} placeholder="e.g. FT" value={row.structure} maxLength={40} onChange={(event) => change(row.key, 'structure', event.target.value)} />
+                    <Input aria-label={`I/O structure of pin ${label}`} placeholder={row.pin ? undefined : 'e.g. FT'} value={row.structure} maxLength={40} onChange={(event) => change(row.key, 'structure', event.target.value)} />
                   </td>
                   <td>
                     <Input aria-label={`Note on pin ${label}`} value={row.note} maxLength={500} onChange={(event) => change(row.key, 'note', event.target.value)} />
@@ -194,8 +194,8 @@ function Editor({ id, data }: { id: string; data: PinTable }) {
       </div>
       {data.has_symbol && (
         <p className="max-w-3xl text-xs text-muted-foreground">
-          <b className="font-medium">Put it into the symbol</b> gives the pins of the KiCad symbol the types and functions of this table, for the pin numbers that both have. The drawing
-          stays as it is, and what you changed in the symbol stays too.
+          <b className="font-medium">Put it into the symbol</b> adds the functions of this table to the pins of the KiCad symbol with the same number, and their type where the
+          symbol only says Unspecified or Passive. The drawing stays as it is, and what you changed in the symbol stays too.
         </p>
       )}
     </div>

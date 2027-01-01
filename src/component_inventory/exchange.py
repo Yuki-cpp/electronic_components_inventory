@@ -21,7 +21,7 @@ from .database import get_db
 from .forms import MAX_MINIMUM, MAX_STOCK
 from .i2c import read_addresses
 from .part_data import ADDRESS, COMPANION_TYPES, FIELDS, MAX_NOTE, DataError
-from .part_pins import read_list, read_pin
+from .part_pins import MAX_PINS, read_list, read_pin
 from .parts import MAX_TAG, MAX_TAGS, link_to_projects
 from .photos import photo_type
 from .power_sources import sync_rails
@@ -281,7 +281,9 @@ def read_part(part, number, known):
         if str(row.get('source', '')).casefold() in sources and is_edit(row)
     }
     tables['symbol_pins'] = list(edits.values())
-    return {'component': component, 'tables': tables}
+    # A file from before a table existed has no list for it, which is not the same as an empty one.
+    present = [table for table in DATA_TABLES if table in part]
+    return {'component': component, 'tables': tables, 'present': present}
 
 
 def is_text(value):
@@ -347,8 +349,9 @@ def is_companion(row):
         text = row.get(column)
         if text not in (None, '') and (not isinstance(text, str) or check_formula(text)):
             return False
-    note = row.get('note')
-    return note is None or (isinstance(note, str) and len(note) <= MAX_NOTE)
+    if row.get('note') is None:
+        row['note'] = ''
+    return isinstance(row['note'], str) and len(row['note']) <= MAX_NOTE
 
 
 def read_pin_rows(rows):
@@ -369,6 +372,8 @@ def read_pin_rows(rows):
             continue
         if pin['pin'].casefold() in seen:
             continue
+        if len(found) >= MAX_PINS:
+            break
         seen.add(pin['pin'].casefold())
         page = row.get('page')
         found.append(
@@ -740,7 +745,7 @@ def update_part(db, part, own, action, stock, has_files, note):
     elif action == 'data':
         # The datasheet values, companions, pin table and power profile of the file. The rest of the part stays.
         before = companion_ids(db, component_id)
-        for table in DATA_TABLES:
+        for table in part.get('present', DATA_TABLES):
             db.execute(f'DELETE FROM {table} WHERE component_id = ?', (component_id,))
             insert_rows(db, table, component_id, part['tables'][table])
         keep_decisions(db, component_id, before, companion_ids(db, component_id))

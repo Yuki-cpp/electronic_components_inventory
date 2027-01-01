@@ -21,8 +21,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Pin tables:** **Pin table**, under **Specifications** in the details of a chip, lists every pin of its package as the
   datasheet has it: its name, electrical type, what else it can be, its I/O structure, such as `FT`, and a note. The pin planner
-  uses it for a chip without a KiCad symbol, and adds its functions to those of the symbol. **Put it into the symbol** gives
-  the pins of the symbol the types and functions of the table. The table goes with the part into a file of parts. Agents use
+  uses it for a chip without a KiCad symbol, and adds its functions to those of the symbol. **Put it into the symbol** adds
+  them to the symbol itself, with the type of the table where the symbol's is vague. The table goes with the part into a file of parts. Agents use
   `get_pin_table`, `set_pin_table` and `set_symbol_pins_from_table`, and leave what you typed or checked as it is.
 - **How to choose a companion part:** a companion can say how to choose or size it when the datasheet leaves that to the
   design, such as a bulk capacitor that depends on the regulator in front of the part. It shows on the part, in the projects

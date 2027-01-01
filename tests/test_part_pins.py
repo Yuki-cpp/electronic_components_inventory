@@ -7,6 +7,8 @@ from helpers import RESISTOR
 from made_up_cad import chip_symbol
 from test_agents import AgentTestCase
 
+from component_inventory.part_pins import with_table
+
 NAMES = ['VCC', 'PB6', 'PB7', 'GND']
 TABLE = [
     {'pin': '1', 'name': 'VDD', 'type': 'power_in', 'note': '2.0 V to 3.6 V'},
@@ -28,13 +30,9 @@ class PinTableTests(AgentTestCase):
     def save(self, pins, status=None, part='MCU'):
         return self.call('PUT', 'part/pin-table', status, {'pins': pins}, id=part)
 
-    def add_symbol(self, part='MCU'):
-        self.call(
-            'POST',
-            'part/files',
-            files={'files': [(io.BytesIO(chip_symbol(part, NAMES)), 'chip.kicad_sym')]},
-            id=part,
-        )
+    def add_symbol(self, part='MCU', kind='bidirectional', alternates=None):
+        content = chip_symbol(part, NAMES, alternates).replace(b'(pin bidirectional', f'(pin {kind}'.encode())
+        self.call('POST', 'part/files', files={'files': [(io.BytesIO(content), 'chip.kicad_sym')]}, id=part)
 
     def plan_path(self):
         project = self.post('projects', {'name': 'Board'})['id']
@@ -74,6 +72,16 @@ class PinTableTests(AgentTestCase):
         # A second go replaces what the agent filled in before.
         again = self.use('set_pin_table', part='MCU', pins=TABLE[:2], **ORIGIN)
         self.assertEqual([pin['pin'] for pin in again['pins']], ['1', '2'])
+        # New pins come last.
+        again = self.use('set_pin_table', part='MCU', pins=[TABLE[3], *TABLE[:3]], **ORIGIN)
+        self.assertEqual([pin['pin'] for pin in again['pins']], ['1', '2', '4', '3'])
+        # Saving the table keeps the pins that the user left as they were unchecked.
+        table = self.table()['pins']
+        rows = [{key: pin[key] for key in ('pin', 'name', 'type', 'functions', 'structure', 'note')} for pin in table]
+        rows[1]['note'] = 'Checked'
+        saved = self.save(rows)
+        self.assertEqual([pin['is_checked'] for pin in saved['pins']], [True, True, False, False])
+        self.assertEqual(saved['unchecked_by'], ['Claude Code'])
         self.post('part/pin-table/checked', id='MCU')
         self.assertEqual(self.table()['unchecked_by'], [])
         self.assertTrue(self.use('get_pin_table', part='MCU')['checked_by_user'])
@@ -103,15 +111,29 @@ class PinTableTests(AgentTestCase):
     def test_the_table_goes_into_the_symbol(self):
         self.save([*TABLE, {'pin': '9', 'name': 'NC'}])
         self.assertIn('no KiCad symbol', self.refused('POST', 'part/pin-table/to-symbol', status=404, id='MCU'))
-        self.add_symbol()
+        self.add_symbol(kind='unspecified', alternates={'PB6': ['TIM4_CH1']})
         reply = self.post('part/pin-table/to-symbol', id='MCU')
         self.assertEqual((reply['changed'], reply['not_on_symbol']), (4, ['9']))
         symbol = {pin['number']: pin for pin in self.get('part/pins', id='MCU')['pins']}
-        self.assertEqual(symbol['1']['type'], 'power_in')
-        self.assertEqual(symbol['2']['can_be'], ['USART1_TX', 'I2C1_SCL'])
-        self.assertEqual(symbol['1']['name'], 'VCC')
+        self.assertEqual((symbol['1']['type'], symbol['1']['name']), ('power_in', 'VCC'))
+        # The functions of the symbol stay, and those of the table come after them.
+        self.assertEqual(symbol['2']['can_be'], ['TIM4_CH1', 'USART1_TX', 'I2C1_SCL'])
         answer = self.use('set_symbol_pins_from_table', part='MCU')
         self.assertEqual(answer['not_on_symbol'], ['9'])
+
+    def test_a_clear_type_and_what_the_user_changed_in_the_symbol_stay(self):
+        self.add_symbol()
+        self.call('PUT', 'part/pins', data={'pins': [{'pin': '2', 'functions': ['SPI1_SCK']}]}, id='MCU')
+        self.save([{'pin': '1', 'type': 'power_in'}, {'pin': '2', 'functions': ['USART1_TX']}, {'pin': '3'}])
+        reply = self.post('part/pin-table/to-symbol', id='MCU')
+        self.assertEqual((reply['changed'], reply['kept']), (0, [{'pin': '2', 'field': 'functions'}]))
+        symbol = {pin['number']: pin for pin in self.get('part/pins', id='MCU')['pins']}
+        self.assertEqual((symbol['1']['type'], symbol['2']['can_be']), ('bidirectional', ['SPI1_SCK']))
+
+    def test_pin_numbers_match_in_any_case(self):
+        pins = [{'number': 'A1', 'name': 'PA0', 'type': 'passive', 'can_be': [], 'places': []}]
+        [pin] = with_table(pins, [{'pin': 'a1', 'name': '', 'type': 'bidirectional', 'functions': ['TIM2_CH1']}])
+        self.assertEqual((pin['can_be'], pin['type']), (['TIM2_CH1'], 'bidirectional'))
 
     def test_a_deleted_part_takes_its_table(self):
         self.save(TABLE)
@@ -206,6 +228,21 @@ class DataOnlyImportTests(AgentTestCase):
         companions = self.get('part/data', id='U1')['companions']
         self.assertEqual([row['purpose'] for row in companions], ['Decoupling'])
 
+    def test_a_file_without_a_table_leaves_mine(self):
+        data = json.loads(self.export())
+        del data['parts'][0]['part_pins']
+        data['parts'][0]['part_companions'] = []
+        self.call(
+            'PUT',
+            'part',
+            data={'id': 'U1', 'component_type': 'Others', 'description': 'Mine', 'quantity': '3'},
+            id='U1',
+        )
+        self.send('import', json.dumps(data).encode(), choices={'U1': {'action': 'data'}})
+        self.assertEqual(len(self.get('part/pin-table', id='U1')['pins']), 4)
+        # An empty list is a table without rows.
+        self.assertEqual(self.get('part/data', id='U1')['companions'], [])
+
     def test_a_new_part_cannot_take_only_the_data(self):
         content = self.export()
         self.database = self.folder / 'other.sqlite3'
@@ -220,9 +257,12 @@ class DataOnlyImportTests(AgentTestCase):
         pins.append({'pin': '', 'name': 'x'})
         pins.append({'pin': '9', 'type': 'nonsense'})
         pins.append({'pin': '8', 'functions': 'not json', 'page': -3, 'agent': 'A' * 300})
+        pins.append({'pin': '7', 'functions': 5})
+        data['parts'][0]['part_companions'][0]['note'] = None
         self.database = self.folder / 'other.sqlite3'
         self.restart()
         self.send('import', json.dumps(data).encode(), choices={})
         table = self.get('part/pin-table', id='U1')
-        self.assertEqual([pin['pin'] for pin in table['pins']], ['1', '2', '3', '4', '8'])
+        self.assertEqual([pin['pin'] for pin in table['pins']], ['1', '2', '3', '4', '8', '7'])
+        self.assertEqual(self.get('part/data', id='U1')['companions'][0]['note'], '')
         self.assertEqual((table['pins'][4]['functions'], table['pins'][4]['page']), ([], None))

@@ -28,6 +28,8 @@ MAX_NOTE = 500
 CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 # What the symbol says when it does not know, and which the pin table may then say instead.
 VAGUE_TYPES = ('', 'unspecified', 'passive')
+# What tells two rows for the same pin apart.
+COMPARED = ('name', 'type', 'functions', 'structure', 'note')
 
 
 def load_pins(component_id):
@@ -37,10 +39,15 @@ def load_pins(component_id):
 
 
 def read_list(text):
-    try:
-        found = json.loads(text or '[]')
-    except ValueError:
+    if isinstance(text, list):
+        found = text
+    elif not isinstance(text, (str, bytes)):
         return []
+    else:
+        try:
+            found = json.loads(text or '[]')
+        except ValueError:
+            return []
     return [item for item in found if isinstance(item, str)] if isinstance(found, list) else []
 
 
@@ -123,6 +130,7 @@ def read_pins(rows):
 
 
 def insert(db, component_id, position, pin, agent='', source='', page=None):
+    """Add a row. One that an agent filled in is unchecked."""
     db.execute(
         """INSERT INTO part_pins
         (component_id, pin, position, name, type, functions, structure, note, agent, source, page, is_checked,
@@ -136,11 +144,21 @@ def insert(db, component_id, position, pin, agent='', source='', page=None):
 
 
 def save_user_pins(db, component_id, rows):
-    """Replace the table with what the user typed. All of it is theirs from then on."""
+    """Replace the table with what the user typed.
+
+    A pin becomes theirs once they change it. One that an agent filled in and they left as it was keeps the name of the
+    agent and its place in the datasheet, so that they can still check it.
+    """
     pins = read_pins(rows)
+    old = {row['pin'].casefold(): row for row in load_pins(component_id)}
     db.execute('DELETE FROM part_pins WHERE component_id = ?', (component_id,))
     for position, pin in enumerate(pins):
-        insert(db, component_id, position, pin)
+        mine = old.get(pin['pin'].casefold())
+        is_same = mine is not None and all(mine[key] == pin[key] for key in (*COMPARED, 'pin'))
+        if is_same and not mine['is_checked'] and mine['agent']:
+            insert(db, component_id, position, pin, mine['agent'], mine['source'], mine['page'])
+        else:
+            insert(db, component_id, position, pin)
 
 
 def save_agent_pins(db, component_id, rows, agent, origin):
@@ -156,11 +174,12 @@ def save_agent_pins(db, component_id, rows, agent, origin):
     old = {row['pin'].casefold(): row for row in load_pins(component_id)}
     kept = []
     db.execute('DELETE FROM part_pins WHERE component_id = ? AND is_checked = 0', (component_id,))
-    position = max((row['position'] for row in old.values() if row['is_checked']), default=-1)
+    # New pins come after all the old ones.
+    position = max((row['position'] for row in old.values()), default=-1)
     for pin in pins:
         mine = old.get(pin['pin'].casefold())
         if mine and mine['is_checked']:
-            if any(mine[key] != pin[key] for key in ('name', 'type', 'functions', 'structure', 'note')):
+            if any(mine[key] != pin[key] for key in COMPARED):
                 kept.append(mine['pin'])
             continue
         if mine:
@@ -199,10 +218,10 @@ def as_symbol_pin(row):
 
 def with_table(pins, table):
     """Add to the pins of a symbol what the table of the part says about the same pin numbers."""
-    by_number = {row['pin']: row for row in table}
+    by_number = {row['pin'].casefold(): row for row in table}
     merged = []
     for pin in pins:
-        row = by_number.get(pin['number'])
+        row = by_number.get(pin['number'].casefold())
         if row is None:
             merged.append(pin)
             continue
@@ -212,30 +231,43 @@ def with_table(pins, table):
     return merged
 
 
-def put_into_symbol(db, component_id, source, symbol_pins, agent=''):
-    """Give the pins of a symbol the types and functions of the table, for the pin numbers that both have.
+def put_into_symbol(db, component_id, source, symbol_pins, edits, agent=''):
+    """Give the pins of a symbol the functions of the table, and its type where the symbol's is vague.
 
-    The drawing stays as it is. A name is only taken where the symbol has none. Return what happened.
+    It goes by pin number. The drawing stays as it is, a name is only taken where the symbol has none, and the functions
+    of the symbol stay, with those of the table added. What the user changed in the symbol stays too. Return what
+    happened, with what stayed as [{'pin', 'field'}].
     """
-    table = {row['pin']: row for row in load_pins(component_id)}
+    table = {row['pin'].casefold(): row for row in load_pins(component_id)}
     if not table:
         raise DataError('This part has no pin table yet.')
-    numbers = {pin['number'] for pin in symbol_pins}
-    rows = []
+    numbers = {pin['number'].casefold() for pin in symbol_pins}
+    rows, kept = [], []
     for pin in symbol_pins:
-        row = table.get(pin['number'])
+        row = table.get(pin['number'].casefold())
         if row is None:
             continue
-        change = {'pin': pin['number'], 'functions': row['functions']}
-        if row['type']:
+        change = {}
+        functions = [name for name in dict.fromkeys([*pin['alternates'], *row['functions']]) if name != pin['name']]
+        if row['functions'] and functions != pin['alternates']:
+            change['functions'] = functions
+        if row['type'] and pin['type'] in VAGUE_TYPES and row['type'] != pin['type']:
             change['type'] = row['type']
         if row['name'] and not pin['name']:
             change['name'] = row['name']
-        rows.append(change)
-    kept = save_symbol_pins(db, component_id, source, rows, agent) if rows else []
+        edit = edits.get(pin['number'])
+        for field in list(change):
+            # A change that the user made themselves stays.
+            if edit and edit.get(field) is not None and field not in edit.get('agent_fields', []):
+                kept.append({'pin': pin['number'], 'field': field})
+                del change[field]
+        if change:
+            rows.append({'pin': pin['number'], **change})
+    if rows:
+        kept += save_symbol_pins(db, component_id, source, rows, agent)
     return {
         'changed': len(rows),
-        'not_on_symbol': [number for number in table if number not in numbers],
-        'not_in_table': [pin['number'] for pin in symbol_pins if pin['number'] not in table],
+        'not_on_symbol': [row['pin'] for key, row in table.items() if key not in numbers],
+        'not_in_table': [pin['number'] for pin in symbol_pins if pin['number'].casefold() not in table],
         'kept': kept,
     }

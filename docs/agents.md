@@ -185,7 +185,7 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `set_symbol_pins` | Say what the pins of a part's KiCad symbol can be, when the symbol lacks it, so that the pin planner can offer and check the functions. |
 | `get_pin_table` | Get the pin table of a part: every pin of its package as the datasheet lists it, with its name, electrical type, functions, I/O structure and a note. |
 | `set_pin_table` | Fill in the pin table of a part from its datasheet. The pin planner uses it for a part without a KiCad symbol, and adds its functions to the symbol's pins. |
-| `set_symbol_pins_from_table` | Give the pins of a part's KiCad symbol the types and functions of its pin table, for the pin numbers that both have. |
+| `set_symbol_pins_from_table` | Add the functions of a part's pin table to the pins of its KiCad symbol, and the type where the symbol's is vague, for the pin numbers that both have. |
 
 ### Refill
 

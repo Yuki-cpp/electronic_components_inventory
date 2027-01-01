@@ -49,14 +49,14 @@ def check_table():
 
 @bp.post('/to-symbol')
 def table_to_symbol():
-    """Give the pins of the symbol in use the types and functions of the table."""
+    """Add the functions of the table to the pins of the symbol in use, and its types where the symbol's are vague."""
     component_id = require_part()['id']
     result = to_symbol(component_id)
-    parts = [f'{result["changed"]} pins of the symbol have the types and functions of the pin table now.']
+    parts = [f'{result["changed"]} pins of the symbol got functions or types from the pin table.']
     if result['not_on_symbol']:
         parts.append(f'The symbol has no pin {", ".join(result["not_on_symbol"][:10])}.')
     if result['kept']:
-        parts.append(f'{len(result["kept"])} changes that you made to the symbol stay.')
+        parts.append(f'{len(result["kept"])} changes that you made to the symbol stayed as they were.')
     return {'message': ' '.join(parts), **result, **show(component_id)}
 
 
@@ -66,11 +66,12 @@ def to_symbol(component_id, agent=''):
     if 'symbol' not in files:
         raise ApiError(f'{component_id} has no KiCad symbol to put the pin table into.', status=404)
     try:
-        pins = read_pins(edit_symbol(files['symbol'][1], load_edits(component_id, source)))
+        edits = load_edits(component_id, source)
+        pins = read_pins(edit_symbol(files['symbol'][1], edits))
     except KicadError as error:
         raise ApiError(f'The symbol cannot be used: {error}') from None
     try:
         with one_change() as db:
-            return put_into_symbol(db, component_id, source, pins, agent)
+            return put_into_symbol(db, component_id, source, pins, edits, agent)
     except (DataError, PinError) as error:
         raise ApiError(str(error)) from None

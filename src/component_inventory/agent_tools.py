@@ -2715,9 +2715,10 @@ def set_pin_table(form, agent):
 
 @tool('Put the pin table into the symbol', ['part'], is_repeatable=True, part=PART)
 def set_symbol_pins_from_table(form, agent):
-    """Give the pins of a part's KiCad symbol the electrical types and functions of its pin table, for every pin number
-    that both have, as set_symbol_pins would. Use it when the symbol has vague types, such as unspecified or passive,
-    or lacks functions. The drawing stays as it is, and what the user changed in the symbol stays. The answer says which
+    """Add the functions of a part's pin table to the pins of its KiCad symbol, for every pin number that both have,
+    as set_symbol_pins would, and give them the electrical type of the table where the symbol's is vague (unspecified
+    or passive). Use it when the symbol lacks functions or types. The drawing stays as it is, the functions of the
+    symbol stay, and what the user changed in the symbol stays. The answer says which
     pins the symbol or the table lacks, which can mean that the symbol is for another package: tell the user."""
     part = find_part(field(form, 'part'))
     result = symbol_from_table(part['id'], agent['name'])
