@@ -18,6 +18,7 @@ from ..downloads import MAX_CAD_UPLOAD, find_kicad_zips
 from ..network import shares_downloads
 from ..parts import find_components
 from ..suppliers import SUPPLIERS, connect, search_url
+from ..symbol_pins import edit_symbol, load_edits
 from ..web import SupplierError, is_pdf
 from .common import ApiError, body, text_field
 from .parts import NOT_FOUND, require_part
@@ -164,6 +165,9 @@ def show_drawing():
     if kind not in ('symbol', 'footprint'):
         raise ApiError('Choose which file to show.')
     filename, content = require_cad_file(kind)
+    if kind == 'symbol':
+        component_id = request.args['id']
+        content = edit_symbol(content, load_edits(component_id, read_source(component_id)))
     try:
         return kicad_preview.draw(kind, content)
     except kicad.KicadError as error:

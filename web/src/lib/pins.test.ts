@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { findPins, pinArea, pinFrame, pinsToCheck, pinTitle, pitchOf, shortLabel, textBox, textsOf, withRoom, type Pin, type PinPlace, type Side } from './pins'
+import { addFunctions, findPins, optionsLabel, splitFunctions, pinArea, pinFrame, pinsToCheck, pinTitle, pitchOf, shortLabel, textBox, textsOf, withRoom, type Pin, type PinPlace, type Side } from './pins'
 import type { DrawingText } from './types'
 
 const place = (side: Side, x: number, y: number): PinPlace => ({ view: 0, tip: [x, y], end: side === 'left' ? [x + 2, y] : [x - 2, y], side })
@@ -17,6 +17,19 @@ test('a pin is called by its name and number', () => {
 test('labels are cut to fit beside a pin', () => {
   expect(shortLabel(['SDA', 'Red LED'])).toBe('SDA + Red LED')
   expect(shortLabel(['A very long function name'])).toHaveLength(16)
+})
+
+test('what a pin can be is shown by its first function and how many more there are', () => {
+  expect(optionsLabel([])).toBe('')
+  expect(optionsLabel(['I2C1_SCL'])).toBe('I2C1_SCL')
+  expect(optionsLabel(['I2C1_SCL', 'TIM4_CH1', 'USART1_TX'])).toBe('I2C1_SCL +2')
+  expect(optionsLabel(['A very long function name', 'B'])).toBe('A very long … +1')
+  expect(optionsLabel(['A very long function name', 'B']).length).toBeLessThanOrEqual(16)
+})
+
+test('typed functions are split and added once, in their order', () => {
+  expect(splitFunctions(' I2C1_SCL, TIM4_CH1;\nUSART1_TX,, ')).toEqual(['I2C1_SCL', 'TIM4_CH1', 'USART1_TX'])
+  expect(addFunctions(['SDA', 'TX'], ['tx', 'RX', 'rx'])).toEqual(['SDA', 'TX', 'RX'])
 })
 
 test('the drawing gets room only where pins are', () => {

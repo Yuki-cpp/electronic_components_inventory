@@ -14,6 +14,10 @@ export interface CadSource {
   license: string
   url: string
   files: Partial<Record<FileKind, string>>
+  /** How many pins of its symbol were changed in the app. */
+  edited_pins: number
+  /** Another number after each change of them. */
+  pins_version: number
 }
 
 export interface DrawingText {

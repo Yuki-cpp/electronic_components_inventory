@@ -200,11 +200,12 @@ FEATURES = {
                 'functions',
                 'A symbol that names what each pin can do',
                 'Only some symbols list functions such as I2C1_SCL. Without them you can still type any function, but '
-                'the app cannot suggest or check it.',
+                'the app cannot suggest or check it. Add them with Edit pins on the part, under Files and history, or '
+                'ask an AI agent to read them from the datasheet.',
                 False,
             ),
         ),
-        ('get_pin_plan', 'set_pin_functions'),
+        ('get_pin_plan', 'set_pin_functions', 'get_symbol_pins', 'set_symbol_pins'),
     ),
     'diagram': Feature(
         'Block diagram',
@@ -625,7 +626,7 @@ def state(status, text='', parts=(), go=None):
 
 
 def part(line, go, text=''):
-    """go tells where the part lacks something: values, profile or files of the part, or nothing for the project."""
+    """go tells where the part lacks something: its values, profile, files or pins, or nothing for the project."""
     component_id = line['component_id']
     return {'name': name_of(line), 'component_id': component_id, 'go': go if component_id else '', 'text': text}
 
@@ -827,7 +828,16 @@ def check_pins(project_id):
     # Boards and connectors are among these parts too, so one with pins is enough to work with.
     status = 'missing' if len(without) == len(chips) else 'unknown'
     symbols = state(status, 'No pins to plan, since the symbol is missing for:', without) if without else state('ready')
-    return {'chips': state('ready'), 'symbols': symbols}
+    bare = [
+        {'name': row['part_number'], 'component_id': row['part_number'], 'go': 'pins', 'text': ''}
+        for row in chips
+        if row['pins'] and not row['pins_with_options']
+    ]
+    if bare:
+        functions = state('missing', 'The symbol names no functions for the pins of:', bare)
+    else:
+        functions = state('unknown' if len(without) == len(chips) else 'ready')
+    return {'chips': state('ready'), 'symbols': symbols, 'functions': functions}
 
 
 def check_diagram(project_id):

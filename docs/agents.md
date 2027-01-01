@@ -179,6 +179,8 @@ An agent sees these tools, with a longer description of each and what it takes. 
 |---|---|
 | `get_pin_plan` | Get what each pin of a chip does in a project, what the symbol says it can be, and warnings such as a pin that is used twice. |
 | `set_pin_functions` | Say what pins of a chip do in a project. |
+| `get_symbol_pins` | Get the pins of the KiCad symbol of a part: the number, name and type of each, and what else it can be. |
+| `set_symbol_pins` | Say what the pins of a part's KiCad symbol can be, when the symbol lacks it, so that the pin planner can offer and check the functions. |
 
 ### Refill
 

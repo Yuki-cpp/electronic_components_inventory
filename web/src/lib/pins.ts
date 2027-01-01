@@ -26,17 +26,40 @@ export interface PinPlace {
   side: Side
 }
 
-export interface Pin {
+/** A pin as the symbol has it. */
+export interface SymbolPin {
   number: string
   name: string
   type: string
-  /** The functions that the symbol names for this pin. */
+  /** The functions that the symbol names for this pin, also those in its name, such as PB8/SCL. */
   can_be: string[]
+  places: PinPlace[]
+}
+
+export interface Pin extends SymbolPin {
   /** More than one means that the pin is used twice. */
   functions: string[]
-  places: PinPlace[]
   /** It is in the plan, but not on the symbol. */
   is_missing: boolean
+}
+
+/** A pin in the editor of a symbol. */
+export interface EditablePin extends SymbolPin {
+  /** The functions without those in its name. These can be changed. */
+  alternates: string[]
+  /** What the file has, if that was changed. */
+  original: { name: string; type: string; alternates: string[] } | null
+  /** The agent that changed it, until the user has checked that. */
+  agent: string
+}
+
+export interface SymbolPins {
+  part_number: string
+  /** Whose files they are. */
+  source: string
+  views: DrawingView[]
+  pins: EditablePin[]
+  types?: { key: string; label: string }[]
 }
 
 export interface PinCheck {
@@ -68,13 +91,33 @@ const APART = 0.15
 /** How far a click counts inside the body, for a pin without a name. */
 const INSIDE = 3
 
-export const pinTitle = ({ name, number }: Pick<Pin, 'name' | 'number'>) => (name && name !== number ? `${name} (pin ${number})` : `Pin ${number}`)
+export const pinTitle = ({ name, number }: Pick<SymbolPin, 'name' | 'number'>) => (name && name !== number ? `${name} (pin ${number})` : `Pin ${number}`)
 
 /** What a pin does, short enough to fit beside it. */
 export function shortLabel(functions: string[]) {
   const text = functions.join(' + ')
   return text.length > LONGEST ? `${text.slice(0, LONGEST - 1)}…` : text
 }
+
+/** What a pin can be, short enough to fit beside it: the first function, and how many more there are. */
+export function optionsLabel(options: string[]) {
+  if (options.length < 2) return shortLabel(options)
+  const more = ` +${options.length - 1}`
+  const first = options[0]
+  return `${first.length + more.length > LONGEST ? `${first.slice(0, LONGEST - 1 - more.length)}…` : first}${more}`
+}
+
+/** The functions in a typed or pasted text, such as "I2C1_SCL, TIM4_CH1". */
+export const splitFunctions = (text: string) => text.split(/[,;\n\t]/).map((one) => one.trim()).filter(Boolean)
+
+/** Adds functions to a list, each only once. */
+export function addFunctions(functions: string[], added: string[]) {
+  const known = new Map([...functions, ...added].reverse().map((one) => [one.toLowerCase(), one]))
+  return [...known.values()].reverse()
+}
+
+/** The page where the pins of a part's symbol are changed. */
+export const editPinsUrl = (id: string, more: { pin?: string; back?: string } = {}) => `/parts/pins?${new URLSearchParams({ id, ...more })}`
 
 /** The numbers of the pins with a warning. */
 export const pinsToCheck = (checks: PinCheck[]) => new Set(checks.filter((check) => check.is_warning).flatMap((check) => check.pins))
@@ -180,10 +223,10 @@ export function pitchOf(places: PinPlace[]) {
   return pitch
 }
 
-export function findPins(pins: Pin[], search: string) {
+export function findPins<Shown extends SymbolPin & { functions?: string[] }>(pins: Shown[], search: string) {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
   return pins.filter((pin) => {
-    const text = [pin.number, pin.name, ...pin.functions, ...pin.can_be].join(' ').toLowerCase()
+    const text = [pin.number, pin.name, ...(pin.functions ?? []), ...pin.can_be].join(' ').toLowerCase()
     return words.every((word) => text.includes(word))
   })
 }

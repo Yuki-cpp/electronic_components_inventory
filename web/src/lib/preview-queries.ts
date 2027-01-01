@@ -12,7 +12,8 @@ export const usedSource = (part: Part) => part.cad_sources.find((source) => sour
 
 export const drawingQuery = (part: Part, kind: 'symbol' | 'footprint') =>
   queryOptions({
-    queryKey: ['preview', part.id, kind, usedSource(part), part.cad[kind]],
+    // The name of the file stays when its pins are changed in the app.
+    queryKey: ['preview', part.id, kind, usedSource(part), part.cad[kind], kind === 'symbol' ? part.cad_sources.find((source) => source.is_used)?.pins_version : 0],
     queryFn: ({ signal }) =>
       request<{ views: DrawingView[] }>('part/drawing', { query: { id: part.id, kind, source: usedSource(part) }, signal }),
     enabled: !!part.cad[kind],

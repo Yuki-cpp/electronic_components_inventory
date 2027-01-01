@@ -2,12 +2,13 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { request } from '@/lib/api'
+import { editPinsUrl } from '@/lib/pins'
 import type { ValueUse } from '@/lib/types'
 
 export type FeatureKey = 'power' | 'widths' | 'supply' | 'connections' | 'pins' | 'diagram' | 'tray' | 'compare' | 'filter' | 'calculators'
 
-/** Where a part gets what it lacks: its datasheet values, its power profile or its files. Nothing for the project. */
-export type Place = 'values' | 'profile' | 'files' | ''
+/** Where a part gets what it lacks: its datasheet values, its power profile, its files or the pins of its symbol. Nothing for the project. */
+export type Place = 'values' | 'profile' | 'files' | 'pins' | ''
 
 export interface LackingPart {
   name: string
@@ -65,6 +66,7 @@ export function mergeUses(uses: ValueUse[]) {
 /** The page for what a part lacks, if that is not its datasheet values, which have a form. */
 export function placeUrl({ component_id: id, go }: Pick<LackingPart, 'component_id' | 'go'>, project?: string | number | null) {
   if (!id || !go) return project ? `/projects/${project}` : undefined
+  if (go === 'pins') return editPinsUrl(id)
   if (go === 'profile') return `/parts/profile?${new URLSearchParams({ id })}`
   return `/parts/details?${new URLSearchParams({ selected: id, tab: go === 'files' ? 'files' : 'specs' })}`
 }

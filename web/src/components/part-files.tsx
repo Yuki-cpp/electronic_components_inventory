@@ -1,8 +1,9 @@
 /** The datasheet and the KiCad files of a part. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { ExternalLinkIcon, SearchIcon, Trash2Icon, UploadIcon, XIcon } from 'lucide-react'
+import { ExternalLinkIcon, PencilIcon, SearchIcon, Trash2Icon, UploadIcon, XIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { Combobox } from '@/components/combobox'
@@ -14,8 +15,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ApiError, apiUrl, request } from '@/lib/api'
 import { summarize } from '@/lib/cad-sites'
 import { readDrop } from '@/lib/dropped-files'
+import { editPinsUrl } from '@/lib/pins'
 import { showProblem, useApp, useChange } from '@/lib/queries'
-import { safeUrl } from '@/lib/text'
+import { count, safeUrl } from '@/lib/text'
 import type { CadSource, FetchReply, FileKind, FilesReply, Part, SupplierKey } from '@/lib/types'
 import { Section } from './part-details'
 
@@ -290,7 +292,15 @@ export function KicadSection({ part, files }: { part: Part; files: Files }) {
             <span className="w-20 shrink-0 text-muted-foreground">{label}</span>
             <span className={cn('min-w-0 flex-1 py-2 wrap-anywhere', !part.cad[key] && 'text-muted-foreground')}>
               {part.cad[key] ?? 'Not added'}
+              {key === 'symbol' && used.edited_pins > 0 && <span className="text-muted-foreground"> · {count(used.edited_pins, 'pin')} changed</span>}
             </span>
+            {key === 'symbol' && part.cad.symbol && (
+              <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-10">
+                <Link to={editPinsUrl(part.id)}>
+                  <PencilIcon /> Edit pins
+                </Link>
+              </Button>
+            )}
             {part.cad[key] && (
               <Button
                 variant="ghost"

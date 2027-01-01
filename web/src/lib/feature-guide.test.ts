@@ -11,6 +11,7 @@ test('uses that say the same are told once, and what is needed comes first', () 
 })
 
 test('each place where something is missing has its page', () => {
+  expect(placeUrl({ component_id: 'A&B', go: 'pins' })).toBe('/parts/pins?id=A%26B')
   expect(placeUrl({ component_id: 'A&B', go: 'files' })).toBe('/parts/details?selected=A%26B&tab=files')
   expect(placeUrl({ component_id: 'A', go: 'profile' }, 3)).toBe('/parts/profile?id=A')
   expect(placeUrl({ component_id: null, go: '' }, 3)).toBe('/projects/3')

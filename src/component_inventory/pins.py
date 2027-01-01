@@ -7,16 +7,13 @@ from .database import get_db
 from .kicad import KicadError
 from .kicad_preview import draw, read_pins
 from .parts import find_components
+from .symbol_pins import PinError, edit_symbol, find_number, load_edits
 
 MAX_FUNCTION = 60
 MAX_FUNCTIONS = 10
 MAX_PIN = 40
 # Resistors and the like have nothing to plan.
 CHIP_TYPE = 'Others'
-
-
-class PinError(Exception):
-    """A plan that cannot be saved, with a message meant for the user."""
 
 
 def list_chips(project_id):
@@ -43,6 +40,7 @@ def list_chips(project_id):
                 'has_symbol': 'symbol' in component['cad'],
                 'problem': problem,
                 'pins': len(pins),
+                'pins_with_options': sum(1 for pin in pins if pin['can_be']),
                 'planned': sum(len(plan) for piece, plan in saved.items() if piece <= line['quantity']),
                 'warnings': sum(1 for found in plans for row in found if row['is_warning']),
             }
@@ -86,13 +84,13 @@ def symbol_of(component_id):
     row = (
         get_db()
         .execute(
-            """SELECT content FROM component_cad JOIN cad_sources USING (component_id, source)
+            """SELECT source, content FROM component_cad JOIN cad_sources USING (component_id, source)
             WHERE component_id = ? AND kind = 'symbol' AND is_used = 1""",
             (component_id,),
         )
         .fetchone()
     )
-    return row and row['content']
+    return row and edit_symbol(row['content'], load_edits(component_id, row['source']))
 
 
 def symbol_pins(component_id):
@@ -144,20 +142,13 @@ def save_pins(db, line, piece, rows):
 
 def find_pin(pins, wanted, plan, problem):
     """Return the number and name of a pin, given by its number or, if only one pin has it, by its name."""
-    for pin in pins:
-        if pin['number'] == wanted:
-            return pin['number'], pin['name']
-    if wanted in plan:
+    names = {pin['number']: pin['name'] for pin in pins}
+    if wanted not in names and wanted in plan:
         return wanted, plan[wanted]['name']
-    named = [pin for pin in pins if pin['name'].casefold() == wanted.casefold()]
-    if len(named) == 1:
-        return named[0]['number'], named[0]['name']
-    if named:
-        numbers = ', '.join(pin['number'] for pin in named)
-        raise PinError(f'{len(named)} pins are called {wanted}. Give the number of one: {numbers}.')
     if not pins:
         raise PinError(problem or 'This part has no symbol yet, so its pins are not known.')
-    raise PinError(f'The symbol has no pin {wanted}.')
+    number = find_number(pins, wanted)
+    return number, names[number]
 
 
 def restore_plan(db, line_id, rows):
