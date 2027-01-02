@@ -30,6 +30,8 @@ let lastKey = 0
 const toRow = (pin: TablePin): Row => ({ key: ++lastKey, ...pin, functions: pin.functions.join(', ') })
 const blank = (): Row => ({ key: ++lastKey, pin: '', name: '', type: '', functions: '', structure: '', note: '' })
 const toPin = ({ key: _key, functions, ...row }: Row) => ({ ...row, functions: functions.split(/[,;\n]/).map((text) => text.trim()).filter(Boolean) })
+/** Whether anything was typed. A pin without a number is sent too, so that the app asks for it instead of dropping the rest. */
+const isFilled = ({ pin, name, type, functions, structure, note }: ReturnType<typeof toPin>) => Boolean([pin, name, type, ...functions, structure, note].join('').trim())
 
 export default function PinTablePage() {
   const id = useSearchParams()[0].get('id') ?? ''
@@ -37,6 +39,8 @@ export default function PinTablePage() {
     queryKey: ['part', id, 'pin-table'],
     queryFn: () => request<PinTable>('part/pin-table', { query: { id } }),
     retry: false,
+    // The details of the part may have just loaded the table, before an agent filled it in.
+    staleTime: 0,
   })
   return (
     <Page wide className="max-w-screen-2xl">
@@ -57,13 +61,19 @@ export default function PinTablePage() {
 function Editor({ id, data }: { id: string; data: PinTable }) {
   const [rows, setRows] = useState<Row[]>(() => (data.pins.length ? data.pins.map(toRow) : [blank()]))
   const [isChanged, setIsChanged] = useState(false)
+  const [shown, setShown] = useState(data.pins)
+  // What was loaded before shows at once. A newer table replaces it, unless the user has typed already.
+  if (data.pins !== shown && !isChanged) {
+    setShown(data.pins)
+    setRows(data.pins.length ? data.pins.map(toRow) : [blank()])
+  }
   const isDone = useRef(false)
   const client = useQueryClient()
   const onSuccess = (reply: PinTable & { message: string }) => {
     client.setQueryData(['part', id, 'pin-table'], reply)
     toast.success(reply.message)
   }
-  const save = useChange(() => request<PinTable & { message: string }>('part/pin-table', { method: 'PUT', query: { id }, body: { pins: rows.filter((row) => row.pin.trim() || row.name.trim()).map(toPin) } }), {
+  const save = useChange(() => request<PinTable & { message: string }>('part/pin-table', { method: 'PUT', query: { id }, body: { pins: rows.map(toPin).filter(isFilled) } }), {
     quiet: true,
     onSuccess: (reply) => {
       onSuccess(reply)

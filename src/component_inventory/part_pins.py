@@ -216,6 +216,12 @@ def as_symbol_pin(row):
     }
 
 
+def better_type(symbol_type, table_type):
+    """Return the type of the table if it says more than a vague one of the symbol, or else that of the symbol."""
+    says_more = symbol_type in VAGUE_TYPES and table_type not in ('', 'unspecified')
+    return table_type if says_more else symbol_type
+
+
 def with_table(pins, table):
     """Add to the pins of a symbol what the table of the part says about the same pin numbers."""
     by_number = {row['pin'].casefold(): row for row in table}
@@ -226,7 +232,7 @@ def with_table(pins, table):
             merged.append(pin)
             continue
         can_be = [*pin['can_be'], *pin_functions(row['name'], row['functions'])]
-        kind = row['type'] if pin['type'] in VAGUE_TYPES and row['type'] else pin['type']
+        kind = better_type(pin['type'], row['type'])
         merged.append({**pin, 'type': kind, 'can_be': [text for text in dict.fromkeys(can_be) if text != pin['name']]})
     return merged
 
@@ -256,8 +262,8 @@ def put_into_symbol(db, component_id, source, symbol_pins, edits, agent=''):
             if len(functions) > MAX_SYMBOL_FUNCTIONS:
                 cut.append(pin['number'])
             change['functions'] = functions[:MAX_SYMBOL_FUNCTIONS]
-        if row['type'] and pin['type'] in VAGUE_TYPES and row['type'] != pin['type']:
-            change['type'] = row['type']
+        if (kind := better_type(pin['type'], row['type'])) != pin['type']:
+            change['type'] = kind
         if row['name'] and not pin['name']:
             change['name'] = row['name']
         edit = edits.get(pin['number'])

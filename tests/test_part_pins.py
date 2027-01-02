@@ -130,6 +130,13 @@ class PinTableTests(AgentTestCase):
         symbol = {pin['number']: pin for pin in self.get('part/pins', id='MCU')['pins']}
         self.assertEqual((symbol['1']['type'], symbol['2']['can_be']), ('bidirectional', ['SPI1_SCK']))
 
+    def test_a_table_that_does_not_know_a_type_does_not_make_the_symbol_vaguer(self):
+        self.add_symbol(kind='passive')
+        self.save([{'pin': '2', 'name': 'PB6', 'type': 'unspecified'}])
+        _project, path = self.plan_path()
+        self.assertEqual({pin['number']: pin['type'] for pin in self.get(path)['pins']}['2'], 'passive')
+        self.assertEqual(self.post('part/pin-table/to-symbol', id='MCU')['changed'], 0)
+
     def test_the_symbol_keeps_its_functions_up_to_the_limit(self):
         self.add_symbol(alternates={'PB6': [f'OLD{index}' for index in range(40)]})
         self.save([{'pin': '2', 'functions': [f'NEW{index}' for index in range(30)]}])
