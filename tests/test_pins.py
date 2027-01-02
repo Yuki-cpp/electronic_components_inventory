@@ -99,7 +99,7 @@ class PinPlanTests(AgentTestCase):
 
     def test_a_function_that_the_pin_does_not_have(self):
         reply = self.plan(p3=['i2c1_scl'], p8=['Something else'])
-        expected = 'PB7 (pin 3) cannot be i2c1_scl. The symbol has that on PB6, PB8/SCL.'
+        expected = 'PB7 (pin 3) cannot be i2c1_scl. Only PB6, PB8/SCL can.'
         self.assertEqual(self.warnings(reply), [expected])
         self.assertEqual(self.warnings(self.plan(p3=['I2C1_SDA'], p2=['I2C1_SCL'])), [])
 
@@ -134,7 +134,7 @@ class PinPlanTests(AgentTestCase):
         reply = self.get(self.path())
         self.assertEqual(
             self.warnings(reply),
-            ['Pin 2 was PB6 when you planned it, and is PA5 now.', 'PA1 (pin 8) is not on the symbol any more.'],
+            ['Pin 2 was PB6 when you planned it, and is PA5 now.', 'PA1 (pin 8) is not a pin of the part any more.'],
         )
         self.assertTrue(next(entry for entry in reply['pins'] if entry['number'] == '8')['is_missing'])
         # Saving a pin again says that it is right, and one that is gone can still be freed.

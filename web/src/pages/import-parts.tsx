@@ -14,7 +14,7 @@ import { useChange } from '@/lib/queries'
 import { count, partUrl } from '@/lib/text'
 
 type Status = 'new' | 'same' | 'conflict'
-type Action = 'add' | 'skip' | 'keep' | 'replace' | 'copy'
+type Action = 'add' | 'skip' | 'keep' | 'replace' | 'data' | 'copy'
 type Stock = 'add' | 'keep' | 'replace'
 
 interface Difference {
@@ -60,6 +60,7 @@ const ACTIONS: Record<Status, { value: Action; label: string }[]> = {
   conflict: [
     { value: 'keep', label: 'Keep mine' },
     { value: 'replace', label: 'Take the file’s' },
+    { value: 'data', label: 'Take only the file’s datasheet data' },
     { value: 'copy', label: 'Add it under a new ID' },
     { value: 'skip', label: 'Skip it' },
   ],
@@ -123,7 +124,7 @@ export function ImportPartsPage() {
   const open = review?.parts.filter(({ id, status }) => status === 'conflict' && !choices[id]?.action) ?? []
   const parts = review?.parts.filter(({ status }) => shown === 'all' || status === shown) ?? []
   const adding = review?.parts.filter(({ id }) => ['add', 'copy'].includes(choices[id]?.action ?? '')).length ?? 0
-  const changing = review?.parts.filter(({ id }) => ['keep', 'replace'].includes(choices[id]?.action ?? '')).length ?? 0
+  const changing = review?.parts.filter(({ id }) => ['keep', 'replace', 'data'].includes(choices[id]?.action ?? '')).length ?? 0
 
   return (
     <Page className="max-w-4xl">
@@ -196,6 +197,9 @@ export function ImportPartsPage() {
               </Button>
               <Button size="sm" variant="outline" onClick={() => chooseAll('replace')}>
                 Take the file’s
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => chooseAll('data')}>
+                Take only its datasheet data
               </Button>
             </div>
           )}
@@ -274,6 +278,11 @@ function PartRow({ part, choice, onChange }: { part: ReviewedPart; choice?: Choi
       )}
       {choice?.action === 'keep' && part.status === 'conflict' && (
         <p className="text-muted-foreground">Your part stays as it is. Only what yours lacks is added, such as a missing datasheet or values.</p>
+      )}
+      {choice?.action === 'data' && (
+        <p className="text-muted-foreground">
+          Its datasheet values, companion parts, pin table and power profile become those of the file. Everything else stays yours, the stock too.
+        </p>
       )}
       {hasStock && (
         <div className="flex flex-wrap items-center gap-2">

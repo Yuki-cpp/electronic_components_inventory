@@ -31,6 +31,7 @@ PART_TABLES = (
     ('order_marks', 'component_id'),
     ('part_values', 'component_id'),
     ('part_companions', 'component_id'),
+    ('part_pins', 'component_id'),
     ('part_profiles', 'component_id'),
     ('part_tags', 'component_id'),
     ('part_files', 'component_id'),

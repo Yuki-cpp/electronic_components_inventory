@@ -4,7 +4,7 @@ import { CodeIcon, PencilIcon, PlugZapIcon, PlusIcon, Trash2Icon } from 'lucide-
 import { useState } from 'react'
 import { Link } from 'react-router'
 
-import { CompanionForm } from '@/components/part-data'
+import { CompanionForm, CompanionNote } from '@/components/part-data'
 import { Button } from '@/components/ui/button'
 import { ValuesForm } from '@/components/values-form'
 import { request } from '@/lib/api'
@@ -88,6 +88,7 @@ interface OwnCompanion {
   type: string
   text: string
   purpose: string
+  note: string
   quantity: number
   form: Record<string, string>
 }
@@ -113,6 +114,7 @@ function OwnCompanions({ project, name }: { project: number; name: string }) {
                 {companion.quantity > 1 && `${companion.quantity} × `}
                 {companion.text}
                 {companion.purpose && <span className="block text-xs text-muted-foreground">{companion.purpose}</span>}
+                {companion.note && <CompanionNote note={companion.note} />}
               </button>
               <Button
                 variant="ghost"

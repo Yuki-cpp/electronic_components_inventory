@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import { AddToProject } from '@/components/add-to-project'
 import { LoadingRows, OutLink, Page, Problem } from '@/components/common'
-import { DatasheetValues, ProjectSections } from '@/components/part-data'
+import { DatasheetValues, PinTableSection, ProjectSections } from '@/components/part-data'
 import { DatasheetButton, GetFootprint, MainValues, MoreActions, Section, StepButtons, Stock } from '@/components/part-details'
 import { DatasheetDrop, DatasheetSection, KicadSection, PreviewsWhenSeen, UploadDatasheet, useFiles } from '@/components/part-files'
 import { FilesSection } from '@/components/project-files'
@@ -138,6 +138,7 @@ function Everything({ part, changes, substitutes, projects, files: attachments, 
             <Specifications part={part} />
           </Section>
           {hasData && <DatasheetValues part={part} />}
+          {part.component_type === 'Others' && <PinTableSection part={part} />}
         </div>
       )}
       {tab === 'projects' && (

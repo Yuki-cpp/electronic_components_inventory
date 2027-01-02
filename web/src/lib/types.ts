@@ -400,6 +400,8 @@ export interface Companion extends Origin {
   type: string
   text: string
   purpose: string
+  /** How to choose or size it, when the datasheet leaves that to the design. */
+  note: string
   /** For one piece of the part it goes with. */
   quantity: number
   needed: number

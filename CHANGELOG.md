@@ -7,6 +7,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Pin planner warnings name the right pins:** a function that the chip has, but not on the chosen pin, now reads "Only PB6
+  can", since the pins can come from a pin table as well as from a symbol.
 - **One DigiKey sign-in for orders and lists:** the section **DigiKey lists** in Settings is now **DigiKey account**. Signing in
   there also lets the app read your orders when you import one by its number.
 - **Sketch looks more hand-drawn:** cards, fields and buttons with a line get rough frames drawn twice, like in Excalidraw, the
@@ -17,6 +19,16 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Pin tables:** **Pin table**, under **Specifications** in the details of a chip, lists every pin of its package as the
+  datasheet has it: its name, electrical type, what else it can be, its I/O structure, such as `FT`, and a note. The pin planner
+  uses it for a chip without a KiCad symbol, and adds its functions to those of the symbol. **Put it into the symbol** adds
+  them to the symbol itself, with the type of the table where the symbol's is vague. The table goes with the part into a file of parts. Agents use
+  `get_pin_table`, `set_pin_table` and `set_symbol_pins_from_table`, and leave what you typed or checked as it is.
+- **How to choose a companion part:** a companion can say how to choose or size it when the datasheet leaves that to the
+  design, such as a bulk capacitor that depends on the regulator in front of the part. It shows on the part, in the projects
+  that need it, and to agents as `how_to_choose`.
+- **Take only the datasheet data of a file:** for a part you have already, **Parts from a file** can take only its datasheet
+  values, companion parts, pin table and power profile, and keep everything else of yours, the stock too.
 - **Pieces of a part on different rails:** **Split**, on a part with several pieces on the power page, gives some of them a panel
   of their own with their own rail and currents, such as two of five LEDs on 3.3 V. Each group of a regulator makes its own rail.
   **Join** puts them back together. Agents use `split_part_pieces` and `join_part_pieces`.

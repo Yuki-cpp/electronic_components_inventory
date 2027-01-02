@@ -17,7 +17,7 @@ example, what you can build with the parts you own, to choose parts for a circui
 |---|---|
 | Read parts, stock, orders, datasheets, projects and the refill list, and use the calculators | Always |
 | Change projects, their power budgets and the refill list | Always |
-| Fill in the datasheet values, companion parts and power profile of a part | Always, but never over what you typed or checked |
+| Fill in the datasheet values, companion parts, pin table and power profile of a part, and put its pin table into its symbol | Always, but never over what you typed or checked |
 | Add and remove the tags of a part, and mark that its details need a review | Always |
 | Plan several projects, put what they lack on the refill list, and copy a project | Always |
 | Try a power profile, choose the parameters of a part in a project, and add companion parts to a project that others use | Always |
@@ -70,7 +70,7 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `get_part` | Get everything about one part: specifications, custom fields, datasheet link and values, the projects that use it, the history of its stock, and what could replace it if it runs out. |
 | `list_stock_changes` | Get the latest changes of the stock of all parts, newest first: when, which part, by how much, the stock after it, why (step, change, edit, order, build, agent, import, undo, added) and its note. |
 | `list_orders` | List the orders whose parts were imported into the inventory, the latest first, with how many of each part. |
-| `export_parts` | Get parts as the app saves them in a file of parts, with every detail: custom fields, datasheet values, companions, power profile and tags, without datasheets, KiCad files and stock history. |
+| `export_parts` | Get parts as the app saves them in a file of parts, with every detail: custom fields, datasheet values, companions, pin table, power profile and tags, without datasheets, KiCad files and stock history. |
 | `tag_part` | Give a part tags, take tags off it, or mark that its details need a review. |
 | `change_stock` | Add pieces of a part to the stock, or take some out. Needs **May change the stock**. |
 
@@ -183,6 +183,9 @@ An agent sees these tools, with a longer description of each and what it takes. 
 | `set_pin_functions` | Say what pins of a chip do in a project. |
 | `get_symbol_pins` | Get the pins of the KiCad symbol of a part: the number, name and type of each, and what else it can be. |
 | `set_symbol_pins` | Say what the pins of a part's KiCad symbol can be, when the symbol lacks it, so that the pin planner can offer and check the functions. |
+| `get_pin_table` | Get the pin table of a part: every pin of its package as the datasheet lists it, with its name, electrical type, functions, I/O structure and a note. |
+| `set_pin_table` | Fill in the pin table of a part from its datasheet. The pin planner uses it for a part without a KiCad symbol, and adds its functions to the symbol's pins. |
+| `set_symbol_pins_from_table` | Add the functions of a part's pin table to the pins of its KiCad symbol, and the type where the symbol's is vague, for the pin numbers that both have. |
 
 ### Refill
 

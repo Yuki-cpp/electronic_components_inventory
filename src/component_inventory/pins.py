@@ -1,11 +1,13 @@
 """The pin plan of a project: what each pin of its chips does, and what is wrong with that.
 
-The pins come from the symbol that the part uses. The plan only holds pin numbers, so it stays when the symbol changes.
+The pins come from the symbol that the part uses, with what the pin table of the part adds to them, or from the pin
+table alone when the part has no symbol. The plan only holds pin numbers, so it stays when the symbol changes.
 """
 
 from .database import get_db
 from .kicad import KicadError
 from .kicad_preview import draw, read_pins
+from .part_pins import as_symbol_pin, load_pins, with_table
 from .parts import find_components
 from .symbol_pins import PinError, edit_symbol, find_number, load_edits
 
@@ -38,6 +40,7 @@ def list_chips(project_id):
                 'note': line['note'],
                 'pieces': line['quantity'],
                 'has_symbol': 'symbol' in component['cad'],
+                'has_pin_table': bool(load_pins(line['component_id'])),
                 'problem': problem,
                 'pins': len(pins),
                 'pins_with_options': sum(1 for pin in pins if pin['can_be']),
@@ -65,6 +68,9 @@ def show_chip(line, piece):
         if number not in known
     ]
     content = symbol_of(line['component_id']) if pins else None
+    if content is not None and not any(pin['places'] for pin in pins):
+        # The pins come from the table, because the symbol cannot be used.
+        content = None
     return {
         'line_id': line['id'],
         'part_number': line['component_id'] or line['part_number'],
@@ -94,17 +100,22 @@ def symbol_of(component_id):
 
 
 def symbol_pins(component_id):
-    """Return the pins of the symbol of a part, and why there are none."""
+    """Return the pins of a part, from its symbol and its pin table, and why there are none."""
     content = symbol_of(component_id)
+    table = load_pins(component_id)
     if content is None:
-        return [], ''
+        return [as_symbol_pin(row) for row in table], ''
     try:
         # A symbol that cannot be drawn is of no use here either.
         draw('symbol', content)
         pins = read_pins(content)
     except KicadError as error:
+        if table:
+            return [as_symbol_pin(row) for row in table], ''
         return [], f'The symbol cannot be used: {error}'
-    return pins, '' if pins else 'The symbol has no pins with a number.'
+    if not pins and table:
+        return [as_symbol_pin(row) for row in table], ''
+    return with_table(pins, table), '' if pins else 'The symbol has no pins with a number.'
 
 
 def load_plan(line_id):
@@ -146,7 +157,7 @@ def find_pin(pins, wanted, plan, problem):
     if wanted not in names and wanted in plan:
         return wanted, plan[wanted]['name']
     if not pins:
-        raise PinError(problem or 'This part has no symbol yet, so its pins are not known.')
+        raise PinError(problem or 'This part has no symbol and no pin table yet, so its pins are not known.')
     number = find_number(pins, wanted)
     return number, names[number]
 
@@ -200,7 +211,7 @@ def check_plan(pins, plan):
         if not pins:
             continue
         if pin is None:
-            add([number], f'{called} is not on the symbol any more.')
+            add([number], f'{called} is not a pin of the part any more.')
             continue
         if saved['name'] != pin['name'] and saved['name']:
             add(
@@ -213,7 +224,7 @@ def check_plan(pins, plan):
             others = able.get(function.casefold())
             if others and pin not in others:
                 names = ', '.join(other['name'] or other['number'] for other in others[:6])
-                add([number], f'{called} cannot be {function}. The symbol has that on {names}.')
+                add([number], f'{called} cannot be {function}. Only {names} can.')
     for uses in users.values():
         numbers = [number for number, _function in uses]
         is_supply = all(by_number.get(number, {}).get('type', '').startswith('power') for number in numbers)

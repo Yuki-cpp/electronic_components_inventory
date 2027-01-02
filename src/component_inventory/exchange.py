@@ -20,14 +20,15 @@ from .categories import normalize_category
 from .database import get_db
 from .forms import MAX_MINIMUM, MAX_STOCK
 from .i2c import read_addresses
-from .part_data import ADDRESS, COMPANION_TYPES, FIELDS
+from .part_data import ADDRESS, COMPANION_TYPES, FIELDS, MAX_NOTE, DataError
+from .part_pins import MAX_PINS, read_list, read_pin
 from .parts import MAX_TAG, MAX_TAGS, link_to_projects
 from .photos import photo_type
 from .power_sources import sync_rails
 from .profiles import ProfileError, read_profile
 from .scripting import check_formula
 from .specs import COMPONENT_TYPES, SPEC_COLUMNS, TEXT_FIELDS
-from .stock_history import record_change
+from .stock_history import record_change, write_time
 from .symbol_pins import FIELDS as PIN_FIELDS
 from .symbol_pins import is_edit
 from .units import decimal_text
@@ -44,7 +45,9 @@ MAX_FILENAME = 200
 LARGEST = Decimal('1e18')
 SMALLEST = Decimal('1e-18')
 # The tables of a part that a file carries, and the column that names the part. The details come first.
-DETAIL_TABLES = ('component_fields', 'part_values', 'part_companions', 'part_profiles', 'part_tags')
+DETAIL_TABLES = ('component_fields', 'part_values', 'part_companions', 'part_pins', 'part_profiles', 'part_tags')
+# What the datasheet says about a part, which the action data takes from a file and nothing else.
+DATA_TABLES = ('part_values', 'part_companions', 'part_pins', 'part_profiles')
 FILE_TABLES = (
     'cad_sources',
     'component_cad',
@@ -61,7 +64,7 @@ COMPARED_COLUMNS = ('description', 'component_type', 'category', 'location', 'da
 NUMBER_COLUMNS = tuple(
     column for column in SPEC_COLUMNS if column not in (*TEXT_FIELDS, 'capacitor_type', 'diode_type')
 )
-ACTIONS = ('add', 'skip', 'keep', 'replace', 'copy')
+ACTIONS = ('add', 'skip', 'keep', 'replace', 'data', 'copy')
 STOCK_ACTIONS = ('add', 'keep', 'replace')
 CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 LABELS = {
@@ -87,6 +90,7 @@ LABELS = {
     'component_fields': 'Custom fields',
     'part_values': 'Datasheet values',
     'part_companions': 'Companion parts',
+    'part_pins': 'Pin table',
     'part_profiles': 'Power profile',
     'part_tags': 'Tags',
     'component_datasheet': 'Datasheet',
@@ -227,6 +231,7 @@ def read_part(part, number, known):
     ]
     tables['part_values'] = [row for row in tables['part_values'] if is_value(row)]
     tables['part_companions'] = [row for row in tables['part_companions'] if is_companion(row)]
+    tables['part_pins'] = read_pin_rows(tables['part_pins'])
     tables['stock_changes'] = [row for row in tables['stock_changes'] if is_change(row)]
     tags = {}
     for row in tables['part_tags']:
@@ -276,7 +281,9 @@ def read_part(part, number, known):
         if str(row.get('source', '')).casefold() in sources and is_edit(row)
     }
     tables['symbol_pins'] = list(edits.values())
-    return {'component': component, 'tables': tables}
+    # A file from before a table existed has no list for it, which is not the same as an empty one.
+    present = [table for table in DATA_TABLES if table in part]
+    return {'component': component, 'tables': tables, 'present': present}
 
 
 def is_text(value):
@@ -342,7 +349,46 @@ def is_companion(row):
         text = row.get(column)
         if text not in (None, '') and (not isinstance(text, str) or check_formula(text)):
             return False
-    return True
+    if row.get('note') is None:
+        row['note'] = ''
+    return isinstance(row['note'], str) and len(row['note']) <= MAX_NOTE
+
+
+def read_pin_rows(rows):
+    """Return the pins of a pin table that the app could have saved itself, each pin number once, in their order."""
+    found, seen = [], set()
+
+    def place(item):
+        index, row = item
+        position = row.get('position')
+        # Rows without a place of their own come last, in the order of the file.
+        is_placed = isinstance(position, int) and not isinstance(position, bool)
+        return (0, position, index) if is_placed else (1, 0, index)
+
+    for _index, row in sorted(enumerate(rows), key=place):
+        try:
+            pin = read_pin({**row, 'functions': read_list(row.get('functions'))})
+        except DataError:
+            continue
+        if pin['pin'].casefold() in seen:
+            continue
+        if len(found) >= MAX_PINS:
+            break
+        seen.add(pin['pin'].casefold())
+        page = row.get('page')
+        found.append(
+            {
+                **pin,
+                'functions': json.dumps(pin['functions'], ensure_ascii=False),
+                'position': len(found),
+                'agent': str(row.get('agent') or '')[:200],
+                'source': str(row.get('source') or '')[:200],
+                'page': page if isinstance(page, int) and not isinstance(page, bool) and page > 0 else None,
+                'is_checked': 0 if row.get('is_checked') in (0, False) else 1,
+                'changed_at': str(row.get('changed_at') or write_time(datetime.now(UTC)))[:40],
+            }
+        )
+    return found
 
 
 def is_change(row):
@@ -427,7 +473,9 @@ def differences(own, own_rows, theirs, with_files):
             found.append({'field': LABELS.get(column, column), 'mine': show(mine), 'theirs': show(other)})
     compared = ('component_datasheet', 'cad_sources', 'component_cad', 'symbol_pins', 'part_files')
     tables = DETAIL_TABLES + (compared if with_files else ())
-    for table in tables:
+    # A file from before a table existed says nothing about it.
+    missing = [table for table in DATA_TABLES if table not in theirs.get('present', DATA_TABLES)]
+    for table in (table for table in tables if table not in missing):
         if fingerprint(table, own_rows.get(table, [])) != fingerprint(table, theirs['tables'].get(table, [])):
             label = LABELS.get(table, LABELS['cad_sources'])
             if not any(row['field'] == label for row in found):
@@ -526,12 +574,15 @@ def apply(content, choices, note='', before=None):
         stock = choice.get('stock') or 'add'
         if own is None and action not in ('add', 'skip'):
             raise ExchangeError(f'{component["id"]} is new, so it can only be added or skipped.')
-        if own is not None and action not in ('skip', 'keep', 'replace', 'copy'):
+        if own is not None and action not in ('skip', 'keep', 'replace', 'data', 'copy'):
             if differences(own, own_tables(own['id']), part, data['has_files']):
                 raise ExchangeError(f'Choose what happens to {component["id"]}, which differs from yours.')
             action = 'keep'
         if stock not in STOCK_ACTIONS:
             raise ExchangeError(f'Choose what happens to the stock of {component["id"]}.')
+        if action == 'data':
+            # Only what its datasheet says changes.
+            stock = 'keep'
         planned.append((part, own, action, stock))
     if before is not None:
         # A trial first, which changes nothing, so that a file that cannot be added leaves no backup behind.
@@ -686,11 +737,24 @@ def update_part(db, part, own, action, stock, has_files, note):
                 f'UPDATE components SET {", ".join(f"{column} = ?" for column in columns)} WHERE id = ?',
                 [*columns.values(), component_id],
             )
-        tables = (*DETAIL_TABLES, *(FILE_TABLES if has_files else ()))
+        present = part.get('present', DATA_TABLES)
+        # What a file from before a table existed lacks stays as it is.
+        tables = [
+            table
+            for table in (*DETAIL_TABLES, *(FILE_TABLES if has_files else ()))
+            if table not in DATA_TABLES or table in present
+        ]
         before = companion_ids(db, component_id)
         for table in reversed(tables):
             db.execute(f'DELETE FROM {table} WHERE component_id = ?', (component_id,))
         for table in tables:
+            insert_rows(db, table, component_id, part['tables'][table])
+        keep_decisions(db, component_id, before, companion_ids(db, component_id))
+    elif action == 'data':
+        # The datasheet values, companions, pin table and power profile of the file. The rest of the part stays.
+        before = companion_ids(db, component_id)
+        for table in part.get('present', DATA_TABLES):
+            db.execute(f'DELETE FROM {table} WHERE component_id = ?', (component_id,))
             insert_rows(db, table, component_id, part['tables'][table])
         keep_decisions(db, component_id, before, companion_ids(db, component_id))
     else:
@@ -704,7 +768,7 @@ def update_part(db, part, own, action, stock, has_files, note):
         new = [row for row in part['tables']['part_tags'] if row['tag'].casefold() not in have]
         # With more, the tags of the part could no longer be changed.
         insert_rows(db, 'part_tags', component_id, new[: max(MAX_TAGS - len(have), 0)])
-        for table in ('part_companions', 'part_profiles', 'component_datasheet', 'part_files'):
+        for table in ('part_companions', 'part_pins', 'part_profiles', 'component_datasheet', 'part_files'):
             if not mine[table]:
                 insert_rows(db, table, component_id, part['tables'][table])
         sources = {row['source'].casefold() for row in mine['cad_sources']}

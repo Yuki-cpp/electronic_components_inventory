@@ -1,5 +1,6 @@
 /** In a part's details: what its datasheet says, and the parts that it needs around it. */
-import { ArrowRightIcon, CalculatorIcon, CheckIcon, CircleCheckIcon, CircleDashedIcon, PencilIcon, PlugIcon, PlugZapIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowRightIcon, CalculatorIcon, CheckIcon, CircleCheckIcon, CircleDashedIcon, CpuIcon, PencilIcon, PlugIcon, PlugZapIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -14,11 +15,13 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Textarea } from '@/components/ui/textarea'
 import { request } from '@/lib/api'
 import { useProfile } from '@/lib/profiles'
 import { useChange, usePartData } from '@/lib/queries'
 import { placeUrl } from '@/lib/feature-guide'
-import { calculatorUrl, joinNames } from '@/lib/text'
+import { pinTableUrl, type PinTable } from '@/lib/pins'
+import { calculatorUrl, count, joinNames } from '@/lib/text'
 import type { Companion, Origin, Part, PartData, Readiness } from '@/lib/types'
 
 const CALCULATORS: Record<string, { type: string; label: string }> = {
@@ -48,6 +51,37 @@ export function ProjectSections({ part }: { part: Part }) {
           {data ? <Companions part={part} companions={data.companions} /> : <Waiting error={error} />}
         </Section>
       )}
+    </>
+  )
+}
+
+/** How many pins the pin table of a chip lists, and the way to it. */
+export function PinTableSection({ part }: { part: Part }) {
+  return (
+    <Section title="Pin table">
+      <PinTableSummary part={part} />
+    </Section>
+  )
+}
+
+function PinTableSummary({ part }: { part: Part }) {
+  const { data, error } = useQuery({
+    queryKey: ['part', part.id, 'pin-table'],
+    queryFn: () => request<PinTable>('part/pin-table', { query: { id: part.id } }),
+  })
+  if (!data) return <Waiting error={error} />
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">
+        {data.pins.length
+          ? `${count(data.pins.length, 'pin')} from its datasheet, with what each can be.${data.unchecked_by.length ? ` ${joinNames(data.unchecked_by)} filled them in, and you have not checked them yet.` : ''}`
+          : 'None yet. List the pins of its package as the datasheet has them, and the pin planner of projects can use them, also without a KiCad symbol.'}
+      </p>
+      <Button asChild variant="outline" size="sm" className="pointer-coarse:h-10">
+        <Link to={pinTableUrl(part.id)}>
+          <CpuIcon /> {data.pins.length ? 'Open the pin table' : 'Fill in the pin table'}
+        </Link>
+      </Button>
     </>
   )
 }
@@ -230,6 +264,7 @@ function Companions({ part, companions }: { part: Part; companions: Companion[] 
                   <span className="text-muted-foreground">{companion.quantity} ×</span> <b className="font-semibold">{companion.text}</b>
                 </span>
                 <span className="block text-xs text-muted-foreground">{companion.purpose}</span>
+                {companion.note && <CompanionNote note={companion.note} />}
                 <OriginNote part={part} origin={companion} />
               </span>
               <Button variant="ghost" size="icon-sm" className="pointer-coarse:size-10" aria-label={`Edit ${companion.text}`} onClick={() => setEditing(companion)}>
@@ -285,7 +320,16 @@ const EXAMPLES: Record<string, [string, string]> = {
   Inductors: ['10 uH', '15 uH'],
 }
 
-const BLANK = { type: 'Capacitors', value: '', highest: '', rating: '', name: '', quantity: '1', purpose: '', part_id: '', source: '', page: '' }
+const BLANK = { type: 'Capacitors', value: '', highest: '', rating: '', name: '', quantity: '1', purpose: '', note: '', part_id: '', source: '', page: '' }
+
+/** How to choose or size a companion, as its datasheet or the user explains it. */
+export function CompanionNote({ note }: { note: string }) {
+  return (
+    <span className="mt-1 block border-l-2 pl-2 text-xs whitespace-pre-line text-muted-foreground">
+      <span className="font-medium text-foreground">How to choose it:</span> {note}
+    </span>
+  )
+}
 
 /** Adds or changes a companion of a part, or of a project that others use. */
 export function CompanionForm({
@@ -416,6 +460,17 @@ export function CompanionForm({
               text('name', 'What it is', 'e.g. 8 MHz crystal', { required: !values.part_id, className: 'sm:col-span-2' })
             )}
             {text('purpose', 'What it is for', 'e.g. Decoupling, one at each VDD pin', { required: true, className: 'sm:col-span-2' })}
+            <LabeledField label="How to choose it" optional className="sm:col-span-2">
+              {(id) => (
+                <Textarea
+                  id={id}
+                  maxLength={2000}
+                  placeholder="e.g. Its size depends on the regulator that makes the 5 V: take what that regulator's datasheet asks for at its output."
+                  value={values.note}
+                  onChange={(event) => setValues({ ...values, note: event.target.value })}
+                />
+              )}
+            </LabeledField>
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <Checkbox checked={isConditional} onCheckedChange={(value) => setIsConditional(value === true)} />
               Only needed in some projects
